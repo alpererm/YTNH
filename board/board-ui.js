@@ -157,6 +157,9 @@
     const title = doc.properties[0];
     const stretchable = (prop, keys, a, b) => prop && (M.rangeTypes.includes(prop.type) || prop.type === 'tags') && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
     const reached = traced();
+    // #87: a selected arrow outlines the two cards it joins.
+    const sel = selectedArrow && doc.connections.find(k => k.id === selectedArrow);
+    const arrowEnds = new Set(sel ? [sel.from, sel.to] : []);
     const calcBadge = id => {
       if (!calcResult || !calcResult.connected.has(id)) return null;
       const n = calcResult.values.get(id), sign = { max: '↗', sum: 'Σ', min: '↘' }[v.calc.mode];
@@ -185,7 +188,7 @@
         calcBadge(c.id)];
       const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
-        + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : ''), 'data-id': c.id, 'data-piece': piece },
+        + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : ''), 'data-id': c.id, 'data-piece': piece },
         content,
         r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
         ['r', 'l', 't', 'b'].map(side => h('div', { class: 'connector c-' + side, 'data-side': side, title: 'Drag to another card to draw an arrow from this side' })),
@@ -395,6 +398,15 @@
     if (head) return startHeadDrag(e, head);
     if (e.target.closest('.axis,.colhead,.rowhead')) return;
     startMarquee(e);
+  });
+  // #79: a click outside the board (the empty area around it) clears the selection, and the pane, if
+  // it is open, goes back to the general settings.
+  scroller.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || canvas.contains(e.target)) return;
+    closeMenu();
+    if (!selected.size && !selectedArrow) return;
+    selected.clear(); selectedArrow = null;
+    renderBoard(); renderPane();
   });
   // Hovering one linked copy highlights the others, so it is clear they are the same card.
   let hoverId = null;
@@ -820,7 +832,10 @@
   }
   function cardMenu(e) {
     const one = selected.size === 1;
+    const point = toLayout(e), box = L.boxAt(layout, point.x, point.y);
     showMenu(e.clientX, e.clientY, [
+      { label: 'Add card here', disabled: !box, action: () => addCardInBox(box, point) }, // #85
+      '-',
       { label: 'Rename', disabled: !one, action: () => editTitleInline([...selected][0]) },
       { label: 'Duplicate (' + modKey('D') + ')', action: duplicateSelected },
       { label: 'Reset position', disabled: view().inBox !== 'manual', action: () => change(doc => { for (const id of selected) M.setPosition(view(), id, null); }) },
@@ -1323,7 +1338,6 @@
     return [h('section', { class: 'editor' },
       h('h3', {}, one ? 'Card' : cards.length + ' cards', h('button', { class: 'link', title: 'Close (Esc)', onclick: () => { selected.clear(); renderSelection(); renderPane(); } }, 'Done')),
       fields, notes, linksField, imageField, arrows, traceField,
-      h('button', { class: 'link', style: { marginBottom: '10px' }, onclick: () => propertyDialog(null) }, '+ Add property'),
       h('div', { class: 'actions' },
         h('button', { onclick: duplicateSelected }, 'Duplicate'),
         view().inBox === 'manual' ? h('button', { title: 'Let the box place this card again', onclick: () => change(doc => { for (const id of ids) M.setPosition(view(), id, null); }) }, 'Reset position') : null,
