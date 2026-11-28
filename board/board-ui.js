@@ -21,7 +21,7 @@
       else if (k in el && k !== 'list') el[k] = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
-    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+    for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
     return el;
   }
   const view = () => M.activeView(doc);
@@ -120,15 +120,27 @@
     }
     const labels = v.labels.map(id => M.prop(doc, id)).filter(Boolean);
     const title = doc.properties[0];
-    for (const c of layout.visible) {
+    const stretchable = (prop, keys, a, b) => prop && M.rangeTypes.includes(prop.type) && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
+    // Area cards (spanning rows and columns) go first so the cards in the boxes they cover are drawn on top.
+    const drawOrder = layout.visible.filter(c => layout.cards.get(c.id)?.head).concat(layout.visible.filter(c => !layout.cards.get(c.id)?.head));
+    for (const c of drawOrder) {
       const r = layout.cards.get(c.id);
       if (!r) continue;
+      const s = r.span, spanning = s.x0 !== s.x1 || s.y0 !== s.y1;
       const color = colorProp ? Q.colorOf(colorProp, Q.cardKey(colorProp, c)) : null;
-      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : ''), 'data-id': c.id },
+      // Edge handles stretch a card across columns (left/right) and rows (top/bottom).
+      const handles = [];
+      if (stretchable(xp, layout.xKeys, s.x0, s.x1)) handles.push('l', 'r');
+      if (stretchable(yp, layout.yKeys, s.y0, s.y1)) handles.push('t', 'b');
+      const content = [
         h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')),
         labels.map(p => h('div', { class: 'field' }, h('span', { class: 'k' }, p.name), h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
-        c.notes ? h('span', { class: 'notes-dot', title: 'Has notes' }, '✎') : null);
-      if (color) el.style.background = color;
+        c.notes ? h('span', { class: 'notes-dot', title: 'Has notes' }, '✎') : null];
+      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : ''), 'data-id': c.id },
+        r.head ? h('div', { class: 'area-head', style: { height: px(r.head) } }, content) : content,
+        handles.map(edge => h('div', { class: 'handle handle-' + edge, 'data-edge': edge, title: edge === 'l' || edge === 'r' ? 'Drag to stretch across columns' : 'Drag to stretch across rows' })));
+      if (r.head) el.style.setProperty('--c', color || 'var(--card)');
+      else if (color) el.style.background = color;
       place(el, r);
       frag.append(el);
     }
@@ -146,8 +158,8 @@
     if (p.type === 'checkbox') return value ? '✓' : '—';
     if (p.type === 'tags') return value.length ? value.map(t => h('span', { class: 'tag' }, t)) : '—';
     if (M.isEmpty(value)) return '—';
-    if (p.type === 'number') return Q.formatNumber(value);
-    return Q.label(p, Q.keyOf(p, value));
+    if (p.type === 'number') return M.isRange(value) ? Q.formatNumber(value.from) + ' – ' + Q.formatNumber(value.to) : Q.formatNumber(value);
+    return Q.display(p, value);
   }
 
   function renderSelection() {
@@ -206,6 +218,8 @@
     closeMenu();
     const cardEl = e.target.closest('.card');
     if (cardEl && cardEl.querySelector('[contenteditable=true]')) return;
+    const handle = e.target.closest('.handle');
+    if (handle) return startResize(e, cardEl.dataset.id, handle.dataset.edge);
     if (cardEl) return startCardDrag(e, cardEl.dataset.id);
     const act = e.target.closest('[data-act]');
     if (act) return;
@@ -244,9 +258,49 @@
       return;
     }
     if (!selected.has(id)) { selected = new Set([id]); renderSelection(); renderPane(); }
-    drag = { kind: 'card', grab: id, ids: [...selected].filter(i => layout.cards.has(i)), start: toLayout(e), moved: false, target: null };
+    const start = toLayout(e);
+    drag = { kind: 'card', grab: id, ids: [...selected].filter(i => layout.cards.has(i)), start, moved: false, target: null,
+      col: L.colIndexAt(layout, start.x), row: L.rowIndexAt(layout, start.y) };
     canvas.setPointerCapture(e.pointerId);
   }
+  function startResize(e, id, edge) {
+    if (!selected.has(id) || selected.size > 1) { selected = new Set([id]); renderSelection(); renderPane(); }
+    const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+    const r = layout.cards.get(id);
+    drag = { kind: 'resize', id, edge, el, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, span: { ...r.span }, next: null, start: toLayout(e), moved: false };
+    canvas.setPointerCapture(e.pointerId);
+  }
+  // Last index a range may reach on an axis (the "(empty)" column/row can't be part of a range).
+  const lastRangeIndex = keys => keys[keys.length - 1] === Q.EMPTY ? keys.length - 2 : keys.length - 1;
+  function moveResize(p) {
+    const s = { ...drag.span }, edge = drag.edge, across = edge === 'l' || edge === 'r';
+    const i = Math.max(0, Math.min(lastRangeIndex(across ? layout.xKeys : layout.yKeys), across ? L.colIndexAt(layout, p.x) : L.rowIndexAt(layout, p.y)));
+    if (edge === 'r') s.x1 = Math.max(s.x0, i);
+    if (edge === 'l') s.x0 = Math.min(s.x1, i);
+    if (edge === 'b') s.y1 = Math.max(s.y0, i);
+    if (edge === 't') s.y0 = Math.min(s.y1, i);
+    drag.next = s;
+    const same = s.x0 === drag.span.x0 && s.x1 === drag.span.x1 && s.y0 === drag.span.y0 && s.y1 === drag.span.y1;
+    const r = { ...drag.rect };
+    if (!same && across) {
+      const { cols, leftRes } = layout, x = cols[s.x0].x + L.G.PAD + leftRes(s.x0, s.y0);
+      Object.assign(r, { x, w: s.x0 === s.x1 ? layout.cardW : Math.max(layout.cardW, cols[s.x1].x + cols[s.x1].w - L.G.PAD - x) });
+    } else if (!same) {
+      const { rows } = layout, y = s.y0 === drag.span.y0 ? drag.rect.y : rows[s.y0].y + L.G.PAD;
+      Object.assign(r, { y, h: s.y0 === s.y1 ? layout.cardH : Math.max(layout.cardH, rows[s.y1].y + rows[s.y1].h - L.G.PAD - y) });
+    }
+    drag.el.classList.add('resizing');
+    place(drag.el, r);
+  }
+  function finishResize(d) {
+    const s = d.next;
+    if (!s || (s.x0 === d.span.x0 && s.x1 === d.span.x1 && s.y0 === d.span.y0 && s.y1 === d.span.y1)) { renderBoard(); return; }
+    const across = d.edge === 'l' || d.edge === 'r';
+    const prop = across ? layout.xp : layout.yp, keys = across ? layout.xKeys : layout.yKeys;
+    const [a, b] = across ? [s.x0, s.x1] : [s.y0, s.y1];
+    change(doc => M.setValue(doc, d.id, prop.id, rangeValue(prop, keys, a, b)));
+  }
+  const rangeValue = (prop, keys, a, b) => a === b ? Q.keyToValue(prop, keys[a]) : { from: Q.keyToValue(prop, keys[a]), to: Q.keyToValue(prop, keys[b]) };
   function startHeadDrag(e, head) {
     drag = { kind: 'head', axis: head.dataset.axis, key: head.dataset.key, el: head, start: toLayout(e), moved: false };
     canvas.setPointerCapture(e.pointerId);
@@ -264,6 +318,7 @@
     const p = toLayout(e), dx = p.x - drag.start.x, dy = p.y - drag.start.y;
     if (!drag.moved && Math.hypot(dx, dy) * zoom < 4) return;
     drag.moved = true;
+    if (drag.kind === 'resize') { moveResize(p); autoScroll(e); return; }
     if (drag.kind === 'card') {
       for (const id of drag.ids) {
         const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
@@ -281,7 +336,7 @@
       if (!drag.el) canvas.append(drag.el = h('div', { class: 'marquee' }));
       place(drag.el, r);
       selected = new Set(drag.base);
-      for (const [id, c] of layout.cards) if (L.overlaps(c, r)) selected.add(id);
+      for (const [id, c] of layout.cards) if (L.overlaps(L.solid(c), r)) selected.add(id);
       renderSelection();
       autoScroll(e);
     } else if (drag.kind === 'head') {
@@ -307,20 +362,37 @@
     if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }
     const p = toLayout(e);
     if (d.kind === 'head') return dropHeader(d);
+    if (d.kind === 'resize') return finishResize(d);
     const box = L.boxAt(layout, p.x, p.y);
     if (!box) { renderBoard(); return; }
-    dropCards(d.ids, box, p.x - d.start.x, p.y - d.start.y, d.grab);
+    dropCards(d.ids, box, p.x - d.start.x, p.y - d.start.y, d.grab, d.col, d.row);
+  }
+
+  // Moves an index span by d steps along an axis, keeping its length and staying inside the axis.
+  function shiftSpan(prop, keys, a, b, d) {
+    if (!prop) return undefined;
+    const last = a === b ? keys.length - 1 : lastRangeIndex(keys);
+    d = Math.max(-a, Math.min(last - b, d));
+    return rangeValue(prop, keys, a + d, b + d);
   }
 
   // Dropping writes the box's column/row values to each card; in Manual mode it also stores where it landed.
-  function dropCards(ids, box, dx, dy, grab) {
+  // Spanning cards move by the number of columns/rows the pointer moved and keep their length.
+  function dropCards(ids, box, dx, dy, grab, startCol, startRow) {
     const v = view();
     const manual = v.inBox === 'manual';
     const order = [grab, ...ids.filter(id => id !== grab)];
+    const dCol = layout.xKeys.indexOf(box.xk) - startCol, dRow = layout.yKeys.indexOf(box.yk) - startRow;
     const before = JSON.stringify(doc);
     change(doc => {
       const taken = [];
       for (const id of order) {
+        const s = layout.cards.get(id).span;
+        if (s.x0 !== s.x1 || s.y0 !== s.y1) {
+          if (layout.xp) M.setValue(doc, id, layout.xp.id, shiftSpan(layout.xp, layout.xKeys, s.x0, s.x1, dCol));
+          if (layout.yp) M.setValue(doc, id, layout.yp.id, shiftSpan(layout.yp, layout.yKeys, s.y0, s.y1, dRow));
+          continue;
+        }
         if (layout.xp) M.setValue(doc, id, layout.xp.id, Q.keyToValue(layout.xp, box.xk));
         if (layout.yp) M.setValue(doc, id, layout.yp.id, Q.keyToValue(layout.yp, box.yk));
         if (!manual) continue;
@@ -459,7 +531,8 @@
       } },
       '-',
       { label: 'Select cards in this ' + word, action: () => {
-        selected = new Set([...layout.cards].filter(([, r]) => layout.boxes.get(r.box)[axis === 'x' ? 'xk' : 'yk'] === key).map(([id]) => id));
+        const i = (axis === 'x' ? layout.xKeys : layout.yKeys).indexOf(key);
+        selected = new Set([...layout.cards].filter(([, r]) => axis === 'x' ? i >= r.span.x0 && i <= r.span.x1 : i >= r.span.y0 && i <= r.span.y1).map(([id]) => id));
         renderSelection(); renderPane();
       } },
       { label: 'Edit property “' + prop.name + '”…', action: () => propertyDialog(prop.id) }
@@ -586,7 +659,9 @@
       newValue.value = '';
       drawValues();
     });
-    const syncType = () => { valuesBox.hidden = type.value !== 'text'; };
+    const split = h('input', { type: 'checkbox', checked: p.totalSplit });
+    const splitBox = h('label', { class: 'checkline' }, split, 'Split the value of a card that spans several boxes evenly across them (otherwise each box counts it in full)');
+    const syncType = () => { valuesBox.hidden = type.value !== 'text'; splitBox.hidden = type.value !== 'number'; };
     type.addEventListener('change', syncType);
     if (!isNew && p.type === 'text') {
       const used = [...new Set(doc.cards.map(c => c.values[p.id]).filter(Boolean))].filter(x => !values.includes(x));
@@ -598,7 +673,7 @@
       h('label', {}, 'Name', name),
       h('label', {}, 'Type', type),
       h('label', {}, 'Default for new cards', def),
-      valuesBox,
+      valuesBox, splitBox,
       h('div', { class: 'buttons' },
         !isNew && !isTitle ? h('button', { type: 'button', class: 'danger', onclick: async () => {
           const ok = await choose('Delete “' + p.name + '”?', 'Its values are removed from every card. You can undo this.', ['Delete']);
@@ -613,7 +688,7 @@
         for (const [from, to] of renames) M.renameValue(doc, id, from, to);
         M.updateProperty(doc, id, { name: name.value.trim(), type: type.value });
         const cur = M.prop(doc, id);
-        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' ? values : [], colors: cur.type === p.type ? colors : {} });
+        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked });
         if (isNew) for (const c of doc.cards) c.values[id] = M.clone(cur.default);
       });
     });
@@ -768,14 +843,25 @@
           onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });
       } else {
         const type = p.type === 'date' ? 'date' : p.type === 'number' ? 'number' : 'text';
-        const shown = mixed ? '' : p.type === 'tags' ? val.join(', ') : val ?? '';
-        input = h('input', { type, value: shown, step: type === 'number' ? 'any' : null, placeholder: mixed ? 'Mixed' : p.type === 'tags' ? 'tag, tag' : '', onchange: e => commit(p.id, e.target.value) });
-        if (p.type === 'text') {
-          const listId = 'vals-' + p.id;
-          input.setAttribute('list', listId);
-          return h('div', { class: 'field' }, h('span', { class: 'name', title: 'Edit property', onclick: () => propertyDialog(p.id) }, p.name), input,
-            h('datalist', { id: listId }, Q.axisKeys(p, doc.cards).filter(k => k).map(k => h('option', { value: k }))));
-        }
+        const isRange = !mixed && M.isRange(val);
+        const start = mixed ? '' : M.startOf(val);
+        const shown = mixed ? '' : p.type === 'tags' ? val.join(', ') : start ?? '';
+        input = h('input', { type, value: shown, step: type === 'number' ? 'any' : null, placeholder: mixed ? 'Mixed' : p.type === 'tags' ? 'tag, tag' : '' });
+        // Text, number and date values can be a range ("from" – "to"): the card then spans several boxes.
+        const to = M.rangeTypes.includes(p.type)
+          ? h('input', { type, value: isRange ? val.to : '', step: type === 'number' ? 'any' : null, placeholder: 'to', hidden: !isRange, 'aria-label': p.name + ' to' }) : null;
+        const commitValue = () => commit(p.id, to && to.value.trim() !== '' ? { from: input.value, to: to.value } : input.value);
+        input.addEventListener('change', commitValue);
+        to?.addEventListener('change', commitValue);
+        const listId = 'vals-' + p.id;
+        if (p.type === 'text') { input.setAttribute('list', listId); to.setAttribute('list', listId); }
+        const dash = to ? h('span', { class: 'muted', hidden: !isRange }, '–') : null;
+        const toggle = to ? h('button', { class: 'link', title: isRange ? 'Make this a single value' : 'Make this a range, so the card spans several boxes', onclick: () => {
+          if (to.hidden) { to.hidden = dash.hidden = false; to.focus(); } else { to.value = ''; commitValue(); renderPane(); }
+        } }, isRange ? '×' : '↔') : null;
+        return h('div', { class: 'field' }, h('span', { class: 'name', title: 'Edit property', onclick: () => propertyDialog(p.id) }, p.name),
+          h('div', { class: 'inline' }, input, dash, to, toggle),
+          p.type === 'text' ? h('datalist', { id: listId }, Q.axisKeys(p, doc.cards).filter(k => k).map(k => h('option', { value: k }))) : null);
       }
       return h('div', { class: 'field' }, h('span', { class: 'name', title: 'Edit property', onclick: () => propertyDialog(p.id) }, p.name), input);
     });

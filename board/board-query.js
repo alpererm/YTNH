@@ -5,15 +5,26 @@ const BoardQuery = (() => {
   const EMPTY = '';
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-  // The key a card has on an axis property (string, '' for empty).
+  // The key a single value has on an axis property (string, '' for empty).
   function keyOf(prop, value) {
     if (!prop) return '*';
+    if (M.isRange(value)) return keyOf(prop, value.from) + ' – ' + keyOf(prop, value.to);
     if (prop.type === 'checkbox') return value ? 'true' : 'false';
     if (prop.type === 'tags') return (value || []).join(', ');
     if (M.isEmpty(value)) return EMPTY;
     return String(value);
   }
-  const cardKey = (prop, card) => keyOf(prop, prop ? card.values[prop.id] : null);
+  // The key of the box a card starts in (a range starts at its `from` value).
+  const cardKey = (prop, card) => keyOf(prop, prop ? M.startOf(card.values[prop.id]) : null);
+  // Keys of a value's ends: one for a single value, two for a range.
+  const endKeys = (prop, value) => M.isRange(value) ? [keyOf(prop, value.from), keyOf(prop, value.to)] : [keyOf(prop, value)];
+  // Index span [first, last] of the axis keys a card covers.
+  function cardSpan(prop, card, keys) {
+    if (!prop) return [0, 0];
+    const idx = endKeys(prop, card.values[prop.id]).map(k => keys.indexOf(k)).filter(i => i >= 0);
+    return idx.length ? [Math.min(...idx), Math.max(...idx)] : [0, 0];
+  }
+  const cardKeys = (prop, card, keys) => { const [a, b] = cardSpan(prop, card, keys); return keys.slice(a, b + 1); };
 
   function keyToValue(prop, key) {
     if (!prop || key === '*') return undefined;
@@ -37,7 +48,7 @@ const BoardQuery = (() => {
   function axisKeys(prop, cards) {
     if (!prop) return ['*'];
     if (prop.type === 'checkbox') return ['true', 'false'];
-    const present = new Set(cards.map(c => cardKey(prop, c)));
+    const present = new Set(cards.flatMap(c => endKeys(prop, c.values[prop.id])));
     const keys = [];
     if (prop.type === 'text') for (const v of prop.values) keys.push(v);
     const extra = [...present].filter(k => k !== EMPTY && !keys.includes(k));
@@ -70,6 +81,13 @@ const BoardQuery = (() => {
     empty: 'is empty', notempty: 'is not empty'
   };
   function testTerm(prop, value, term) {
+    if (M.isRange(value)) {
+      // A range matches "is"/"contains" at either end, "after" by its end and "before" by its start.
+      if (term.op === 'gt') return testTerm(prop, value.to, term);
+      if (term.op === 'lt') return testTerm(prop, value.from, term);
+      if (term.op === 'isnot') return !testTerm(prop, value, { ...term, op: 'is' });
+      return testTerm(prop, value.from, term) || testTerm(prop, value.to, term);
+    }
     const empty = M.isEmpty(value) || (prop.type === 'checkbox' && !value);
     switch (term.op) {
       case 'empty': return empty;
@@ -105,7 +123,7 @@ const BoardQuery = (() => {
 
   function compareBy(prop) {
     return (a, b) => {
-      const va = a.values[prop.id], vb = b.values[prop.id];
+      const va = M.startOf(a.values[prop.id]), vb = M.startOf(b.values[prop.id]);
       const ea = M.isEmpty(va), eb = M.isEmpty(vb);
       if (ea || eb) return ea - eb;
       if (prop.type === 'number') return va - vb;
@@ -123,20 +141,30 @@ const BoardQuery = (() => {
     const tp = M.prop(doc, view.total);
     if (!tp || tp.type !== 'number') return null;
     const xp = M.prop(doc, view.x), yp = M.prop(doc, view.y);
+    const xKeys = axisKeys(xp, doc.cards), yKeys = axisKeys(yp, doc.cards);
     const out = { cols: {}, rows: {}, boxes: {}, all: 0 };
+    const add = (map, key, n) => { map[key] = (map[key] || 0) + n; };
     for (const c of cards) {
-      const n = c.values[tp.id];
+      const n = M.startOf(c.values[tp.id]);
       if (typeof n !== 'number') continue;
-      const xk = cardKey(xp, c), yk = cardKey(yp, c);
-      out.cols[xk] = (out.cols[xk] || 0) + n;
-      out.rows[yk] = (out.rows[yk] || 0) + n;
-      out.boxes[xk + '\u0001' + yk] = (out.boxes[xk + '\u0001' + yk] || 0) + n;
+      // A spanning card counts fully in every box it covers, or is split evenly when the property says so.
+      const xs = cardKeys(xp, c, xKeys), ys = cardKeys(yp, c, yKeys);
+      const split = tp.totalSplit;
+      for (const xk of xs) add(out.cols, xk, split ? n / xs.length : n);
+      for (const yk of ys) add(out.rows, yk, split ? n / ys.length : n);
+      for (const xk of xs) for (const yk of ys) add(out.boxes, xk + '\u0001' + yk, split ? n / (xs.length * ys.length) : n);
       out.all += n;
     }
     return out;
   }
   const formatNumber = n => Number.isInteger(n) ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-  return { EMPTY, OPS, keyOf, cardKey, keyToValue, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
+  // Text shown for a value on cards and in the editor.
+  function display(prop, value) {
+    if (M.isRange(value)) return label(prop, keyOf(prop, value.from)) + ' – ' + label(prop, keyOf(prop, value.to));
+    return label(prop, keyOf(prop, value));
+  }
+
+  return { EMPTY, OPS, keyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;

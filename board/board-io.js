@@ -36,8 +36,16 @@ const BoardIO = (() => {
 
   const csvCell = v => /[",\n\r;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 
+  // Ranges are written "from..to" in CSV.
+  const RANGE = /^(.+?)\.\.(.+)$/;
+  const cellOf = (p, v) => M.isRange(v) ? Q.keyOf(p, v.from) + '..' + Q.keyOf(p, v.to) : Q.keyOf(p, v);
+  function parseCell(p, cell) {
+    const m = M.rangeTypes.includes(p.type) && RANGE.exec(String(cell ?? '').trim());
+    return m ? { from: m[1].trim(), to: m[2].trim() } : cell ?? '';
+  }
+
   function guessType(cells) {
-    const filled = cells.map(s => s.trim()).filter(Boolean);
+    const filled = cells.flatMap(s => { const m = RANGE.exec(s.trim()); return m ? [m[1], m[2]] : [s]; }).map(s => s.trim()).filter(Boolean);
     if (!filled.length) return 'text';
     if (filled.every(s => M.parseDate(s))) return 'date';
     if (filled.every(s => /^-?\d+([.,]\d+)?$/.test(s))) return 'number';
@@ -69,7 +77,7 @@ const BoardIO = (() => {
     if (!doc.properties.length) doc.properties.push(M.createProperty('Title', 'text', { id: 'title' }));
     for (const r of body) {
       const values = {};
-      map.forEach((p, i) => { if (p) values[p.id] = r[i] ?? ''; });
+      map.forEach((p, i) => { if (p) values[p.id] = parseCell(p, r[i]); });
       const c = M.addCard(doc, values);
       if (notesCol >= 0) c.notes = (r[notesCol] ?? '').trim();
     }
@@ -77,7 +85,7 @@ const BoardIO = (() => {
       // Predefined values keep first-seen order for short text columns, so rows/columns look natural.
       for (const p of doc.properties.slice(1)) {
         if (p.type !== 'text') continue;
-        const seen = [...new Set(doc.cards.map(c => c.values[p.id]).filter(Boolean))];
+        const seen = [...new Set(doc.cards.flatMap(c => Q.endKeys(p, c.values[p.id])).filter(Boolean))];
         if (seen.length && seen.length <= 12) p.values = seen;
       }
       const view = M.createView(doc, 'Imported');
@@ -90,7 +98,7 @@ const BoardIO = (() => {
   function exportCSV(doc, cards = doc.cards) {
     const lines = [[...doc.properties.map(p => p.name), 'Notes'].map(csvCell).join(',')];
     for (const c of cards) {
-      lines.push([...doc.properties.map(p => Q.keyOf(p, c.values[p.id])), c.notes || ''].map(csvCell).join(','));
+      lines.push([...doc.properties.map(p => cellOf(p, c.values[p.id])), c.notes || ''].map(csvCell).join(','));
     }
     return lines.join('\r\n') + '\r\n';
   }

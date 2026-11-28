@@ -10,6 +10,10 @@ const BoardModel = (() => {
 
   const emptyValue = type => type === 'checkbox' ? false : type === 'tags' ? [] : type === 'number' ? null : '';
   const isEmpty = v => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+  // A range value { from, to } makes a card span several boxes on that property's axis.
+  const isRange = v => v !== null && typeof v === 'object' && !Array.isArray(v) && 'from' in v;
+  const rangeTypes = ['text', 'number', 'date'];
+  const startOf = v => isRange(v) ? v.from : v;
 
   function parseDate(raw) {
     if (raw === null || raw === undefined) return '';
@@ -26,6 +30,13 @@ const BoardModel = (() => {
 
   // Converts any raw input (form text, CSV cell, older value) to the stored form for a type.
   function normalize(type, raw) {
+    if (isRange(raw)) {
+      if (!rangeTypes.includes(type)) return normalize(type, raw.from);
+      let from = normalize(type, raw.from), to = normalize(type, raw.to);
+      if (isEmpty(from) || isEmpty(to) || from === to) return isEmpty(from) ? to : from;
+      if (type !== 'text' && from > to) [from, to] = [to, from];
+      return { from, to };
+    }
     switch (type) {
       case 'number': {
         if (raw === null || raw === undefined || String(raw).trim() === '') return null;
@@ -48,7 +59,8 @@ const BoardModel = (() => {
       id: extra.id || uid('p'), name: String(name), type,
       default: normalize(type, extra.default ?? emptyValue(type)),
       values: (extra.values || []).map(String), // ordered predefined values (text properties)
-      colors: { ...(extra.colors || {}) } // value key -> colour, any type
+      colors: { ...(extra.colors || {}) }, // value key -> colour, any type
+      totalSplit: !!extra.totalSplit // number properties: split a spanning card's value across its boxes
     };
   }
 
@@ -117,7 +129,8 @@ const BoardModel = (() => {
       p.name = String(p.name ?? p.id);
       p.values = Array.isArray(p.values) ? p.values.map(String) : [];
       p.colors = record(p.colors) ? p.colors : {};
-      p.default = normalize(p.type, p.default);
+      p.default = normalize(p.type, startOf(p.default));
+      p.totalSplit = !!p.totalSplit;
     }
     const cardIds = new Set();
     for (const c of doc.cards) {
@@ -202,6 +215,7 @@ const BoardModel = (() => {
     if (patch.default !== undefined) p.default = normalize(p.type, patch.default);
     if (patch.values !== undefined) p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
     if (patch.colors !== undefined) p.colors = { ...patch.colors };
+    if (patch.totalSplit !== undefined) p.totalSplit = !!patch.totalSplit;
   }
   function deleteProperty(doc, propId) {
     if (doc.properties[0].id === propId) throw Error('The title property cannot be deleted.');
@@ -226,7 +240,11 @@ const BoardModel = (() => {
     const p = prop(doc, propId);
     to = String(to).trim();
     if (!p || p.type !== 'text' || !to || from === to) return;
-    for (const c of doc.cards) if (c.values[p.id] === from) c.values[p.id] = to;
+    for (const c of doc.cards) {
+      const v = c.values[p.id];
+      if (v === from) c.values[p.id] = to;
+      else if (isRange(v)) c.values[p.id] = normalize('text', { from: v.from === from ? to : v.from, to: v.to === from ? to : v.to });
+    }
     p.values = [...new Set(p.values.map(v => v === from ? to : v))];
     if (p.colors[from]) { p.colors[to] = p.colors[from]; delete p.colors[from]; }
     if (p.default === from) p.default = to;
@@ -274,7 +292,7 @@ const BoardModel = (() => {
   }
 
   return {
-    VERSION, TYPES, PALETTE, uid, clone, emptyValue, isEmpty, normalize, parseDate,
+    VERSION, TYPES, PALETTE, uid, clone, emptyValue, isEmpty, isRange, rangeTypes, startOf, normalize, parseDate,
     createProperty, createView, blank, sample, validate, prop, card, activeView,
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History

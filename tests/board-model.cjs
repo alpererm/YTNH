@@ -181,4 +181,127 @@ test('CSV import (Hyper Plan sample shape), merge and export', () => {
   M.validate(doc);
 });
 
+// ---- Spanning cards (range values) ----
+function spanBoard() {
+  const doc = M.sample();
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  return { doc, status, who, view: M.activeView(doc) };
+}
+
+test('range values normalize: order, collapse and unsupported types', () => {
+  assert.deepEqual(M.normalize('number', { from: '5', to: '2' }), { from: 2, to: 5 });
+  assert.equal(M.normalize('date', { from: '2026-01-05', to: '2026-01-05' }), '2026-01-05');
+  assert.equal(M.normalize('text', { from: 'todo', to: '' }), 'todo');
+  assert.deepEqual(M.normalize('text', { from: 'done', to: 'todo' }), { from: 'done', to: 'todo' }, 'text keeps axis order');
+  assert.equal(M.normalize('checkbox', { from: true, to: false }), true);
+});
+
+test('a card spanning columns covers the right keys and sits in a track above single cards', () => {
+  const { doc, status, who, view } = spanBoard();
+  const c = titled(doc, 'Build API');
+  M.setValue(doc, c.id, status.id, { from: 'doing', to: 'blocked' });
+  const under = M.addCard(doc, { title: 'under', [status.id]: 'done', [who.id]: 'Bob' });
+  const lay = L.compute(doc, view);
+  const r = lay.cards.get(c.id);
+  assert.deepEqual(Q.cardKeys(status, c, lay.xKeys), ['doing', 'done', 'blocked']);
+  assert.deepEqual([r.span.x0, r.span.x1], [1, 3]);
+  const first = lay.cols[1], last = lay.cols[3];
+  assert.ok(r.x > first.x && r.x + r.w < last.x + last.w && r.w > first.w + lay.cols[2].w, 'stretches across three columns');
+  const bob = lay.rows[lay.yKeys.indexOf('Bob')];
+  assert.ok(r.y >= bob.y && r.y + r.h <= bob.y + bob.h, 'inside the Bob row');
+  assert.ok(lay.cards.get(under.id).y >= r.y + r.h, 'a single card in a covered box goes below the track');
+  assert.equal(lay.cards.get(titled(doc, 'Review copy').id).y, bob.y + L.G.PAD, 'a box the span does not cover is not pushed down');
+  assert.equal(Q.keyOf(who, c.values[who.id]), 'Bob');
+});
+
+test('spans in one row share tracks when they do not overlap, stack when they do', () => {
+  const { doc, status, who, view } = spanBoard();
+  const a = M.addCard(doc, { title: 'a', [status.id]: { from: 'todo', to: 'doing' }, [who.id]: 'Alice' });
+  const b = M.addCard(doc, { title: 'b', [status.id]: { from: 'done', to: 'blocked' }, [who.id]: 'Alice' });
+  const c = M.addCard(doc, { title: 'c', [status.id]: { from: 'doing', to: 'done' }, [who.id]: 'Alice' });
+  const lay = L.compute(doc, view);
+  const [ra, rb, rc] = [a, b, c].map(x => lay.cards.get(x.id));
+  assert.equal(ra.y, rb.y, 'a and b share a track');
+  assert.ok(rc.y > ra.y, 'c overlaps both, so it gets the next track');
+  const all = [...lay.cards.values()];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap');
+});
+
+test('a card spanning rows uses a lane and leaves room for single cards', () => {
+  const { doc, who, view } = spanBoard();
+  const c = titled(doc, 'Design login page');
+  M.setValue(doc, c.id, who.id, { from: 'Alice', to: 'Charlie' });
+  const lay = L.compute(doc, view);
+  const r = lay.cards.get(c.id);
+  assert.deepEqual([r.span.y0, r.span.y1], [0, 2]);
+  assert.ok(r.h > lay.rows[0].h + lay.rows[1].h, 'stretches down three rows');
+  const all = [...lay.cards.values()];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap');
+  for (const [id, rect] of lay.cards) if (id !== c.id && rect.span.x0 === 0) assert.ok(rect.x >= r.x + r.w, 'single cards in the column sit right of the lane');
+});
+
+test('spanning both axes: header in the first row, area down to the last row, cards stay visible', () => {
+  const { doc, status, who, view } = spanBoard();
+  const c = M.addCard(doc, { title: 'big', [status.id]: { from: 'todo', to: 'doing' }, [who.id]: { from: 'Alice', to: 'Bob' } });
+  const lay = L.compute(doc, view);
+  const r = lay.cards.get(c.id);
+  assert.deepEqual([r.span.x0, r.span.x1, r.span.y0, r.span.y1], [0, 1, 0, 1]);
+  assert.equal(r.head, lay.cardH, 'solid header is one card tall');
+  const [alice, bob] = lay.rows;
+  assert.ok(r.y < alice.y + alice.h && r.y + r.h > bob.y + bob.h - 2 * L.G.PAD - 20, 'area reaches into the last row');
+  assert.ok(r.x < lay.cols[0].x + lay.cols[0].w && r.x + r.w > lay.cols[1].x + lay.cols[1].w - 2 * L.G.PAD, 'area covers both columns');
+  // Solid parts never overlap: the header pushes cards in its row down; cards in later rows sit on the area.
+  const all = [...lay.cards.values()].map(L.solid);
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap of solid parts');
+  const design = lay.cards.get(titled(doc, 'Design login page').id);
+  assert.ok(design.y >= r.y + r.head, 'card in a covered first-row box is below the header');
+  const review = lay.cards.get(titled(doc, 'Review copy').id);
+  assert.ok(L.overlaps(review, r), 'card in a covered later-row box is drawn on the area');
+});
+
+test('totals count a spanning card fully per box, or split when the property says so', () => {
+  const { doc, status, view } = spanBoard();
+  const cost = byName(doc, 'Cost');
+  const c = titled(doc, 'Build API'); // 500, Bob
+  M.setValue(doc, c.id, status.id, { from: 'todo', to: 'done' });
+  let t = Q.totals(doc, view, doc.cards);
+  assert.equal(t.cols.todo, 300 + 80 + 500);
+  assert.equal(t.boxes['done\u0001Bob'], 500);
+  assert.equal(t.rows.Bob, 500 + 80, 'row counts it once');
+  assert.equal(t.all, 1350);
+  M.updateProperty(doc, cost.id, { totalSplit: true });
+  t = Q.totals(doc, view, doc.cards);
+  assert.ok(Math.abs(t.boxes['done\u0001Bob'] - 500 / 3) < 1e-9);
+  assert.ok(Math.abs(t.cols.todo - (380 + 500 / 3)) < 1e-9);
+});
+
+test('filters, sorting and renames handle ranges', () => {
+  const { doc, status, view } = spanBoard();
+  const c = titled(doc, 'Build API');
+  M.setValue(doc, c.id, status.id, { from: 'todo', to: 'done' });
+  view.filter = { text: '', terms: [{ prop: status.id, op: 'is', value: 'done' }] };
+  assert.ok(Q.visibleCards(doc, view).includes(c));
+  M.renameValue(doc, status.id, 'done', 'finished');
+  assert.deepEqual(c.values[status.id], { from: 'todo', to: 'finished' });
+  const due = byName(doc, 'Due');
+  M.setValue(doc, c.id, due.id, { from: '2026-12-10', to: '2026-12-01' });
+  assert.deepEqual(c.values[due.id], { from: '2026-12-01', to: '2026-12-10' });
+  view.filter = { text: '', terms: [{ prop: due.id, op: 'gt', value: '2026-12-05' }] };
+  assert.ok(Q.visibleCards(doc, view).includes(c), 'after: by the end of the range');
+});
+
+test('CSV round-trips ranges', () => {
+  const { doc, status } = spanBoard();
+  const c = titled(doc, 'Build API');
+  M.setValue(doc, c.id, status.id, { from: 'todo', to: 'done' });
+  M.setValue(doc, c.id, byName(doc, 'Due').id, { from: '2026-12-01', to: '2026-12-09' });
+  const csv = IO.exportCSV(doc);
+  assert.match(csv, /todo\.\.done/);
+  const again = IO.importCSV(csv);
+  const c2 = again.cards.find(x => x.values.title === 'Build API');
+  assert.deepEqual(c2.values[byName(again, 'Status').id], { from: 'todo', to: 'done' });
+  assert.equal(byName(again, 'Due').type, 'date');
+  assert.deepEqual(c2.values[byName(again, 'Due').id], { from: '2026-12-01', to: '2026-12-09' });
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

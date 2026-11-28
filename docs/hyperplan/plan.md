@@ -99,6 +99,9 @@ Out of scope throughout: Charts, the Table view, plan-level Notes, and a separat
 
 **Phase 2:**
 - Spanning cards (2.1), including date ranges and date binning by day/week/month/quarter/year.
+  *Done:* ranges on text/number/date, stretching by edge handles, moving a span, tracks and lanes, full/split totals, the "to" field in the editor, CSV `from..to`.
+  *Also done:* spanning rows and columns at once (solid header in the first row, tinted area behind the cards it covers).
+  *Still to do:* linked copies for non-adjacent values; date binning.
 - Relative-date filter chips (overdue, next 7 days) and all/any matching.
 - `.hp` import; SVG/PNG/PDF export of the board; images, links and notes on cards.
 
