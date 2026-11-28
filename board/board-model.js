@@ -108,6 +108,7 @@ const BoardModel = (() => {
       colors: { high: '#f6b08a', medium: '#f7d47a', low: '#b9dfa9' } });
     const due = P('Due', 'date', { bin: 'week' });
     const cost = P('Cost', 'number', { default: 0 });
+    const area = P('Area', 'tags', { values: ['frontend', 'backend', 'infra', 'docs'] });
     const rows = [
       ['Design login page', 'todo', 'Alice', 'high', { from: '2026-12-07', to: '2026-12-18' }, 300],
       ['Build API', 'doing', 'Bob', 'medium', { from: '2026-11-30', to: '2026-12-11' }, 500],
@@ -118,12 +119,18 @@ const BoardModel = (() => {
     ];
     const made = rows.map(r => addCard(doc, { [title.id]: r[0], [status.id]: r[1], [who.id]: r[2], [prio.id]: r[3], [due.id]: r[4], [cost.id]: r[5] }));
     const byTitle = t => made.find(c => c.values[title.id] === t).id;
+    // Tags: "Fix sign-up bug" has two tags that are not next to each other, so the "By area" view shows
+    // it twice, as linked copies; "Build API" has neighbouring tags and is one stretched card.
+    const tagsOf = { 'Design login page': ['frontend'], 'Build API': ['backend', 'infra'], 'Write tests': ['backend'],
+      'Set up CI': ['infra'], 'Review copy': ['docs'], 'Fix sign-up bug': ['frontend', 'infra'] };
+    for (const c of made) c.values[area.id] = tagsOf[c.values[title.id]];
     addConnection(doc, byTitle('Build API'), byTitle('Write tests'), 'before');
     addConnection(doc, byTitle('Set up CI'), byTitle('Write tests'), 'before');
     addConnection(doc, byTitle('Design login page'), byTitle('Fix sign-up bug'), 'relates');
     const timeline = { ...createView(doc, 'Timeline by week'), x: due.id, y: who.id, color: status.id, labels: [status.id], total: null };
     const view = { ...createView(doc, 'Status × People'), x: status.id, y: who.id, color: prio.id, labels: [due.id], total: cost.id };
-    doc.views.push(view, timeline);
+    const byArea = { ...createView(doc, 'By area'), x: area.id, y: who.id, color: status.id, labels: [status.id], total: null };
+    doc.views.push(view, timeline, byArea);
     doc.activeView = view.id;
     return doc;
   }
@@ -247,13 +254,10 @@ const BoardModel = (() => {
         const old = c.values[p.id];
         c.values[p.id] = normalize(p.type, from === 'tags' ? old.join(', ') : old);
       }
-      if (p.type !== 'text') p.values = [];
+      if (p.type !== 'text' && p.type !== 'tags') p.values = [];
       p.colors = {};
       p.default = normalize(p.type, from === 'tags' ? p.default.join(', ') : p.default);
-      for (const v of doc.views) {
-        if (p.type === 'tags') { if (v.x === p.id) v.x = null; if (v.y === p.id) v.y = null; }
-        if (v.total === p.id && p.type !== 'number') v.total = null;
-      }
+      for (const v of doc.views) if (v.total === p.id && p.type !== 'number') v.total = null;
     }
     if (patch.default !== undefined) p.default = normalize(p.type, patch.default);
     if (patch.values !== undefined) p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
@@ -280,14 +284,15 @@ const BoardModel = (() => {
     const [p] = doc.properties.splice(i, 1);
     doc.properties.splice(j, 0, p);
   }
-  // Text values: rename on every card, in the predefined list and in colours.
+  // Text values and tags: rename on every card, in the predefined list and in colours.
   function renameValue(doc, propId, from, to) {
     const p = prop(doc, propId);
     to = String(to).trim();
-    if (!p || p.type !== 'text' || !to || from === to) return;
+    if (!p || (p.type !== 'text' && p.type !== 'tags') || !to || from === to) return;
     for (const c of doc.cards) {
       const v = c.values[p.id];
-      if (v === from) c.values[p.id] = to;
+      if (p.type === 'tags') { if (v.includes(from)) c.values[p.id] = normalize('tags', v.map(t => t === from ? to : t)); }
+      else if (v === from) c.values[p.id] = to;
       else if (isRange(v)) c.values[p.id] = normalize('text', { from: v.from === from ? to : v.from, to: v.to === from ? to : v.to });
     }
     p.values = [...new Set(p.values.map(v => v === from ? to : v))];

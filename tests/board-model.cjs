@@ -668,4 +668,51 @@ test('imports a Hyper Plan .hp file: properties, cards, links, images, arrows, v
   assert.throws(() => IO.importHP('<html></html>'), /not a Hyper Plan file/);
 });
 
+// ---- Linked copies (tags axis) ----
+test('tags axis: neighbouring tags stretch, separate tags make linked copies', () => {
+  const doc = M.sample();
+  const view = doc.views.find(v => v.name === 'By area');
+  const area = byName(doc, 'Area');
+  const lay = L.compute(doc, view);
+  assert.deepEqual(lay.xKeys, ['frontend', 'backend', 'infra', 'docs']);
+  const bug = titled(doc, 'Fix sign-up bug'), api = titled(doc, 'Build API');
+  const bugPieces = [...lay.cards].filter(([, r]) => r.card === bug.id);
+  assert.equal(bugPieces.length, 2, 'frontend and infra are apart: two linked copies');
+  assert.deepEqual(bugPieces.map(([k, r]) => [k === bug.id, r.copy, r.copies]), [[true, 0, 2], [false, 1, 2]]);
+  assert.deepEqual(bugPieces.map(([, r]) => lay.xKeys[r.span.x0]), ['frontend', 'infra']);
+  const apiPieces = [...lay.cards].filter(([, r]) => r.card === api.id);
+  assert.equal(apiPieces.length, 1, 'backend and infra are neighbours: one card');
+  assert.deepEqual([apiPieces[0][1].span.x0, apiPieces[0][1].span.x1], [1, 2]);
+  const solids = [...lay.cards.values()].map(L.solid);
+  for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) assert.ok(!L.overlaps(solids[i], solids[j]), 'no overlap');
+  // Reordering the tag values joins the copies into one stretched card.
+  M.setValueOrder(doc, area.id, ['frontend', 'infra', 'backend', 'docs']);
+  assert.equal([...L.compute(doc, view).cards.values()].filter(r => r.card === bug.id).length, 1);
+  void area;
+});
+
+test('tags axis: totals per tag, moving and stretching one copy, renaming a tag', () => {
+  const doc = M.sample();
+  const view = doc.views.find(v => v.name === 'By area');
+  const area = byName(doc, 'Area'), cost = byName(doc, 'Cost');
+  view.total = cost.id;
+  const t = Q.totals(doc, view, doc.cards);
+  assert.equal(t.cols.frontend, 300 + 120);
+  assert.equal(t.cols.infra, 500 + 150 + 120, 'a card counts fully under each of its tags');
+  const keys = Q.axisKeys(area, doc.cards); // frontend, backend, infra, docs
+  const bug = titled(doc, 'Fix sign-up bug');
+  // Drag the infra copy to docs: infra is replaced by docs, frontend stays.
+  assert.deepEqual(Q.retag(area, keys, bug.values[area.id], 2, 2, 3, 3), ['frontend', 'docs']);
+  // Stretch the frontend copy right over backend: backend is added.
+  assert.deepEqual(Q.retag(area, keys, bug.values[area.id], 0, 0, 0, 1).sort(), ['backend', 'frontend', 'infra']);
+  // Into "(empty)": the dragged copy's tag is removed.
+  assert.deepEqual(Q.retag(area, keys, bug.values[area.id], 2, 2, 1, 0), ['frontend']);
+  M.renameValue(doc, area.id, 'infra', 'ops');
+  assert.deepEqual(bug.values[area.id], ['frontend', 'ops']);
+  assert.ok(area.values.includes('ops') && !area.values.includes('infra'));
+  const X = require('../board/board-export.js');
+  const svgText = X.toSVG(doc, view);
+  assert.equal((svgText.match(/Fix sign-up/g) || []).length, 2, 'export draws both copies');
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

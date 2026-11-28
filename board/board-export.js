@@ -71,10 +71,12 @@ const BoardExport = (() => {
     const colorProp = M.prop(doc, view.color);
     const labels = view.labels.map(id => M.prop(doc, id)).filter(Boolean);
     const title = doc.properties[0];
-    const order = layout.visible.filter(c => layout.cards.get(c.id)?.head).concat(layout.visible.filter(c => !layout.cards.get(c.id)?.head));
-    for (const c of order) {
-      const r = layout.cards.get(c.id);
-      if (!r) continue;
+    // Every laid-out piece is drawn (linked copies included); area cards first so others sit on top.
+    const byId = new Map(layout.visible.map(c => [c.id, c]));
+    const order = [...layout.cards.values()].filter(r => r.head).concat([...layout.cards.values()].filter(r => !r.head));
+    for (const r of order) {
+      const c = byId.get(r.card);
+      if (!c) continue;
       const color = (colorProp && Q.colorOf(colorProp, Q.cardKey(colorProp, c))) || C.card;
       if (r.head) {
         rect(r, color, color, 8, ' fill-opacity="0.28" stroke-opacity="0.9"');

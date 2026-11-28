@@ -102,7 +102,7 @@ Out of scope throughout: Charts, the Table view, plan-level Notes, and a separat
   *Done:* ranges on text/number/date, stretching by edge handles, moving a span, tracks and lanes, full/split totals, the "to" field in the editor, CSV `from..to`.
   *Also done:* spanning rows and columns at once (solid header in the first row, tinted area behind the cards it covers).
   *Also done:* date grouping by day/week/month/quarter/year as a continuous timeline; moving keeps exact dates, stretching keeps the unchanged end; the current week/month is highlighted.
-  *Still to do:* linked copies for non-adjacent values.
+  *Also done:* linked copies. Tags properties can be an axis; a card whose tags are neighbours in the axis order is one stretched card, and tags that are apart make linked copies (marked ⧉ n/m, dashed border, highlighted together on hover, selected and edited together). Dragging or stretching a copy changes only that copy's tags; totals count the card under each tag; arrows attach to the first copy; exports draw every copy.
 - Relative-date filter chips (overdue, next 7 days) and all/any matching. *Done:* overdue, today, next/last 7 days, this week/month; match all/any.
 - `.hp` import; SVG/PNG/PDF export of the board; images, links and notes on cards.
   *Done:* `.hp` import (properties, value lists and colours, cards, notes, links, images, arrow types and arrows, current and stored views including axes by arrows and calculations; filters and number grouping are reported as not imported; tested on all 11 sample plans). SVG/PNG export and print-to-PDF. Links (safe schemes only) and one image per card, by editor, drop or paste.

@@ -47,15 +47,23 @@ const BoardLayout = (() => {
       ordered = visible.slice().sort((a, b) => (stepAxis.rank.get(a.id) ?? 1e9) - (stepAxis.rank.get(b.id) ?? 1e9));
     }
 
-    const groups = new Map(), spans = [], spanOf = new Map();
+    // A card is laid out as one piece per run of neighbouring keys on each axis. Usually that is one
+    // piece; tags that are not next to each other make linked copies. The first piece is keyed by the
+    // card id, copies by "<card id>@<box key>". Items in `groups`/`spans` are pieces { key, c, span }.
+    const groups = new Map(), spans = [], spanOf = new Map(), pieceOf = new Map();
     for (const xk of xKeys) for (const yk of yKeys) groups.set(boxKey(xk, yk), []);
     for (const c of ordered) {
-      const [x0, x1] = Q.cardSpan(xp, c, xKeys);
-      let [y0, y1] = Q.cardSpan(yp, c, yKeys);
-      const span = { x0, x1, y0, y1 };
-      spanOf.set(c.id, span);
-      if (x0 === x1 && y0 === y1) { groups.get(boxKey(xKeys[x0], yKeys[y0])).push(c); continue; }
-      spans.push({ c, span });
+      const xRuns = Q.cardRuns(xp, c, xKeys), yRuns = Q.cardRuns(yp, c, yKeys), copies = xRuns.length * yRuns.length;
+      let n = 0;
+      for (const [x0, x1] of xRuns) for (const [y0, y1] of yRuns) {
+        const key = n === 0 ? c.id : c.id + '@' + boxKey(xKeys[x0], yKeys[y0]);
+        const span = { x0, x1, y0, y1 };
+        spanOf.set(key, span);
+        pieceOf.set(key, { card: c.id, copy: n, copies });
+        n++;
+        if (x0 === x1 && y0 === y1) groups.get(boxKey(xKeys[x0], yKeys[y0])).push({ key, c, span });
+        else spans.push({ key, c, span });
+      }
     }
 
     const rowTracks = yKeys.map(() => []), colLanes = xKeys.map(() => []);
@@ -79,8 +87,8 @@ const BoardLayout = (() => {
       yKeys.forEach((yk, yi) => {
         const g = groups.get(boxKey(xk, yk));
         lanes = Math.max(lanes, leftRes(xi, yi));
-        maxAuto = Math.max(maxAuto, g.filter(c => !positions[c.id]).length);
-        for (const c of g) if (positions[c.id]) manualW = Math.max(manualW, Math.max(positions[c.id].dx, minX(xi, yi)) + CW + PAD);
+        maxAuto = Math.max(maxAuto, g.filter(c => !positions[c.key]).length);
+        for (const c of g) if (positions[c.key]) manualW = Math.max(manualW, Math.max(positions[c.key].dx, minX(xi, yi)) + CW + PAD);
       });
       const k = Math.min(G.MAX_PER_ROW, Math.max(1, Math.ceil(Math.sqrt(maxAuto))));
       return { k, w: Math.max(PAD * 2 + lanes + k * CW + (k - 1) * GAP, manualW) };
@@ -91,23 +99,23 @@ const BoardLayout = (() => {
       const key = boxKey(xk, yk), g = groups.get(key), k = perCol[xi].k, placed = [];
       const ox = PAD + leftRes(xi, yi), oy = PAD + topRes(xi, yi);
       for (const c of g) {
-        const p = positions[c.id];
+        const p = positions[c.key];
         if (!p) continue;
         const r = { x: Math.max(minX(xi, yi), p.dx), y: Math.max(minY(xi, yi), p.dy), w: CW, h: CH };
         placed.push(r);
-        local.set(c.id, { ...r, box: key });
+        local.set(c.key, { ...r, box: key });
       }
       const fixed = placed.slice();
       let slot = 0;
       for (const c of g) {
-        if (positions[c.id]) continue;
+        if (positions[c.key]) continue;
         let r;
         do {
           r = { x: ox + (slot % k) * (CW + GAP), y: oy + Math.floor(slot / k) * (CH + GAP), w: CW, h: CH };
           slot++;
         } while (fixed.some(f => overlaps(r, f, 2)) && slot < 100000);
         placed.push(r);
-        local.set(c.id, { ...r, box: key });
+        local.set(c.key, { ...r, box: key });
       }
       boxBottom.set(key, placed.reduce((m, r) => Math.max(m, r.y + r.h + PAD + totalRoom), 0));
     }));
@@ -143,22 +151,22 @@ const BoardLayout = (() => {
     }
     for (const [id, r] of local) {
       const b = boxes.get(r.box);
-      cards.set(id, { x: b.x + r.x, y: b.y + r.y, w: r.w, h: r.h, box: r.box, span: spanOf.get(id) });
+      cards.set(id, { x: b.x + r.x, y: b.y + r.y, w: r.w, h: r.h, box: r.box, span: spanOf.get(id), ...pieceOf.get(id) });
     }
     for (const s of across) {
       const { x0, x1, y0, y1 } = s.span;
       const rx = cols[x0].x + PAD + leftRes(x0, y0), rr = cols[x1].x + cols[x1].w - PAD;
       const ry = rows[y0].y + PAD + s.track * (CH + GAP);
-      const rect = { x: rx, y: ry, w: rr - rx, h: CH, box: boxKey(xKeys[x0], yKeys[y0]), span: s.span };
+      const rect = { x: rx, y: ry, w: rr - rx, h: CH, box: boxKey(xKeys[x0], yKeys[y0]), span: s.span, ...pieceOf.get(s.key) };
       // Spanning rows too: the solid header stays in the first row's track and a tinted area reaches down
       // to the last row. Cards in the covered boxes are drawn on top of that area.
       if (y1 !== y0) Object.assign(rect, { h: rows[y1].y + rows[y1].h - PAD - totalRoom - ry, head: CH });
-      cards.set(s.c.id, rect);
+      cards.set(s.key, rect);
     }
     for (const s of down) {
       const { x0, y0, y1 } = s.span;
       const ry = rows[y0].y + PAD + topRes(x0, y0), rb = rows[y1].y + rows[y1].h - PAD - totalRoom;
-      cards.set(s.c.id, { x: cols[x0].x + PAD + s.lane * (CW + GAP), y: ry, w: CW, h: rb - ry, box: boxKey(xKeys[x0], yKeys[y0]), span: s.span });
+      cards.set(s.key, { x: cols[x0].x + PAD + s.lane * (CW + GAP), y: ry, w: CW, h: rb - ry, box: boxKey(xKeys[x0], yKeys[y0]), span: s.span, ...pieceOf.get(s.key) });
     }
     return { xp, yp, xKeys, yKeys, cols, rows, boxes, cards, left, top, width: x, height: y, cardW: CW, cardH: CH, visible, topRes, leftRes };
     // topRes(xi, yi) / leftRes(xi, yi): space taken by tracks/lanes at the top/left of a box.

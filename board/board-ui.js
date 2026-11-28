@@ -119,7 +119,7 @@
       const today = Q.todayKey(xp);
       for (const col of layout.cols) {
         if (!seen({ x: col.x, y: 0, w: col.w, h: 1 })) continue;
-        const el = h('div', { class: 'colhead' + (xp.type === 'text' && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : ''), 'data-axis': 'x', 'data-key': col.key },
+        const el = h('div', { class: 'colhead' + ((xp.type === 'text' || xp.type === 'tags') && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : ''), 'data-axis': 'x', 'data-key': col.key },
           h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
           totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: 'Total ' + M.prop(doc, v.total).name }, fmt(totals.cols[col.key])) : null);
         place(el, { x: col.x, y: G.COL_AXIS_H, w: col.w, h: G.COL_HEAD_H });
@@ -133,7 +133,7 @@
       const today = Q.todayKey(yp);
       for (const row of layout.rows) {
         if (!seen({ x: 0, y: row.y, w: 1, h: row.h })) continue;
-        const el = h('div', { class: 'rowhead' + (yp.type === 'text' && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : ''), 'data-axis': 'y', 'data-key': row.key },
+        const el = h('div', { class: 'rowhead' + ((yp.type === 'text' || yp.type === 'tags') && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : ''), 'data-axis': 'y', 'data-key': row.key },
           h('span', { class: 'lbl', title: Q.label(yp, row.key) }, Q.label(yp, row.key)),
           totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null);
         place(el, { x: G.ROW_AXIS_W, y: row.y, w: G.ROW_HEAD_W, h: row.h });
@@ -155,7 +155,7 @@
     }
     const labels = v.labels.map(id => M.prop(doc, id)).filter(Boolean);
     const title = doc.properties[0];
-    const stretchable = (prop, keys, a, b) => prop && M.rangeTypes.includes(prop.type) && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
+    const stretchable = (prop, keys, a, b) => prop && (M.rangeTypes.includes(prop.type) || prop.type === 'tags') && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
     const reached = traced();
     const calcBadge = id => {
       if (!calcResult || !calcResult.connected.has(id)) return null;
@@ -164,11 +164,13 @@
       const text = Number.isFinite(n) ? sign + ' ' + Q.formatNumber(n) + (fl > 1e-9 ? ' · float ' + Q.formatNumber(fl) : '') : '∞ cycle';
       return h('span', { class: 'calc' + (calcResult.critical?.has(id) ? ' crit' : ''), title: 'Calculated along ' + (M.arrowType(doc, v.calc.arrows)?.name || '') + ' arrows' }, text);
     };
-    // Area cards (spanning rows and columns) go first so the cards in the boxes they cover are drawn on top.
-    const drawOrder = layout.visible.filter(c => layout.cards.get(c.id)?.head).concat(layout.visible.filter(c => !layout.cards.get(c.id)?.head));
-    for (const c of drawOrder) {
-      const r = layout.cards.get(c.id);
-      if (!r || !seen(r)) continue;
+    // Every piece of a card is drawn: usually one, more for linked copies. Area cards (spanning rows and
+    // columns) go first so the cards in the boxes they cover are drawn on top.
+    const byId = new Map(layout.visible.map(c => [c.id, c]));
+    const pieces = [...layout.cards].filter(([, r]) => r.head).concat([...layout.cards].filter(([, r]) => !r.head));
+    for (const [piece, r] of pieces) {
+      const c = byId.get(r.card);
+      if (!c || !seen(r)) continue;
       const s = r.span, spanning = s.x0 !== s.x1 || s.y0 !== s.y1;
       const color = colorProp ? Q.colorOf(colorProp, Q.cardKey(colorProp, c)) : null;
       // Edge handles stretch a card across columns (left/right) and rows (top/bottom).
@@ -184,8 +186,9 @@
         calcBadge(c.id)];
       const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && !r.head && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
-        + (calcResult?.critical?.has(c.id) ? ' critical' : ''), 'data-id': c.id },
+        + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : ''), 'data-id': c.id, 'data-piece': piece },
         r.head ? h('div', { class: 'area-head', style: { height: px(r.head) } }, content) : content,
+        r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
         h('div', { class: 'connector', title: 'Drag to another card to draw an arrow', style: r.head ? { top: px(r.head / 2) } : null }),
         handles.map(edge => h('div', { class: 'handle handle-' + edge, 'data-edge': edge, title: edge === 'l' || edge === 'r' ? 'Drag to stretch across columns' : 'Drag to stretch across rows' })));
       if (r.head) el.style.setProperty('--c', color || 'var(--card)');
@@ -382,16 +385,25 @@
     if (selectedArrow) { selectedArrow = null; renderBoard(); renderPane(); }
     const cardEl = e.target.closest('.card');
     if (cardEl && cardEl.querySelector('[contenteditable=true]')) return;
-    if (e.target.closest('.connector')) return startConnect(e, cardEl.dataset.id);
+    if (e.target.closest('.connector')) return startConnect(e, cardEl.dataset.id, cardEl.dataset.piece);
     const handle = e.target.closest('.handle');
-    if (handle) return startResize(e, cardEl.dataset.id, handle.dataset.edge);
-    if (cardEl) return startCardDrag(e, cardEl.dataset.id);
+    if (handle) return startResize(e, cardEl.dataset.id, handle.dataset.edge, cardEl.dataset.piece);
+    if (cardEl) return startCardDrag(e, cardEl.dataset.id, cardEl.dataset.piece);
     const act = e.target.closest('[data-act]');
     if (act) return;
     const head = e.target.closest('.colhead.draggable,.rowhead.draggable');
     if (head) return startHeadDrag(e, head);
     if (e.target.closest('.axis,.colhead,.rowhead')) return;
     startMarquee(e);
+  });
+  // Hovering one linked copy highlights the others, so it is clear they are the same card.
+  let hoverId = null;
+  canvas.addEventListener('pointerover', e => {
+    const el = e.target.closest('.card.linked'), id = el?.dataset.id || null;
+    if (id === hoverId) return;
+    for (const old of canvas.querySelectorAll('.card.sibling-hover')) old.classList.remove('sibling-hover');
+    hoverId = id;
+    if (id) for (const sib of canvas.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`)) sib.classList.add('sibling-hover');
   });
   canvas.addEventListener('click', e => {
     const act = e.target.closest('[data-act]');
@@ -418,7 +430,9 @@
     }
   });
 
-  function startCardDrag(e, id) {
+  // `piece` is the laid-out piece that was grabbed: the card itself, or one of its linked copies.
+  // Other selected cards move by their first piece.
+  function startCardDrag(e, id, piece = id) {
     if (e.shiftKey || e.metaKey || e.ctrlKey) {
       selected.has(id) ? selected.delete(id) : selected.add(id);
       renderSelection(); renderPane();
@@ -426,7 +440,9 @@
     }
     if (!selected.has(id)) { selected = new Set([id]); renderSelection(); renderPane(); }
     const start = toLayout(e);
-    drag = { kind: 'card', grab: id, ids: [...selected].filter(i => layout.cards.has(i)), start, moved: false, target: null,
+    const pieces = new Map([...selected].filter(i => layout.cards.has(i)).map(i => [i, i]));
+    if (layout.cards.has(piece)) pieces.set(id, piece);
+    drag = { kind: 'card', grab: id, ids: [...pieces.keys()], pieces, start, moved: false, target: null,
       col: L.colIndexAt(layout, start.x), row: L.rowIndexAt(layout, start.y) };
     capture(e);
   }
@@ -440,14 +456,14 @@
     let hit = null;
     for (const [id, r] of layout.cards) {
       const s = L.solid(r);
-      if (p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h && (!hit || !r.head)) hit = id;
+      if (p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h && (!hit || !r.head)) hit = r.card || id;
     }
     return hit;
   }
   // Drawing an arrow: drag from a card's connector dot to another card, or to an empty spot in a box
   // to create a new card there that the arrow points to.
-  function startConnect(e, id) {
-    const r = L.solid(layout.cards.get(id));
+  function startConnect(e, id, piece = id) {
+    const r = L.solid(layout.cards.get(piece) || layout.cards.get(id));
     const from = { x: r.x + r.w, y: r.y + r.h / 2 };
     const line = svg('line', { class: 'arrow-draft', x1: from.x, y1: from.y, x2: from.x, y2: from.y });
     const layer = svg('svg', { class: 'arrows draft', width: layout.width, height: layout.height }, line);
@@ -506,10 +522,10 @@
     renderBoard(); renderPane();
   }
 
-  function startResize(e, id, edge) {
+  function startResize(e, id, edge, piece = id) {
     if (!selected.has(id) || selected.size > 1) { selected = new Set([id]); renderSelection(); renderPane(); }
-    const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
-    const r = layout.cards.get(id);
+    const el = canvas.querySelector(`.card[data-piece="${CSS.escape(piece)}"]`);
+    const r = layout.cards.get(piece);
     drag = { kind: 'resize', id, edge, el, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, span: { ...r.span }, next: null, start: toLayout(e), moved: false };
     capture(e);
   }
@@ -541,7 +557,12 @@
     const across = d.edge === 'l' || d.edge === 'r';
     const prop = across ? layout.xp : layout.yp, keys = across ? layout.xKeys : layout.yKeys;
     const [a, b] = across ? [s.x0, s.x1] : [s.y0, s.y1];
-    change(doc => M.setValue(doc, d.id, prop.id, Q.spanValue(prop, keys, M.card(doc, d.id).values[prop.id], a, b)));
+    const [a0, b0] = across ? [d.span.x0, d.span.x1] : [d.span.y0, d.span.y1];
+    change(doc => {
+      const cur = M.card(doc, d.id).values[prop.id];
+      // Tags: stretching one run of tags adds (or drops) the neighbouring tags it now covers.
+      M.setValue(doc, d.id, prop.id, prop.type === 'tags' ? Q.retag(prop, keys, cur, a0, b0, a, b) : Q.spanValue(prop, keys, cur, a, b));
+    });
   }
   function startHeadDrag(e, head) {
     drag = { kind: 'head', axis: head.dataset.axis, key: head.dataset.key, el: head, start: toLayout(e), moved: false };
@@ -563,11 +584,11 @@
     if (drag.kind === 'resize') { moveResize(p); autoScroll(e); return; }
     if (drag.kind === 'connect') { moveConnect(p); autoScroll(e); return; }
     if (drag.kind === 'card') {
-      for (const id of drag.ids) {
-        const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+      for (const piece of drag.pieces.values()) {
+        const el = canvas.querySelector(`.card[data-piece="${CSS.escape(piece)}"]`);
         if (el) { el.classList.add('dragging'); el.style.transform = `translate(${dx}px,${dy}px)`; }
       }
-      liveArrows(drag.ids, dx, dy);
+      liveArrows([...drag.pieces.values()], dx, dy);
       const box = L.boxAt(layout, p.x, p.y);
       if (box?.key !== drag.target?.key) {
         canvas.querySelector('.box.drop-target')?.classList.remove('drop-target');
@@ -580,7 +601,7 @@
       if (!drag.el) canvas.append(drag.el = h('div', { class: 'marquee' }));
       place(drag.el, r);
       selected = new Set(drag.base);
-      for (const [id, c] of layout.cards) if (L.overlaps(L.solid(c), r)) selected.add(id);
+      for (const [id, c] of layout.cards) if (L.overlaps(L.solid(c), r)) selected.add(c.card || id);
       renderSelection();
       autoScroll(e);
     } else if (drag.kind === 'head') {
@@ -611,7 +632,7 @@
     if (d.kind === 'resize') return finishResize(d);
     const box = L.boxAt(layout, p.x, p.y);
     if (!box) { renderBoard(); return; }
-    dropCards(d.ids, box, p.x - d.start.x, p.y - d.start.y, d.grab, d.col, d.row);
+    dropCards(d.ids, box, p.x - d.start.x, p.y - d.start.y, d.grab, d.col, d.row, d.pieces);
   }
 
   // Moves an index span by d steps along an axis, keeping its length and staying inside the axis.
@@ -623,26 +644,36 @@
 
   // Dropping writes the box's column/row values to each card; in Manual mode it also stores where it landed.
   // Spanning cards move by the number of columns/rows the pointer moved and keep their length.
-  function dropCards(ids, box, dx, dy, grab, startCol, startRow) {
+  function dropCards(ids, box, dx, dy, grab, startCol, startRow, pieces = new Map()) {
     const v = view();
     const manual = v.inBox === 'manual';
     const order = [grab, ...ids.filter(id => id !== grab)];
     const dCol = layout.xKeys.indexOf(box.xk) - startCol, dRow = layout.yKeys.indexOf(box.yk) - startRow;
+    const moving = new Set(order.map(id => pieces.get(id) || id));
     const before = JSON.stringify(doc);
     change(doc => {
       const taken = [];
       for (const id of order) {
-        const s = layout.cards.get(id).span, card = M.card(doc, id);
+        const piece = pieces.get(id) || id, r = layout.cards.get(piece), s = r.span, card = M.card(doc, id);
         // Spanning cards, and cards on a grouped date axis, move by steps so they keep their length and exact dates.
+        // A tags axis moves just this piece's tags: a linked copy dragged from "a" to "c" swaps tag a for c.
         const spanning = s.x0 !== s.x1 || s.y0 !== s.y1;
-        const target = (prop, keys, a, b, key, d) => spanning || Q.binOf(prop) ? shiftSpan(prop, keys, card.values[prop.id], a, b, spanning ? d : keys.indexOf(key) - a) : Q.keyToValue(prop, key);
+        const target = (prop, keys, a, b, key, d) => {
+          const cur = card.values[prop.id];
+          if (prop.type === 'tags') {
+            if (!spanning && key === Q.EMPTY) return Q.retag(prop, keys, cur, a, b, 1, 0); // into "(empty)": drop these tags
+            const step = spanning ? d : keys.indexOf(key) - a, last = lastRangeIndex(keys);
+            const n = Math.max(-a, Math.min(last - b, step));
+            return keys[a] === Q.EMPTY ? Q.retag(prop, keys, cur, a, b, a + n, b + n) : n ? Q.retag(prop, keys, cur, a, b, a + n, b + n) : cur;
+          }
+          return spanning || Q.binOf(prop) ? shiftSpan(prop, keys, cur, a, b, spanning ? d : keys.indexOf(key) - a) : Q.keyToValue(prop, key);
+        };
         if (layout.xp) M.setValue(doc, id, layout.xp.id, target(layout.xp, layout.xKeys, s.x0, s.x1, box.xk, dCol));
         if (layout.yp) M.setValue(doc, id, layout.yp.id, target(layout.yp, layout.yKeys, s.y0, s.y1, box.yk, dRow));
-        if (spanning) continue;
-        if (!manual) continue;
-        const r = layout.cards.get(id);
-        const pos = L.placeInBox(layout, box, r.x + dx - box.x, r.y + dy - box.y, new Set(order), taken);
-        M.setPosition(view(), id, pos);
+        if (spanning || !manual) continue;
+        // Manual positions: the card's first piece is keyed by its id, a linked copy by "<id>@<box>".
+        const pos = L.placeInBox(layout, box, r.x + dx - box.x, r.y + dy - box.y, moving, taken);
+        M.setPosition(view(), piece === id ? id : id + '@' + box.key, pos);
         taken.push({ x: pos.dx, y: pos.dy, w: layout.cardW, h: layout.cardH });
       }
     });
@@ -750,7 +781,7 @@
   function headerMenu(e, axis, key) {
     const v = view(), prop = M.prop(doc, axis === 'x' ? v.x : v.y);
     if (!prop) return;
-    const isText = prop.type === 'text', isEmptyKey = key === Q.EMPTY;
+    const isText = prop.type === 'text' || prop.type === 'tags', isEmptyKey = key === Q.EMPTY;
     const keys = (axis === 'x' ? layout.xKeys : layout.yKeys).filter(k => k !== Q.EMPTY);
     const word = axis === 'x' ? 'column' : 'row';
     const insert = offset => async () => {
@@ -776,7 +807,7 @@
       '-',
       { label: 'Select cards in this ' + word, action: () => {
         const i = (axis === 'x' ? layout.xKeys : layout.yKeys).indexOf(key);
-        selected = new Set([...layout.cards].filter(([, r]) => axis === 'x' ? i >= r.span.x0 && i <= r.span.x1 : i >= r.span.y0 && i <= r.span.y1).map(([id]) => id));
+        selected = new Set([...layout.cards].filter(([, r]) => axis === 'x' ? i >= r.span.x0 && i <= r.span.x1 : i >= r.span.y0 && i <= r.span.y1).map(([id, r]) => r.card || id));
         renderSelection(); renderPane();
       } },
       { label: 'Edit property “' + prop.name + '”…', action: () => propertyDialog(prop.id) }
@@ -959,10 +990,10 @@
     });
     const split = h('input', { type: 'checkbox', checked: p.totalSplit });
     const splitBox = h('label', { class: 'checkline' }, split, 'Split the value of a card that spans several boxes evenly across them (otherwise each box counts it in full)');
-    const syncType = () => { valuesBox.hidden = type.value !== 'text'; splitBox.hidden = type.value !== 'number'; };
+    const syncType = () => { valuesBox.hidden = type.value !== 'text' && type.value !== 'tags'; splitBox.hidden = type.value !== 'number'; };
     type.addEventListener('change', syncType);
-    if (!isNew && p.type === 'text') {
-      const used = [...new Set(doc.cards.map(c => c.values[p.id]).filter(Boolean))].filter(x => !values.includes(x));
+    if (!isNew && (p.type === 'text' || p.type === 'tags')) {
+      const used = [...new Set(doc.cards.flatMap(c => Q.endKeys(p, c.values[p.id])).filter(k => k && k !== Q.EMPTY))].filter(x => !values.includes(x));
       if (used.length) valuesBox.append(h('button', { type: 'button', class: 'link', onclick: e => { values.push(...used.filter(x => !values.includes(x))); e.target.remove(); drawValues(); } }, '+ Add the ' + used.length + ' value' + (used.length > 1 ? 's' : '') + ' cards use'));
     }
     drawValues(); syncType();
@@ -986,7 +1017,7 @@
         for (const [from, to] of renames) M.renameValue(doc, id, from, to);
         M.updateProperty(doc, id, { name: name.value.trim(), type: type.value });
         const cur = M.prop(doc, id);
-        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked });
+        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked });
         if (isNew) for (const c of doc.cards) c.values[id] = M.clone(cur.default);
       });
     });
@@ -1096,7 +1127,7 @@
         ]) }, '⋯')));
 
     // Layout
-    const axisOk = p => p.type !== 'tags';
+    const axisOk = () => true; // tags make linked copies when a card's tags are not next to each other
     // Columns/rows can also be the steps along an arrow type (flows, trees, PERT charts).
     const axisOptions = current => [...propOptions(current, axisOk),
       h('optgroup', { label: 'Steps along arrows' }, doc.connectionTypes.map(t => h('option', { value: Q.ARROW_AXIS + t.id, selected: current === Q.ARROW_AXIS + t.id }, t.name + ' arrows')))];

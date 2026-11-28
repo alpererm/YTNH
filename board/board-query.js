@@ -132,12 +132,14 @@ const BoardQuery = (() => {
 
   // The axis key of one (non-range) value: a date falls into its bin.
   const axisKeyOf = (prop, value) => binOf(prop) && !M.isEmpty(value) ? binKey(binOf(prop), value) : keyOf(prop, value);
-  // The key of the box a card starts in (a range starts at its `from` value).
+  // The key of the box a card starts in (a range starts at its `from` value; tags at their first tag).
   const cardKey = (prop, card) => !prop ? '*'
     : prop.type === 'level' ? (prop.levels.has(card.id) ? String(prop.levels.get(card.id) + 1) : EMPTY)
+    : prop.type === 'tags' ? ((card.values[prop.id] || [])[0] ?? EMPTY)
     : axisKeyOf(prop, M.startOf(card.values[prop.id]));
-  // Keys of a value's ends: one for a single value, two for a range.
-  const endKeys = (prop, value) => M.isRange(value) ? [axisKeyOf(prop, value.from), axisKeyOf(prop, value.to)] : [axisKeyOf(prop, value)];
+  // Keys a value puts on its axis: one for a single value, both ends for a range, every tag for tags.
+  const endKeys = (prop, value) => prop.type === 'tags' ? ((value || []).length ? value : [EMPTY])
+    : M.isRange(value) ? [axisKeyOf(prop, value.from), axisKeyOf(prop, value.to)] : [axisKeyOf(prop, value)];
   // Index span [first, last] of the axis keys a card covers.
   function cardSpan(prop, card, keys) {
     if (!prop) return [0, 0];
@@ -145,7 +147,29 @@ const BoardQuery = (() => {
     const idx = endKeys(prop, card.values[prop.id]).map(k => keys.indexOf(k)).filter(i => i >= 0);
     return idx.length ? [Math.min(...idx), Math.max(...idx)] : [0, 0];
   }
-  const cardKeys = (prop, card, keys) => { const [a, b] = cardSpan(prop, card, keys); return keys.slice(a, b + 1); };
+  const cardKeys = (prop, card, keys) => {
+    if (prop && prop.type === 'tags') return keys.filter(k => endKeys(prop, card.values[prop.id]).includes(k));
+    const [a, b] = cardSpan(prop, card, keys);
+    return keys.slice(a, b + 1);
+  };
+  // The runs of neighbouring axis keys a card covers, as index pairs. A range or single value is one run;
+  // tags that are not next to each other in the axis order make several runs: one linked copy each.
+  function cardRuns(prop, card, keys) {
+    if (!prop || prop.type !== 'tags') return [cardSpan(prop, card, keys)];
+    const idx = cardKeys(prop, card, keys).map(k => keys.indexOf(k)).sort((a, b) => a - b);
+    const runs = [];
+    for (const i of idx) {
+      const last = runs[runs.length - 1];
+      if (last && i === last[1] + 1) last[1] = i; else runs.push([i, i]);
+    }
+    return runs.length ? runs : [[0, 0]];
+  }
+  // Tags after one run of them moves or stretches: the tags of keys a..b become those of keys a2..b2.
+  function retag(prop, keys, tags, a, b, a2, b2) {
+    const drop = new Set(keys.slice(a, b + 1)), add = keys.slice(a2, b2 + 1).filter(k => k !== EMPTY);
+    const kept = (tags || []).filter(t => !drop.has(t));
+    return M.normalize('tags', [...kept, ...add.filter(k => !kept.includes(k))]);
+  }
 
   function keyToValue(prop, key) {
     if (!prop || key === '*' || prop.type === 'level') return undefined;
@@ -199,7 +223,7 @@ const BoardQuery = (() => {
     }
     const present = new Set(cards.flatMap(c => endKeys(prop, c.values[prop.id])));
     const keys = [];
-    if (prop.type === 'text') for (const v of prop.values) keys.push(v);
+    if (prop.type === 'text' || prop.type === 'tags') for (const v of prop.values) keys.push(v);
     const extra = [...present].filter(k => k !== EMPTY && !keys.includes(k));
     if (prop.type === 'number') extra.sort((a, b) => Number(a) - Number(b));
     else extra.sort(collator.compare);
@@ -398,7 +422,7 @@ const BoardQuery = (() => {
     return dist;
   }
 
-  return { EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, spanValue, shiftValue,
+  return { EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, cardRuns, retag, display, keyToValue, spanValue, shiftValue,
     binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;
