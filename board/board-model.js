@@ -359,11 +359,17 @@ const BoardModel = (() => {
   }
   const PALETTE_ARROWS = ['#3d5a80', '#8a8f86', '#b5543c', '#4f7d55', '#7d5aa6', '#b08a2e'];
 
-  // Snapshot undo history: simple and exact for the board sizes Phase 1 targets.
-  function History(limit = 200) {
+  // Snapshot undo history: exact and simple. Bounded by count and by memory (about 60 MB of snapshots),
+  // so very large boards keep fewer undo steps.
+  function History(limit = 200, maxChars = 60e6) {
     const undo = [], redo = [];
+    const size = list => list.reduce((n, s) => n + s.length, 0);
     return {
-      record(doc) { undo.push(JSON.stringify(doc)); if (undo.length > limit) undo.shift(); redo.length = 0; },
+      record(doc) {
+        undo.push(JSON.stringify(doc));
+        while (undo.length > limit || (undo.length > 1 && size(undo) > maxChars)) undo.shift();
+        redo.length = 0;
+      },
       undo(doc) { if (!undo.length) return null; redo.push(JSON.stringify(doc)); return JSON.parse(undo.pop()); },
       redo(doc) { if (!redo.length) return null; undo.push(JSON.stringify(doc)); return JSON.parse(redo.pop()); },
       clear() { undo.length = redo.length = 0; },

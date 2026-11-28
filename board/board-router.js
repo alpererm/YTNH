@@ -15,6 +15,8 @@ const BoardRouter = (() => {
   const LANE = 5;         // spacing between parallel arrows sharing a gutter
   const BAND = L.G.PAD - MARGIN; // distance from a box border that still counts as the gutter
   const MAX_POPS = 600000;
+  const MAX_NODES = 250000;
+  const GREED = 1.25; // heuristic weight: a little greedy, much faster, routes stay near-shortest
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]]; // right, left, down, up
   const REVERSE = [1, 0, 3, 2];
 
@@ -84,6 +86,7 @@ const BoardRouter = (() => {
       ys.push(r.y - MARGIN, r.y + r.h + MARGIN, r.y + r.h / 2);
     }
     const X = uniqSorted(xs).filter(x => inReg(x, reg.x0, reg.x1)), Y = uniqSorted(ys).filter(y => inReg(y, reg.y0, reg.y1)), nx = X.length, ny = Y.length;
+    if (nx * ny > MAX_NODES) return null; // too large to search: the caller keeps its smaller-region result
     // blocked[node] = 1 + index of the card whose clearance area contains the node (0 = free).
     const blocked = new Int32Array(nx * ny);
     rects.forEach((r, k) => {
@@ -114,18 +117,26 @@ const BoardRouter = (() => {
     const { X, Y, nx, ny, blocked, interiorX, interiorY, stamp, g, prev } = grid;
     const run = ++grid.run;
     const starts = ports(grid, from), goals = ports(grid, to);
-    const goalState = new Map(goals.map(p => [p.node * 4 + REVERSE[p.dir], p]));
+    // A port may be reached (or left) along the gap beside the card, not only head-on: between tightly
+    // packed cards the head-on approach would pass through the neighbour.
+    const goalNode = new Map(goals.map(p => [p.node, p]));
     const gx = goals.map(p => X[p.node % nx]), gy = goals.map(p => Y[Math.floor(p.node / nx)]);
     const h = n => { const x = X[n % nx], y = Y[Math.floor(n / nx)]; let m = Infinity; for (let k = 0; k < 4; k++) m = Math.min(m, Math.abs(x - gx[k]) + Math.abs(y - gy[k])); return m; };
     const heap = Heap();
     for (const p of starts) {
-      const s = p.node * 4 + p.dir;
-      stamp[s] = run; g[s] = blocked[p.node] ? CROSS : 0; prev[s] = -1;
-      heap.push(s, g[s] + h(p.node));
+      for (let d = 0; d < 4; d++) {
+        if (d === REVERSE[p.dir]) continue; // never straight back into the card
+        const s = p.node * 4 + d;
+        const c = (blocked[p.node] ? CROSS : 0) + (d === p.dir ? 0 : BEND);
+        if (stamp[s] === run && g[s] <= c) continue;
+        stamp[s] = run; g[s] = c; prev[s] = -1;
+        heap.push(s, c + GREED * h(p.node));
+      }
     }
     for (let pops = 0; heap.size && pops < MAX_POPS; pops++) {
       const s = heap.pop(), n = s >> 2, d = s & 3, cost = g[s];
-      if (goalState.has(s)) return { end: s, start: starts, goal: goalState.get(s) };
+      const goal = goalNode.get(n);
+      if (goal && d !== goal.dir) return { end: s, start: starts, goal }; // arriving, not leaving through the card
       const i = n % nx, j = (n - i) / nx;
       for (let nd = 0; nd < 4; nd++) {
         if (nd === REVERSE[d]) continue;
@@ -140,7 +151,7 @@ const BoardRouter = (() => {
         const t = m * 4 + nd;
         if (stamp[t] === run && g[t] <= c) continue;
         stamp[t] = run; g[t] = c; prev[t] = s;
-        heap.push(t, c + h(m));
+        heap.push(t, c + GREED * h(m));
       }
     }
     return null;
@@ -175,8 +186,10 @@ const BoardRouter = (() => {
         x0: Math.max(b.x0, Math.min(from.x, to.x) - pad), y0: Math.max(b.y0, Math.min(from.y, to.y) - pad),
         x1: Math.min(b.x1, Math.max(from.x + from.w, to.x + to.w) + pad), y1: Math.min(b.y1, Math.max(from.y + from.h, to.y + to.h) + pad)
       };
-      grid = buildGrid(layout, index, reg);
-      found = search(grid, from, to);
+      const next = buildGrid(layout, index, reg);
+      if (!next) break;
+      const attempt = search(next, from, to);
+      if (attempt || !found) { grid = next; found = attempt; }
       const whole = reg.x0 === b.x0 && reg.y0 === b.y0 && reg.x1 === b.x1 && reg.y1 === b.y1;
       if ((found && grid.g[found.end] < CROSS) || whole) break;
     }
@@ -236,7 +249,7 @@ const BoardRouter = (() => {
   }
 
   // Parallel arrows on the same line get their own lanes, so overlapping runs stay apart.
-  function separateLanes(routes) {
+  function separateLanes(routes, index) {
     const groups = new Map();
     routes.forEach((rt, ri) => {
       for (let s = 1; s < rt.points.length - 2; s++) {
@@ -261,8 +274,20 @@ const BoardRouter = (() => {
     }
     for (const m of moves) {
       const pts = routes[m.ri].points, axis = m.hz ? 'y' : 'x';
-      pts[m.s][axis] += m.off;
-      pts[m.s + 1][axis] += m.off;
+      // Never move a line into a card: limit the shift to the free space on that side (narrow gaps
+      // between packed cards may then hold the arrows closer together than LANE).
+      const c = pts[m.s][axis];
+      const band = m.hz ? { x0: m.lo, x1: m.hi, y0: c - 40, y1: c + 40 } : { x0: c - 40, x1: c + 40, y0: m.lo, y1: m.hi };
+      let below = Infinity, above = Infinity;
+      for (const r of rectsIn(index, band)) {
+        const [start, size, lo, hi] = m.hz ? [r.y, r.h, r.x, r.x + r.w] : [r.x, r.w, r.y, r.y + r.h];
+        if (hi <= m.lo || lo >= m.hi) continue;
+        if (start + size <= c) above = Math.min(above, c - (start + size));
+        else if (start >= c) below = Math.min(below, start - c);
+      }
+      const off = Math.max(-(above - 1.5), Math.min(below - 1.5, m.off));
+      pts[m.s][axis] += off;
+      pts[m.s + 1][axis] += off;
     }
   }
 
@@ -293,7 +318,7 @@ const BoardRouter = (() => {
     const index = buildIndex(layout);
     const routes = usable.map(k => routeOne(index, layout, k));
     spreadEnds(routes, layout);
-    separateLanes(routes);
+    separateLanes(routes, index);
     findHops(routes);
     let crossing = 0;
     for (const rt of routes) {

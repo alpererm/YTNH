@@ -64,8 +64,8 @@
   function scheduleSave() {
     setSaveState('Saving…');
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try { S.saveLocal(doc); setSaveState(S.hasFile ? 'Saving to file…' : 'Saved in this browser'); }
+    saveTimer = setTimeout(async () => {
+      try { await S.saveLocal(doc); setSaveState(S.hasFile ? 'Saving to file…' : 'Saved in this browser'); }
       catch (e) { setSaveState('Could not save: ' + e.message); }
       if (S.hasFile) {
         clearTimeout(fileTimer);
@@ -79,10 +79,34 @@
   function setSaveState(text) { saveText = text; $('saveState').textContent = text; }
 
   // ---------- board rendering ----------
+  // renderBoard() recomputes the layout and arrows; paint() draws the elements. Large boards only paint
+  // what is in (or near) the visible part of the board, and paint again while scrolling.
+  let arrowsLayer = null;
+  const culling = () => !!doc && (doc.cards.length > 400 || (layout && layout.boxes.size > 600));
+  function viewRect() {
+    const m = 600 / zoom;
+    return { x0: (scroller.scrollLeft - 24) / zoom - m, y0: (scroller.scrollTop - 24) / zoom - m,
+      x1: (scroller.scrollLeft + scroller.clientWidth) / zoom + m, y1: (scroller.scrollTop + scroller.clientHeight) / zoom + m };
+  }
   function renderBoard() {
     const v = view();
     layout = L.compute(doc, v);
+    calcResult = Q.propagate(doc, v.calc);
+    arrowsLayer = renderArrows(v);
+    paint();
+  }
+  let paintFrame = 0;
+  scroller.addEventListener('scroll', () => {
+    if (!culling() || drag) return;
+    cancelAnimationFrame(paintFrame);
+    paintFrame = requestAnimationFrame(paint);
+  });
+
+  function paint() {
+    const v = view();
     const { G } = L, { xp, yp } = layout;
+    const cull = culling(), vp = cull ? viewRect() : null;
+    const seen = r => !cull || (r.x < vp.x1 && r.x + r.w > vp.x0 && r.y < vp.y1 && r.y + r.h > vp.y0);
     const colorProp = M.prop(doc, v.color);
     const totals = Q.totals(doc, v, layout.visible);
     const frag = document.createDocumentFragment();
@@ -94,6 +118,7 @@
       frag.append(ax);
       const today = Q.todayKey(xp);
       for (const col of layout.cols) {
+        if (!seen({ x: col.x, y: 0, w: col.w, h: 1 })) continue;
         const el = h('div', { class: 'colhead' + (xp.type === 'text' && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : ''), 'data-axis': 'x', 'data-key': col.key },
           h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
           totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: 'Total ' + M.prop(doc, v.total).name }, fmt(totals.cols[col.key])) : null);
@@ -107,6 +132,7 @@
       frag.append(ax);
       const today = Q.todayKey(yp);
       for (const row of layout.rows) {
+        if (!seen({ x: 0, y: row.y, w: 1, h: row.h })) continue;
         const el = h('div', { class: 'rowhead' + (yp.type === 'text' && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : ''), 'data-axis': 'y', 'data-key': row.key },
           h('span', { class: 'lbl', title: Q.label(yp, row.key) }, Q.label(yp, row.key)),
           totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null);
@@ -121,6 +147,7 @@
     }
     const firstCol = layout.cols[0]?.key, firstRow = layout.rows[0]?.key;
     for (const b of layout.boxes.values()) {
+      if (!seen(b)) continue;
       const el = h('div', { class: 'box' + (b.xk === firstCol ? ' first-col' : '') + (b.yk === firstRow ? ' first-row' : ''), 'data-box': b.key });
       if (totals && totals.boxes[b.key] !== undefined && (xp && yp)) el.append(h('span', { class: 'total' }, fmt(totals.boxes[b.key])));
       place(el, b);
@@ -130,7 +157,6 @@
     const title = doc.properties[0];
     const stretchable = (prop, keys, a, b) => prop && M.rangeTypes.includes(prop.type) && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
     const reached = traced();
-    calcResult = Q.propagate(doc, v.calc);
     const calcBadge = id => {
       if (!calcResult || !calcResult.connected.has(id)) return null;
       const n = calcResult.values.get(id), sign = { max: '↗', sum: 'Σ', min: '↘' }[v.calc.mode];
@@ -142,7 +168,7 @@
     const drawOrder = layout.visible.filter(c => layout.cards.get(c.id)?.head).concat(layout.visible.filter(c => !layout.cards.get(c.id)?.head));
     for (const c of drawOrder) {
       const r = layout.cards.get(c.id);
-      if (!r) continue;
+      if (!r || !seen(r)) continue;
       const s = r.span, spanning = s.x0 !== s.x1 || s.y0 !== s.y1;
       const color = colorProp ? Q.colorOf(colorProp, Q.cardKey(colorProp, c)) : null;
       // Edge handles stretch a card across columns (left/right) and rows (top/bottom).
@@ -165,7 +191,7 @@
       place(el, r);
       frag.append(el);
     }
-    frag.append(renderArrows(v));
+    frag.append(arrowsLayer);
     if (!doc.cards.length) {
       const hint = h('div', { class: 'empty-hint' }, 'Double-click a box to add a card, or use “+ Card”.');
       place(hint, { x: layout.left, y: layout.top + 20, w: Math.max(260, layout.width - layout.left), h: 40 });
@@ -224,11 +250,50 @@
     });
   }
 
+  // Large boards route arrows in a background worker; until it answers, arrows are drawn as simple
+  // provisional lines. Small boards (and live dragging) route right away.
+  let worker, routeJob = 0;
+  const bigBoard = () => doc.cards.length > 1500 || doc.connections.length > 150;
+  function routerWorker() {
+    if (worker !== undefined) return worker;
+    try {
+      worker = new Worker('board-router-worker.js');
+      worker.onerror = () => { worker = null; renderBoard(); };
+      worker.onmessage = e => {
+        if (e.data.job !== routeJob) return; // a newer layout replaced this one
+        arrowsLayer = drawArrows(view(), e.data.result, layout, false);
+        canvas.querySelector('.arrows')?.replaceWith(arrowsLayer);
+        renderStatus();
+        if (selected.size === 0 && !selectedArrow) renderPane();
+      };
+    } catch { worker = null; }
+    return worker;
+  }
+  function provisionalRoutes(lay, conns) {
+    const routes = conns.filter(k => lay.cards.has(k.from) && lay.cards.has(k.to)).map(k => {
+      const a = L.solid(lay.cards.get(k.from)), b = L.solid(lay.cards.get(k.to));
+      const p = { x: a.x + a.w, y: a.y + a.h / 2 }, q = { x: b.x, y: b.y + b.h / 2 }, mx = (p.x + q.x) / 2;
+      return { id: k.id, type: k.type, from: k.from, to: k.to, points: [p, { x: mx, y: p.y }, { x: mx, y: q.y }, q], hops: {}, crossing: [] };
+    });
+    return { routes, crossing: 0 };
+  }
+
   function renderArrows(v, lay = layout) {
     const conns = doc.connections.filter(k => arrowVis(v, k.type) !== 'hide');
-    const { routes, crossing } = R.route(lay, conns);
+    const live = lay !== layout;
+    if (!live && bigBoard() && conns.length && routerWorker()) {
+      const job = ++routeJob;
+      worker.postMessage({ job, connections: conns, layout: {
+        cards: [...lay.cards], cols: lay.cols, rows: lay.rows, left: lay.left, top: lay.top, width: lay.width, height: lay.height } });
+      return drawArrows(v, provisionalRoutes(lay, conns), lay, true);
+    }
+    if (!live) routeJob++;
+    return drawArrows(v, R.route(lay, conns), lay, false);
+  }
+
+  function drawArrows(v, { routes, crossing }, lay, provisional) {
     arrowCrossings = crossing;
-    const layer = svg('svg', { class: 'arrows', width: lay.width, height: lay.height });
+    const layer = svg('svg', { class: 'arrows' + (provisional ? ' provisional' : ''), width: lay.width, height: lay.height });
     const defs = svg('defs');
     for (const t of doc.connectionTypes) {
       defs.append(svg('marker', { id: 'ah-' + t.id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, markerUnits: 'strokeWidth', orient: 'auto-start-reverse' },
@@ -274,7 +339,7 @@
     const v = view();
     const parts = [layout.visible.length === doc.cards.length ? doc.cards.length + ' cards' : layout.visible.length + ' of ' + doc.cards.length + ' cards shown'];
     if (selected.size) parts.push(selected.size + ' selected');
-    if (doc.connections.length) parts.push(doc.connections.length + ' arrow' + (doc.connections.length > 1 ? 's' : ''));
+    if (doc.connections.length) parts.push(doc.connections.length + ' arrow' + (doc.connections.length > 1 ? 's' : '') + (arrowsLayer?.classList.contains('provisional') ? ' (routing…)' : ''));
     const reached = traced();
     if (reached) parts.push('Tracing ' + (reached.size - 1) + ' card' + (reached.size === 2 ? '' : 's') + ' connected to “' + cardTitle(trace.id) + '”');
     if (arrowCrossings) parts.push('⚠ ' + arrowCrossings + ' arrow' + (arrowCrossings > 1 ? 's pass' : ' passes') + ' over a card (drawn dashed)');
@@ -295,6 +360,7 @@
 
   // ---------- zoom ----------
   function applyZoom() {
+    if (!layout) return;
     canvas.style.transform = `scale(${zoom})`;
     sizer.style.width = px(layout.width * zoom + 48);
     sizer.style.height = px(layout.height * zoom + 48);
@@ -308,11 +374,13 @@
     applyZoom();
     scroller.scrollLeft = lx * zoom + 24 - ax;
     scroller.scrollTop = ly * zoom + 24 - ay;
+    if (culling()) paint();
   }
   function zoomFit() {
     const w = scroller.clientWidth - 48, hgt = scroller.clientHeight - 48;
     zoom = Math.min(1.25, Math.max(0.2, Math.min(w / layout.width, hgt / layout.height)));
     applyZoom();
+    if (culling()) paint();
   }
   const toLayout = e => {
     const r = canvas.getBoundingClientRect();
@@ -765,7 +833,7 @@
     try {
       const how = await S.saveBoard(IO.toJSON(doc), 'board.board.json', as);
       if (!how) return;
-      S.saveLocal(doc);
+      await S.saveLocal(doc);
       renderToolbar();
       setSaveState(how === 'file' ? 'Saved to ' + S.fileName : 'Downloaded ' + (S.fileName || 'board.board.json'));
     } catch (e) { alertBox('Could not save the file', e.message); }
@@ -1231,15 +1299,16 @@
   const savedWidth = localStorage.getItem('board.paneWidth');
   if (savedWidth) document.documentElement.style.setProperty('--pane-w', savedWidth.trim());
 
-  const saved = S.loadLocal();
-  try { doc = saved?.doc ? M.validate(saved.doc) : M.sample(); S.fileName = saved?.fileName; }
-  catch (e) { doc = M.sample(); setTimeout(() => alertBox('Your last board could not be loaded', e.message + ' A sample board was opened instead.'), 0); }
-  renderBoard();
-  renderPane();
-  renderToolbar();
-  setSaveState(saved ? 'Saved in this browser' : 'Sample board');
-  requestAnimationFrame(zoomFit);
-
   // For tests and debugging in the console.
   window.boardApp = { get doc() { return doc; }, get layout() { return layout; }, get selected() { return [...selected]; }, replaceDoc, undo, redo };
+
+  S.loadLocal().then(saved => {
+    try { doc = saved?.doc ? M.validate(saved.doc) : M.sample(); S.fileName = saved?.fileName; }
+    catch (e) { doc = M.sample(); setTimeout(() => alertBox('Your last board could not be loaded', e.message + ' A sample board was opened instead.'), 0); }
+    renderBoard();
+    renderPane();
+    renderToolbar();
+    setSaveState(saved ? 'Saved in this browser' : 'Sample board');
+    requestAnimationFrame(zoomFit);
+  });
 })();

@@ -6,11 +6,37 @@ const BoardStorage = (() => {
   let handle = null; // File System Access handle, where the browser supports it
   let fileName = '';
 
-  function loadLocal() {
+  // Autosave lives in IndexedDB (large boards and images exceed localStorage's ~5 MB); localStorage is
+  // the fallback where IndexedDB is unavailable, and older autosaves there are moved over on load.
+  const STORE = 'kv';
+  let dbPromise = null;
+  const db = () => dbPromise ||= new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(Error('IndexedDB is not available'));
+    const req = indexedDB.open('board', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  async function idb(mode, fn) {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+      const tx = d.transaction(STORE, mode), req = fn(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error || req.error);
+    });
+  }
+  async function loadLocal() {
+    try { const rec = await idb('readonly', s => s.get(KEY)); if (rec) return rec; } catch { /* fall back */ }
     try { const text = localStorage.getItem(KEY); return text ? JSON.parse(text) : null; } catch { return null; }
   }
-  function saveLocal(doc, meta = {}) {
-    localStorage.setItem(KEY, JSON.stringify({ doc, fileName, ...meta, savedAt: Date.now() }));
+  async function saveLocal(doc, meta = {}) {
+    const rec = { doc, fileName, ...meta, savedAt: Date.now() };
+    try {
+      await idb('readwrite', s => s.put(rec, KEY));
+      try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    } catch {
+      localStorage.setItem(KEY, JSON.stringify(rec));
+    }
   }
 
   function pickFile(accept) {

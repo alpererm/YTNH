@@ -97,6 +97,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 /* Arrows: drawn above cards; routes avoid cards, and any part that cannot is dashed with a halo. */
 .arrows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 6; }
 .arrows.moving { opacity: .2; }
+.arrows.provisional { opacity: .35; }
 .arrow-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 .arrow-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .arrow-halo { fill: none; stroke: var(--box); stroke-width: 8; stroke-linecap: round; opacity: .95; pointer-events: none; }
