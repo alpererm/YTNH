@@ -73,55 +73,66 @@ test('layout: every visible card lies inside its box and cards do not overlap', 
   for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) assert.ok(!L.overlaps(rects[i], rects[j]), 'no overlap');
 });
 
-test('manual positions are kept per axis pair and survive a swap and back', () => {
+const slotX = (lay, id) => { const r = lay.cards.get(id), b = lay.boxes.get(r.box); return (r.x - b.x - b.ox) / (lay.cardW + L.G.GAP); };
+const slotY = (lay, id) => { const r = lay.cards.get(id), b = lay.boxes.get(r.box); return (r.y - b.y - b.oy) / (lay.cardH + L.G.GAP); };
+
+test('#74 manual slots are kept per axis pair and survive a swap and back', () => {
   const doc = M.sample();
   const view = M.activeView(doc);
   const card = titled(doc, 'Build API');
-  M.setPosition(view, card.id, { dx: 200, dy: 40 });
+  M.setPosition(view, card.id, { c: 2, r: 1 });
   let lay = L.compute(doc, view);
-  const box = lay.boxes.get(lay.cards.get(card.id).box);
-  assert.deepEqual([lay.cards.get(card.id).x - box.x, lay.cards.get(card.id).y - box.y], [200, 40]);
-  assert.ok(box.w >= 200 + lay.cardW, 'box grows to fit a placed card');
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [2, 1], 'sits exactly in its slot');
+  assert.ok(lay.boxes.get(lay.cards.get(card.id).box).w >= L.G.PAD * 2 + 3 * lay.cardW + 2 * L.G.GAP, 'box grows to hold the slot');
   [view.x, view.y] = [view.y, view.x];
   lay = L.compute(doc, view);
-  const b2 = lay.boxes.get(lay.cards.get(card.id).box);
-  assert.equal(lay.cards.get(card.id).x - b2.x, L.G.PAD, 'no stored position for the swapped pair: packed automatically');
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [0, 0], 'no slot stored for the swapped pair: packed automatically');
   [view.x, view.y] = [view.y, view.x];
   lay = L.compute(doc, view);
-  assert.equal(lay.cards.get(card.id).x - lay.boxes.get(lay.cards.get(card.id).box).x, 200);
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [2, 1]);
 });
 
-test('auto-packed cards avoid manually placed ones', () => {
+test('#74 #75 every card sits in a slot and no two cards share one or overlap', () => {
   const doc = M.sample();
   const view = M.activeView(doc);
   const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
   const a = M.addCard(doc, { title: 'a', [status.id]: 'todo', [who.id]: 'Bob' });
-  M.setPosition(view, a.id, { dx: L.G.PAD, dy: L.G.PAD });
+  const b = M.addCard(doc, { title: 'b', [status.id]: 'todo', [who.id]: 'Bob' });
+  M.setPosition(view, a.id, { c: 0, r: 0 });
+  M.setPosition(view, b.id, { c: 0, r: 0 }); // same slot asked twice
+  view.positions[M.positionKey(view)][titled(doc, 'Review copy').id] = { dx: 230, dy: 20 }; // an older pixel position
   const lay = L.compute(doc, view);
-  const others = [...lay.cards].filter(([id, r]) => id !== a.id && r.box === lay.cards.get(a.id).box);
-  assert.ok(others.length > 0);
-  for (const [, r] of others) assert.ok(!L.overlaps(r, lay.cards.get(a.id)));
+  const rects = [...lay.cards.values()];
+  for (const [id] of lay.cards) assert.ok(Number.isInteger(slotX(lay, id)) && Number.isInteger(slotY(lay, id)), 'on the grid');
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) assert.ok(!L.overlaps(rects[i], rects[j]), 'no overlap');
+  assert.deepEqual([slotX(lay, a.id), slotY(lay, a.id)], [0, 0]);
+  assert.notDeepEqual([slotX(lay, b.id), slotY(lay, b.id)], [0, 0], 'the second one moves to a free slot');
+  assert.deepEqual([slotX(lay, titled(doc, 'Review copy').id), slotY(lay, titled(doc, 'Review copy').id)], [1, 0], 'pixel position becomes the nearest slot');
 });
 
-test('placeInBox snaps and moves down past other cards', () => {
+test('#75 dropping onto a taken slot uses the nearest free one', () => {
   const doc = M.sample();
   const view = M.activeView(doc);
   const lay = L.compute(doc, view);
   const id = titled(doc, 'Build API').id;
   const r = lay.cards.get(id), box = lay.boxes.get(r.box);
-  const pos = L.placeInBox(lay, box, r.x - box.x + 3, r.y - box.y + 3);
-  assert.equal(pos.dx % L.G.SNAP, 0);
-  assert.ok(pos.dy >= r.y - box.y + r.h, 'pushed below the existing card');
+  const other = M.addCard(doc, {}); void other;
+  const pos = L.slotFor(lay, box, r.x + 5, r.y + 5); // onto Build API's own slot, not moving it
+  assert.notDeepEqual(pos, { c: 0, r: 0 });
+  assert.deepEqual(L.slotFor(lay, box, r.x + 5, r.y + 5, new Set([id])), { c: 0, r: 0 }, 'its own slot is free while it moves');
+  const taken = new Set();
+  const first = L.slotFor(lay, box, r.x, r.y, new Set([id]), taken), second = L.slotFor(lay, box, r.x, r.y, new Set([id]), taken);
+  assert.notDeepEqual(first, second, 'two cards dropped together get two slots');
 });
 
-test('sorting inside boxes ignores manual positions without deleting them', () => {
+test('sorting inside boxes ignores manual slots without deleting them', () => {
   const doc = M.sample();
   const view = M.activeView(doc);
   const card = titled(doc, 'Build API');
-  M.setPosition(view, card.id, { dx: 300, dy: 300 });
+  M.setPosition(view, card.id, { c: 2, r: 2 });
   view.inBox = byName(doc, 'Priority').id;
   const lay = L.compute(doc, view);
-  assert.equal(lay.cards.get(card.id).x - lay.boxes.get(lay.cards.get(card.id).box).x, L.G.PAD);
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [0, 0]);
   assert.ok(view.positions[M.positionKey(view)][card.id]);
 });
 
@@ -207,7 +218,10 @@ test('a card spanning columns covers the right keys and sits in a track above si
   assert.deepEqual(Q.cardKeys(status, c, lay.xKeys), ['doing', 'done', 'blocked']);
   assert.deepEqual([r.span.x0, r.span.x1], [1, 3]);
   const first = lay.cols[1], last = lay.cols[3];
-  assert.ok(r.x > first.x && r.x + r.w < last.x + last.w && r.w > first.w + lay.cols[2].w, 'stretches across three columns');
+  const mid = col => col.x + col.w / 2;
+  assert.equal(r.x, mid(first), '#82 starts in the middle of the first cell');
+  assert.equal(r.x + r.w, mid(last), '#82 ends in the middle of the last cell');
+  assert.ok(r.w > lay.cols[2].w, 'stretches across three columns');
   const bob = lay.rows[lay.yKeys.indexOf('Bob')];
   assert.ok(r.y >= bob.y && r.y + r.h <= bob.y + bob.h, 'inside the Bob row');
   assert.ok(lay.cards.get(under.id).y >= r.y + r.h, 'a single card in a covered box goes below the track');
@@ -241,23 +255,17 @@ test('a card spanning rows uses a lane and leaves room for single cards', () => 
   for (const [id, rect] of lay.cards) if (id !== c.id && rect.span.x0 === 0) assert.ok(rect.x >= r.x + r.w, 'single cards in the column sit right of the lane');
 });
 
-test('spanning both axes: header in the first row, area down to the last row, cards stay visible', () => {
+test('#75 spanning columns and rows: one bar per row, as linked copies, covering no other card', () => {
   const { doc, status, who, view } = spanBoard();
   const c = M.addCard(doc, { title: 'big', [status.id]: { from: 'todo', to: 'doing' }, [who.id]: { from: 'Alice', to: 'Bob' } });
   const lay = L.compute(doc, view);
-  const r = lay.cards.get(c.id);
-  assert.deepEqual([r.span.x0, r.span.x1, r.span.y0, r.span.y1], [0, 1, 0, 1]);
-  assert.equal(r.head, lay.cardH, 'solid header is one card tall');
-  const [alice, bob] = lay.rows;
-  assert.ok(r.y < alice.y + alice.h && r.y + r.h > bob.y + bob.h - 2 * L.G.PAD - 20, 'area reaches into the last row');
-  assert.ok(r.x < lay.cols[0].x + lay.cols[0].w && r.x + r.w > lay.cols[1].x + lay.cols[1].w - 2 * L.G.PAD, 'area covers both columns');
-  // Solid parts never overlap: the header pushes cards in its row down; cards in later rows sit on the area.
-  const all = [...lay.cards.values()].map(L.solid);
-  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap of solid parts');
-  const design = lay.cards.get(titled(doc, 'Design login page').id);
-  assert.ok(design.y >= r.y + r.head, 'card in a covered first-row box is below the header');
-  const review = lay.cards.get(titled(doc, 'Review copy').id);
-  assert.ok(L.overlaps(review, r), 'card in a covered later-row box is drawn on the area');
+  const pieces = [...lay.cards].filter(([, r]) => r.card === c.id).map(([, r]) => r);
+  assert.equal(pieces.length, 2, 'one per row');
+  assert.deepEqual(pieces.map(r => [r.span.x0, r.span.x1, r.span.y0, r.span.y1, r.copies]), [[0, 1, 0, 0, 2], [0, 1, 1, 1, 2]]);
+  assert.ok(pieces.every(r => r.h === lay.cardH), 'each is a normal card height');
+  const all = [...lay.cards.values()];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap');
+  assert.deepEqual(M.normalize('text', c.values[who.id]), { from: 'Alice', to: 'Bob' }, 'the value keeps both rows');
 });
 
 test('totals count a spanning card fully per box, or split when the property says so', () => {
@@ -423,22 +431,18 @@ test('arrows on a crowded board stay out of cards', () => {
 });
 
 test('an arrow from a boxed-in card is flagged where it crosses', () => {
-  const doc = M.sample();
-  const view = M.activeView(doc);
-  view.y = null; view.x = null; // one big box, manual positions
-  const lay0 = L.compute(doc, view), W = lay0.cardW, H = lay0.cardH;
-  const center = M.addCard(doc, { title: 'center' });
-  M.setPosition(view, center.id, { dx: 400, dy: 400 });
-  for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
-    const c = M.addCard(doc, { title: 'wall' });
-    M.setPosition(view, c.id, { dx: 400 + dx * W, dy: 400 + dy * H });
-  }
-  const far = titled(doc, 'Write tests');
-  M.addConnection(doc, center.id, far.id, 'before');
-  const lay = L.compute(doc, view);
-  const { routes, crossing } = R.route(lay, doc.connections);
-  assert.equal(crossing, 1, 'exactly the boxed-in arrow crosses');
-  checkRoutes(lay, routes);
+  // The slot grid never packs cards this tightly, so build the layout by hand: a card with eight
+  // neighbours touching it on every side, and a far target.
+  const W = 168, H = 76, cards = new Map();
+  const rect = (id, x, y) => cards.set(id, { x, y, w: W, h: H, box: 'b', span: { x0: 0, x1: 0, y0: 0, y1: 0 }, card: id });
+  rect('center', 400, 400);
+  let n = 0;
+  for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) rect('wall' + n++, 400 + dx * W, 400 + dy * H);
+  rect('far', 1200, 1200);
+  const lay = { cards, cols: [{ key: '*', x: 0, w: 1500 }], rows: [{ key: '*', y: 0, h: 1400 }], left: 0, top: 0, width: 1500, height: 1400 };
+  const { routes, crossing } = R.route(lay, [{ id: 'k', type: 'before', from: 'center', to: 'far' }]);
+  assert.equal(crossing, 1, 'the boxed-in arrow is flagged');
+  assert.ok(routes[0].crossing.length > 0);
 });
 
 test('parallel arrows sharing a gutter get separate lanes', () => {

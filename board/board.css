@@ -85,11 +85,6 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .card .notes-dot { position: absolute; right: 6px; top: 5px; font-size: 10px; opacity: .55; }
 .card.spanning { border-left: 4px solid #0000002e; }
 .card.resizing { z-index: 10; opacity: .9; box-shadow: 0 0 0 2px var(--accent), 0 6px 18px #0000003a; transition: left .08s, width .08s, top .08s, height .08s; }
-/* A card spanning rows and columns: solid header, tinted area below that lets clicks reach the boxes. */
-.card.area { padding: 0; background: color-mix(in srgb, var(--c) 28%, transparent); border: 1.5px solid color-mix(in srgb, var(--c) 70%, #000 30%); box-shadow: none; pointer-events: none; }
-.card.area .area-head { pointer-events: auto; background: var(--c); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; border-radius: 7px 7px 0 0; box-shadow: var(--shadow); position: relative; }
-.card.area .handle { pointer-events: auto; }
-.card.area.dragging { pointer-events: none; }
 .handle { position: absolute; z-index: 2; opacity: 0; }
 .handle::after { content: ''; position: absolute; background: var(--accent); border-radius: 3px; }
 .card:hover .handle, .card.selected .handle, .card.resizing .handle { opacity: 1; }

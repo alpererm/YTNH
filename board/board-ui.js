@@ -164,10 +164,9 @@
       const text = Number.isFinite(n) ? sign + ' ' + Q.formatNumber(n) + (fl > 1e-9 ? ' · float ' + Q.formatNumber(fl) : '') : '∞ cycle';
       return h('span', { class: 'calc' + (calcResult.critical?.has(id) ? ' crit' : ''), title: 'Calculated along ' + (M.arrowType(doc, v.calc.arrows)?.name || '') + ' arrows' }, text);
     };
-    // Every piece of a card is drawn: usually one, more for linked copies. Area cards (spanning rows and
-    // columns) go first so the cards in the boxes they cover are drawn on top.
+    // Every piece of a card is drawn: usually one, more for linked copies.
     const byId = new Map(layout.visible.map(c => [c.id, c]));
-    const pieces = [...layout.cards].filter(([, r]) => r.head).concat([...layout.cards].filter(([, r]) => !r.head));
+    const pieces = [...layout.cards];
     for (const [piece, r] of pieces) {
       const c = byId.get(r.card);
       if (!c || !seen(r)) continue;
@@ -184,15 +183,14 @@
         c.notes || c.links?.length ? h('span', { class: 'notes-dot', title: [c.notes ? 'Has notes' : '', c.links?.length ? c.links.length + ' link' + (c.links.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') },
           (c.notes ? '✎' : '') + (c.links?.length ? ' 🔗' + (c.links.length > 1 ? c.links.length : '') : '')) : null,
         calcBadge(c.id)];
-      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && !r.head && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : '')
+      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
         + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : ''), 'data-id': c.id, 'data-piece': piece },
-        r.head ? h('div', { class: 'area-head', style: { height: px(r.head) } }, content) : content,
+        content,
         r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
-        h('div', { class: 'connector', title: 'Drag to another card to draw an arrow', style: r.head ? { top: px(r.head / 2) } : null }),
+        h('div', { class: 'connector', title: 'Drag to another card to draw an arrow' }),
         handles.map(edge => h('div', { class: 'handle handle-' + edge, 'data-edge': edge, title: edge === 'l' || edge === 'r' ? 'Drag to stretch across columns' : 'Drag to stretch across rows' })));
-      if (r.head) el.style.setProperty('--c', color || 'var(--card)');
-      else if (color) el.style.background = color;
+      if (color) el.style.background = color;
       place(el, r);
       frag.append(el);
     }
@@ -451,12 +449,12 @@
     selected.clear();
     renderBoard(); renderPane();
   }
-  // The card whose solid part is under a point; plain cards win over the area of a two-way card.
+  // The card under a point.
   function cardAt(p) {
     let hit = null;
     for (const [id, r] of layout.cards) {
       const s = L.solid(r);
-      if (p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h && (!hit || !r.head)) hit = r.card || id;
+      if (p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h) hit = r.card || id;
     }
     return hit;
   }
@@ -499,7 +497,7 @@
       if (layout.xp) values[layout.xp.id] = Q.keyToValue(layout.xp, box.xk);
       if (layout.yp) values[layout.yp.id] = Q.keyToValue(layout.yp, box.yk);
       created = M.addCard(doc, values);
-      if (view().inBox === 'manual') M.setPosition(view(), created.id, L.placeInBox(layout, box, p.x - box.x - 20, p.y - box.y - 20));
+      if (view().inBox === 'manual') M.setPosition(view(), created.id, L.slotFor(layout, box, p.x - 20, p.y - 20));
       M.addConnection(doc, d.from, created.id, type);
     });
     selected = new Set([created.id]);
@@ -526,7 +524,8 @@
     if (!selected.has(id) || selected.size > 1) { selected = new Set([id]); renderSelection(); renderPane(); }
     const el = canvas.querySelector(`.card[data-piece="${CSS.escape(piece)}"]`);
     const r = layout.cards.get(piece);
-    drag = { kind: 'resize', id, edge, el, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, span: { ...r.span }, next: null, start: toLayout(e), moved: false };
+    const span = r.span.rows ? { ...r.span, y0: r.span.rows[0], y1: r.span.rows[1] } : { ...r.span };
+    drag = { kind: 'resize', id, edge, el, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, span, next: null, start: toLayout(e), moved: false };
     capture(e);
   }
   // Last index a range may reach on an axis (the "(empty)" column/row can't be part of a range).
@@ -652,9 +651,11 @@
     const moving = new Set(order.map(id => pieces.get(id) || id));
     const before = JSON.stringify(doc);
     change(doc => {
-      const taken = [];
+      const taken = new Set(); // slots given out in this drop
       for (const id of order) {
-        const piece = pieces.get(id) || id, r = layout.cards.get(piece), s = r.span, card = M.card(doc, id);
+        const piece = pieces.get(id) || id, r = layout.cards.get(piece), card = M.card(doc, id);
+        // A piece of a card spanning columns and rows covers one row; the card's own row range is `rows`.
+        const s = r.span.rows ? { ...r.span, y0: r.span.rows[0], y1: r.span.rows[1] } : r.span;
         // Spanning cards, and cards on a grouped date axis, move by steps so they keep their length and exact dates.
         // A tags axis moves just this piece's tags: a linked copy dragged from "a" to "c" swaps tag a for c.
         const spanning = s.x0 !== s.x1 || s.y0 !== s.y1;
@@ -672,9 +673,8 @@
         if (layout.yp) M.setValue(doc, id, layout.yp.id, target(layout.yp, layout.yKeys, s.y0, s.y1, box.yk, dRow));
         if (spanning || !manual) continue;
         // Manual positions: the card's first piece is keyed by its id, a linked copy by "<id>@<box>".
-        const pos = L.placeInBox(layout, box, r.x + dx - box.x, r.y + dy - box.y, moving, taken);
+        const pos = L.slotFor(layout, box, r.x + dx, r.y + dy, moving, taken);
         M.setPosition(view(), piece === id ? id : id + '@' + box.key, pos);
-        taken.push({ x: pos.dx, y: pos.dy, w: layout.cardW, h: layout.cardH });
       }
     });
     if (JSON.stringify(doc) === before) renderBoard();
@@ -708,7 +708,7 @@
       if (layout.yp && box) values[layout.yp.id] = Q.keyToValue(layout.yp, box.yk);
       created = M.addCard(doc, values);
       if (v.inBox === 'manual' && box && point) {
-        M.setPosition(view(), created.id, L.placeInBox(layout, box, point.x - box.x - layout.cardW / 2, point.y - box.y - 20));
+        M.setPosition(view(), created.id, L.slotFor(layout, box, point.x - layout.cardW / 2, point.y - 20));
       }
     });
     selected = new Set([created.id]);

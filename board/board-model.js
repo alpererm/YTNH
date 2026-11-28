@@ -232,7 +232,8 @@ const BoardModel = (() => {
     return ids.map(id => card(doc, id)).filter(Boolean).map(c => {
       const copy = { ...clone(c), id: uid('c') };
       doc.cards.push(copy);
-      for (const v of doc.views) for (const map of Object.values(v.positions)) if (map[c.id]) map[copy.id] = { dx: map[c.id].dx + 16, dy: map[c.id].dy + 16 };
+      // The copy asks for the same slot; the layout moves it to the next free one.
+      for (const v of doc.views) for (const map of Object.values(v.positions)) if (map[c.id]) map[copy.id] = { ...map[c.id] };
       return copy;
     });
   }
@@ -307,12 +308,13 @@ const BoardModel = (() => {
     if (color) p.colors[key] = color; else delete p.colors[key];
   }
 
-  // Positions are pixel offsets from a box's top-left, kept per (x property | y property) pair.
+  // Manual positions are slots in a box's grid ({ c: column, r: line }), kept per (x | y property) pair.
+  // Older saves hold pixel offsets ({ dx, dy }); the layout turns those into the nearest slot.
   const positionKey = view => (view.x || '-') + '|' + (view.y || '-');
   function setPosition(view, cardId, pos) {
     const key = positionKey(view);
     const map = view.positions[key] ||= {};
-    if (pos) map[cardId] = { dx: Math.round(pos.dx), dy: Math.round(pos.dy) }; else delete map[cardId];
+    if (pos) map[cardId] = { c: Math.max(0, Math.round(pos.c)), r: Math.max(0, Math.round(pos.r)) }; else delete map[cardId];
     if (!Object.keys(map).length) delete view.positions[key];
   }
 

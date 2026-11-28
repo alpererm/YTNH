@@ -71,17 +71,14 @@ const BoardExport = (() => {
     const colorProp = M.prop(doc, view.color);
     const labels = view.labels.map(id => M.prop(doc, id)).filter(Boolean);
     const title = doc.properties[0];
-    // Every laid-out piece is drawn (linked copies included); area cards first so others sit on top.
+    // Every laid-out piece is drawn (linked copies included).
     const byId = new Map(layout.visible.map(c => [c.id, c]));
-    const order = [...layout.cards.values()].filter(r => r.head).concat([...layout.cards.values()].filter(r => !r.head));
+    const order = [...layout.cards.values()];
     for (const r of order) {
       const c = byId.get(r.card);
       if (!c) continue;
       const color = (colorProp && Q.colorOf(colorProp, Q.cardKey(colorProp, c))) || C.card;
-      if (r.head) {
-        rect(r, color, color, 8, ' fill-opacity="0.28" stroke-opacity="0.9"');
-        rect({ x: r.x, y: r.y, w: r.w, h: r.head }, color, null, 8);
-      } else rect(r, color, '#00000022', 8);
+      rect(r, color, '#00000022', 8);
       const inner = r.w - 20 - (c.image ? 44 : 0);
       if (c.image) out.push(`<image x="${r.x + r.w - 46}" y="${r.y + 8}" width="38" height="38" href="${esc(c.image)}" preserveAspectRatio="xMidYMid slice"/>`);
       let y = r.y + 22;
