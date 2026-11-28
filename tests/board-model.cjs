@@ -249,23 +249,29 @@ test('a card spanning rows uses a lane and leaves room for single cards', () => 
   const lay = L.compute(doc, view);
   const r = lay.cards.get(c.id);
   assert.deepEqual([r.span.y0, r.span.y1], [0, 2]);
-  assert.ok(r.h > lay.rows[0].h + lay.rows[1].h, 'stretches down three rows');
-  const all = [...lay.cards.values()];
-  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap');
-  for (const [id, rect] of lay.cards) if (id !== c.id && rect.span.x0 === 0) assert.ok(rect.x >= r.x + r.w, 'single cards in the column sit right of the lane');
+  assert.equal(r.kind, 'down');
+  assert.ok(r.h > lay.rows[1].h, 'stretches across the middle row');
+  assert.ok(r.y > lay.rows[0].y + lay.rows[0].h / 2 - 1 && r.y + r.h < lay.rows[2].y + lay.rows[2].h / 2 + 1, 'from the middle of the first row to the middle of the last');
+  assert.deepEqual(L.check(lay), []);
+  for (const [id, rect] of lay.cards) if (id !== c.id && rect.span.x0 === 0) assert.ok(rect.x >= r.x + r.w || rect.x + rect.w <= r.x, 'cards in the column use the other cell column');
 });
 
-test('#75 spanning columns and rows: one bar per row, as linked copies, covering no other card', () => {
+test('#75 spanning columns and rows: one rectangle across the shared corner, covering no other card', () => {
   const { doc, status, who, view } = spanBoard();
   const c = M.addCard(doc, { title: 'big', [status.id]: { from: 'todo', to: 'doing' }, [who.id]: { from: 'Alice', to: 'Bob' } });
   const lay = L.compute(doc, view);
-  const pieces = [...lay.cards].filter(([, r]) => r.card === c.id).map(([, r]) => r);
-  assert.equal(pieces.length, 2, 'one per row');
-  assert.deepEqual(pieces.map(r => [r.span.x0, r.span.x1, r.span.y0, r.span.y1, r.copies]), [[0, 1, 0, 0, 2], [0, 1, 1, 1, 2]]);
-  assert.ok(pieces.every(r => r.h === lay.cardH), 'each is a normal card height');
-  const all = [...lay.cards.values()];
-  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap');
-  assert.deepEqual(M.normalize('text', c.values[who.id]), { from: 'Alice', to: 'Bob' }, 'the value keeps both rows');
+  const pieces = [...lay.cards.values()].filter(r => r.card === c.id);
+  assert.equal(pieces.length, 1);
+  assert.equal(pieces[0].kind, 'rect');
+  const r = pieces[0];
+  assert.ok(r.x < lay.cols[1].x && r.x + r.w > lay.cols[1].x, 'sits across the column border');
+  assert.ok(r.y < lay.rows[1].y && r.y + r.h > lay.rows[1].y, 'sits across the row border');
+  assert.deepEqual(L.check(lay), [], 'covers no other card');
+  // Around a box that has cards of its own (in the middle of a 3×3 stretch) it becomes linked copies.
+  const big = M.addCard(doc, { title: 'huge', [status.id]: { from: 'todo', to: 'done' }, [who.id]: { from: 'Alice', to: 'Charlie' } });
+  const lay2 = L.compute(doc, view);
+  assert.ok([...lay2.cards.values()].filter(x => x.card === big.id).length > 1, 'falls back to copies');
+  assert.deepEqual(L.check(lay2), []);
 });
 
 test('totals count a spanning card fully per box, or split when the property says so', () => {

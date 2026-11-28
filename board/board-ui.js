@@ -553,11 +553,34 @@
     renderBoard(); renderPane();
   }
 
+  // While a card is dragged in Manual mode, the target box shows its cells and the cell it will land in.
+  function showCells(box) {
+    canvas.querySelectorAll('.cell-outline').forEach(el => el.remove());
+    if (!box || view().inBox !== 'manual') return;
+    const SW = layout.cardW + L.G.GAP, SH = layout.cardH + L.G.GAP;
+    for (let r = 0; r < box.rows + 1; r++) for (let c = 0; c < box.cols; c++) {
+      if (box.y + box.oy + r * SH + layout.cardH > box.y + box.h + SH) continue;
+      const el = h('div', { class: 'cell-outline' });
+      place(el, { x: box.x + box.ox + c * SW, y: box.y + box.oy + r * SH, w: layout.cardW, h: layout.cardH });
+      canvas.append(el);
+    }
+  }
+  function showLanding(box, dx, dy) {
+    let ghost = canvas.querySelector('.cell-landing');
+    const grabbed = layout.cards.get(drag.pieces.get(drag.grab));
+    const single = grabbed && grabbed.kind === 'single';
+    if (!box || view().inBox !== 'manual' || !single) { ghost?.remove(); return; }
+    const slot = L.slotFor(layout, box, grabbed.x + dx, grabbed.y + dy, new Set(drag.pieces.values()), new Set());
+    if (!ghost) canvas.append(ghost = h('div', { class: 'cell-landing' }));
+    const SW = layout.cardW + L.G.GAP, SH = layout.cardH + L.G.GAP;
+    place(ghost, { x: box.x + box.ox + slot.c * SW, y: box.y + box.oy + slot.r * SH, w: layout.cardW, h: layout.cardH });
+  }
+
   function startResize(e, id, edge, piece = id) {
     if (!selected.has(id) || selected.size > 1) { selected = new Set([id]); renderSelection(); renderPane(); }
     const el = canvas.querySelector(`.card[data-piece="${CSS.escape(piece)}"]`);
     const r = layout.cards.get(piece);
-    const span = r.span.rows ? { ...r.span, y0: r.span.rows[0], y1: r.span.rows[1] } : { ...r.span };
+    const span = { ...r.span };
     drag = { kind: 'resize', id, edge, el, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, span, next: null, start: toLayout(e), moved: false };
     capture(e);
   }
@@ -573,12 +596,14 @@
     drag.next = s;
     const same = s.x0 === drag.span.x0 && s.x1 === drag.span.x1 && s.y0 === drag.span.y0 && s.y1 === drag.span.y1;
     const r = { ...drag.rect };
+    // Preview: a stretched card reaches from the middle of its first box to the middle of its last.
+    const mid = (list, i, a, b) => list[i][a] + list[i][b] / 2;
     if (!same && across) {
-      const { cols, leftRes } = layout, x = cols[s.x0].x + L.G.PAD + leftRes(s.x0, s.y0);
-      Object.assign(r, { x, w: s.x0 === s.x1 ? layout.cardW : Math.max(layout.cardW, cols[s.x1].x + cols[s.x1].w - L.G.PAD - x) });
+      const a = mid(layout.cols, s.x0, 'x', 'w'), b = mid(layout.cols, s.x1, 'x', 'w');
+      Object.assign(r, s.x0 === s.x1 ? { x: a - layout.cardW / 2, w: layout.cardW } : { x: a, w: Math.max(layout.cardW, b - a) });
     } else if (!same) {
-      const { rows } = layout, y = s.y0 === drag.span.y0 ? drag.rect.y : rows[s.y0].y + L.G.PAD;
-      Object.assign(r, { y, h: s.y0 === s.y1 ? layout.cardH : Math.max(layout.cardH, rows[s.y1].y + rows[s.y1].h - L.G.PAD - y) });
+      const a = mid(layout.rows, s.y0, 'y', 'h'), b = mid(layout.rows, s.y1, 'y', 'h');
+      Object.assign(r, s.y0 === s.y1 ? { y: a - layout.cardH / 2, h: layout.cardH } : { y: a, h: Math.max(layout.cardH, b - a) });
     }
     drag.el.classList.add('resizing');
     place(drag.el, r);
@@ -627,7 +652,9 @@
         canvas.querySelector('.box.drop-target')?.classList.remove('drop-target');
         if (box) canvas.querySelector(`.box[data-box="${CSS.escape(box.key)}"]`)?.classList.add('drop-target');
         drag.target = box;
+        showCells(box);
       }
+      showLanding(box, dx, dy);
       autoScroll(e);
     } else if (drag.kind === 'marquee') {
       const r = { x: Math.min(p.x, drag.start.x), y: Math.min(p.y, drag.start.y), w: Math.abs(dx), h: Math.abs(dy) };
@@ -690,8 +717,7 @@
       const taken = new Set(); // slots given out in this drop
       for (const id of order) {
         const piece = pieces.get(id) || id, r = layout.cards.get(piece), card = M.card(doc, id);
-        // A piece of a card spanning columns and rows covers one row; the card's own row range is `rows`.
-        const s = r.span.rows ? { ...r.span, y0: r.span.rows[0], y1: r.span.rows[1] } : r.span;
+        const s = r.span;
         // Spanning cards, and cards on a grouped date axis, move by steps so they keep their length and exact dates.
         // A tags axis moves just this piece's tags: a linked copy dragged from "a" to "c" swaps tag a for c.
         const spanning = s.x0 !== s.x1 || s.y0 !== s.y1;
