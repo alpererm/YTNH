@@ -164,6 +164,8 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .term button { border: 0; background: none; padding: 0 5px; }
 .termform { display: grid; gap: 5px; margin-top: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; }
 .muted { color: var(--muted); }
+.view-modified { margin-top: 6px; color: var(--accent); }
+.view-modified span { flex: 1; }
 .small { font-size: 11px; }
 
 .editor .field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 9px; }

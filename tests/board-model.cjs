@@ -551,6 +551,31 @@ test('#83 #84 header sizes and text directions are kept per view and checked on 
   assert.deepEqual(M.activeView(M.validate(bad)).headers, { colAxisH: 18, rot: { yValues: 'v' } });
 });
 
+test('#88 saving a changed view as a new view leaves the original as it was saved', () => {
+  const doc = M.sample();
+  const original = M.activeView(doc);
+  const before = { x: original.x, y: original.y, color: original.color };
+  assert.equal(M.isModified(original), false);
+  original.y = null;
+  original.color = byName(doc, 'Status').id;
+  assert.equal(M.isModified(original), true);
+  M.setPosition(original, doc.cards[0].id, { c: 1, r: 0 }); // arranging cards is not a settings change
+  const copy = M.saveViewAs(doc, 'Status only');
+  assert.equal(doc.activeView, copy.id, 'the new view is shown');
+  assert.deepEqual([copy.y, copy.color], [null, byName(doc, 'Status').id], 'the new view has the changes');
+  assert.equal(M.isModified(copy), false);
+  assert.deepEqual({ x: original.x, y: original.y, color: original.color }, before, 'the original went back to how it was saved');
+  assert.equal(M.isModified(original), false);
+  // Save and revert.
+  copy.labels = [];
+  M.markSaved(copy);
+  copy.labels = [byName(doc, 'Cost').id];
+  M.revertView(copy);
+  assert.deepEqual(copy.labels, []);
+  const loaded = M.validate(JSON.parse(JSON.stringify(doc)));
+  assert.ok(loaded.views.every(v => !M.isModified(v)));
+});
+
 // ---- Steps along arrows, tracing, calculations ----
 function pertBoard() {
   const doc = M.blank();

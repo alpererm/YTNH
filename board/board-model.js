@@ -95,6 +95,7 @@ const BoardModel = (() => {
     view.y = null;
     doc.views.push(view);
     doc.activeView = view.id;
+    markSaved(view);
     return doc;
   }
 
@@ -131,6 +132,7 @@ const BoardModel = (() => {
     const view = { ...createView(doc, 'Status × People'), x: status.id, y: who.id, color: prio.id, labels: [due.id], total: cost.id };
     const byArea = { ...createView(doc, 'By area'), x: area.id, y: who.id, color: status.id, labels: [status.id], total: null };
     doc.views.push(view, timeline, byArea);
+    for (const v of doc.views) markSaved(v);
     doc.activeView = view.id;
     return doc;
   }
@@ -215,6 +217,8 @@ const BoardModel = (() => {
       if (c && !(record(c) && ids.has(c.prop) && doc.connectionTypes.some(t => t.id === c.arrows) && ['max', 'sum', 'min'].includes(c.mode) && ['forward', 'backward'].includes(c.dir))) v.calc = null;
       if (!c) v.calc = null;
     }
+    // A view without a saved state counts as saved as it is now (#88).
+    for (const v of doc.views) if (typeof v.base !== 'string') markSaved(v);
     return doc;
   }
 
@@ -330,8 +334,32 @@ const BoardModel = (() => {
     if (!Object.keys(map).length) delete view.positions[key];
   }
 
+  // ---- Saved views (#88) ----
+  // A view's settings change as you work; `base` holds them as last saved. Card slots (positions) are an
+  // arrangement, not a setting, so they don't count as a change and are not reverted.
+  const stable = v => Array.isArray(v) ? '[' + v.map(stable).join(',') + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}'
+    : JSON.stringify(v);
+  const viewState = v => { const { id, name, base, positions, ...rest } = v; return rest; };
+  function markSaved(v) { v.base = stable(viewState(v)); }
+  const isModified = v => typeof v.base === 'string' && v.base !== stable(viewState(v));
+  function revertView(v) {
+    if (typeof v.base !== 'string') return;
+    for (const k of Object.keys(viewState(v))) delete v[k];
+    Object.assign(v, JSON.parse(v.base));
+  }
+  // "Save as new view": the new view takes the current settings; the view they were made in goes back
+  // to how it was last saved (it used to keep them too, so both views ended up changed).
+  function saveViewAs(doc, name) {
+    const cur = activeView(doc);
+    const v = addView(doc, name, cur);
+    revertView(cur);
+    return v;
+  }
+
   function addView(doc, name, from) {
     const v = from ? { ...clone(from), id: uid('v'), name } : createView(doc, name);
+    markSaved(v);
     doc.views.push(v);
     doc.activeView = v.id;
     return v;
@@ -442,6 +470,7 @@ const BoardModel = (() => {
     createProperty, createView, blank, sample, validate, prop, card, activeView,
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,
+    markSaved, isModified, revertView, saveViewAs,
     linkName, normalizeUrl, addLink, removeLink, setImage,
     DASHES, SIDES, setConnectionSides, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
     addConnectionType, updateConnectionType, deleteConnectionType

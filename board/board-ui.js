@@ -53,7 +53,7 @@
   }
   function replaceDoc(next, { undoable = true } = {}) {
     if (undoable) history.record(doc); else history.clear();
-    doc = next;
+    doc = M.validate(next);
     selected.clear();
     afterChange();
     requestAnimationFrame(zoomFit);
@@ -1243,16 +1243,25 @@
     // View
     const viewSel = h('select', { onchange: e => change(doc => { doc.activeView = e.target.value; }) },
       doc.views.map(x => h('option', { value: x.id, selected: x.id === v.id }, x.name)));
+    // #88: settings changes show as "modified" until saved; "+" saves them as a new view and puts this
+    // view back to how it was saved.
+    const modified = M.isModified(v);
     const viewSection = h('section', {}, h('h3', {}, 'View'),
       h('div', { class: 'inline' }, viewSel,
-        h('button', { title: 'Save these settings as a new view', onclick: async () => {
+        h('button', { title: modified ? 'Save these settings as a new view (“' + v.name + '” goes back to how it was saved)' : 'Save these settings as a new view', onclick: async () => {
           const name = await ask('Name for the new view', v.name + ' copy');
-          if (name) change(doc => M.addView(doc, name, view()));
+          if (name) change(doc => M.saveViewAs(doc, name));
         } }, '+'),
         h('button', { title: 'Rename or delete this view', onclick: e => showMenu(e.clientX, e.clientY, [
+          { label: 'Save changes to “' + v.name + '”', disabled: !modified, action: () => setView(x => M.markSaved(x)) },
+          { label: 'Revert to saved', disabled: !modified, action: () => setView(x => M.revertView(x)) },
+          '-',
           { label: 'Rename view…', action: async () => { const n = await ask('Rename view', v.name); if (n) setView(x => { x.name = n; }); } },
           { label: 'Delete view', disabled: doc.views.length < 2, action: () => change(doc => M.deleteView(doc, v.id)) }
-        ]) }, '⋯')));
+        ]) }, '⋯')),
+      modified ? h('div', { class: 'inline small view-modified' }, h('span', {}, 'Changed since saved'),
+        h('button', { class: 'link small', onclick: () => setView(x => M.markSaved(x)) }, 'Save'),
+        h('button', { class: 'link small', onclick: () => setView(x => M.revertView(x)) }, 'Revert')) : null);
 
     // Layout
     const axisOk = () => true; // tags make linked copies when a card's tags are not next to each other
