@@ -477,4 +477,72 @@ test('routing stays fast on a large board', () => {
   console.log('  (routing 200 arrows among 1500 cards: ' + ms + ' ms)');
 });
 
+// ---- Steps along arrows, tracing, calculations ----
+function pertBoard() {
+  const doc = M.blank();
+  const dur = M.addProperty(doc, 'Days', 'number');
+  const make = (t, d) => M.addCard(doc, { title: t, [dur.id]: d });
+  const [A, B, C, D, E, F, lone] = [['A', 2], ['B', 4], ['C', 3], ['D', 5], ['E', 1], ['F', 1], ['lone', 9]].map(([t, d]) => make(t, d));
+  for (const [a, b] of [[A, B], [A, C], [B, D], [C, D], [E, F], [F, E]]) M.addConnection(doc, a.id, b.id, 'before');
+  return { doc, dur, A, B, C, D, E, F, lone };
+}
+
+test('steps along arrows: levels, labels, cycles and unconnected cards', () => {
+  const { doc, A, B, C, D, E, F, lone } = pertBoard();
+  const ax = Q.axisProp(doc, 'arrows:before');
+  assert.equal(ax.type, 'level');
+  const key = c => Q.cardKey(ax, c);
+  assert.deepEqual([A, B, C, D].map(key), ['1', '2', '2', '3']);
+  assert.deepEqual([E, F].map(key).sort(), ['1', '2'], 'a cycle is broken so both cards get a step');
+  assert.equal(key(lone), Q.EMPTY);
+  assert.deepEqual(Q.axisKeys(ax, doc.cards), ['1', '2', '3', Q.EMPTY]);
+  assert.equal(Q.label(ax, '2'), 'Step 2');
+  assert.equal(Q.keyToValue(ax, '2'), undefined, 'steps are read-only');
+  const view = M.activeView(doc);
+  view.x = 'arrows:before';
+  const lay = L.compute(doc, view);
+  assert.equal(lay.cols.length, 4);
+  assert.ok(lay.cards.get(D.id).x > lay.cards.get(B.id).x, 'later steps are further right');
+  assert.equal(M.validate(doc).views[0].x, 'arrows:before', 'a steps axis survives loading');
+  M.deleteConnectionType(doc, 'before');
+  assert.equal(view.x, null, 'deleting the arrow type clears the axis');
+});
+
+test('tracing reaches cards along arrows in both directions, up to a depth', () => {
+  const { doc, A, B, C, D, lone } = pertBoard();
+  const one = Q.reach(doc, B.id, 1);
+  assert.deepEqual([...one.keys()].sort(), [A.id, B.id, D.id].sort());
+  const all = Q.reach(doc, B.id, Infinity);
+  assert.ok(all.has(C.id) && !all.has(lone.id));
+  assert.equal(all.get(C.id), 2);
+});
+
+test('longest path: results, float and the critical path', () => {
+  const { doc, dur, A, B, C, D, E } = pertBoard();
+  const r = Q.propagate(doc, { prop: dur.id, arrows: 'before', mode: 'max', dir: 'forward' });
+  assert.deepEqual([A, B, C, D].map(c => r.values.get(c.id)), [2, 6, 5, 11]);
+  assert.equal(r.largest, 11);
+  assert.equal(r.float.get(C.id), 1);
+  assert.deepEqual([...r.critical].sort(), [A.id, B.id, D.id].sort());
+  assert.equal(r.criticalArrows.size, 2, 'A→B and B→D');
+  assert.equal(r.values.get(E.id), Infinity, 'cards in a cycle are ∞');
+  assert.equal(r.cycles, 2);
+});
+
+test('roll-up sum against the arrows, and shortest path', () => {
+  const doc = M.blank();
+  const cost = M.addProperty(doc, 'Cost', 'number');
+  const P = M.addCard(doc, { title: 'project', [cost.id]: 0 });
+  const X = M.addCard(doc, { title: 'x', [cost.id]: 10 });
+  const Y = M.addCard(doc, { title: 'y', [cost.id]: 5 });
+  const Z = M.addCard(doc, { title: 'z', [cost.id]: 1 });
+  for (const [a, b] of [[P, X], [P, Y], [X, Z]]) M.addConnection(doc, a.id, b.id, 'before'); // parent → part
+  const sum = Q.propagate(doc, { prop: cost.id, arrows: 'before', mode: 'sum', dir: 'backward' });
+  assert.equal(sum.values.get(X.id), 11);
+  assert.equal(sum.values.get(P.id), 16);
+  const min = Q.propagate(doc, { prop: cost.id, arrows: 'before', mode: 'min', dir: 'forward' });
+  assert.equal(min.values.get(Z.id), 11);
+  assert.equal(Q.propagate(doc, { prop: 'nope', arrows: 'before', mode: 'max', dir: 'forward' }), null);
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

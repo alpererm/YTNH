@@ -71,22 +71,84 @@ const BoardQuery = (() => {
   // Axis key of today on a date property (the current day, week, month…), or null.
   const todayKey = prop => prop && prop.type === 'date' ? (binOf(prop) ? binKey(binOf(prop), todayISO()) : todayISO()) : null;
 
+  // ---- Steps along arrows: an axis that places each card by how many arrows lead to it. ----
+  // A view axis id "arrows:<typeId>" becomes a read-only pseudo property of type 'level'.
+  const ARROW_AXIS = 'arrows:';
+  function arrowAxis(doc, typeId) {
+    const t = M.arrowType(doc, typeId);
+    if (!t) return null;
+    const edges = doc.connections.filter(k => k.type === typeId);
+    const succ = new Map(), pred = new Map(), nodes = new Set();
+    for (const e of edges) {
+      nodes.add(e.from); nodes.add(e.to);
+      if (!succ.has(e.from)) succ.set(e.from, []);
+      if (!pred.has(e.to)) pred.set(e.to, []);
+      succ.get(e.from).push(e.to);
+      pred.get(e.to).push(e.from);
+    }
+    const order = doc.cards.map(c => c.id).filter(id => nodes.has(id));
+    // Depth-first search marks back edges, so cycles don't stop cards from getting a step.
+    const state = new Map(), back = new Set();
+    for (const root of order) {
+      if (state.has(root)) continue;
+      const stack = [[root, 0]];
+      state.set(root, 1);
+      while (stack.length) {
+        const top = stack[stack.length - 1], next = (succ.get(top[0]) || [])[top[1]++];
+        if (next === undefined) { state.set(top[0], 2); stack.pop(); continue; }
+        if (state.get(next) === 1) back.add(top[0] + '>' + next);
+        else if (!state.has(next)) { state.set(next, 1); stack.push([next, 0]); }
+      }
+    }
+    // Longest-path layering over the remaining (acyclic) edges.
+    const levels = new Map(), indeg = new Map(order.map(id => [id, 0]));
+    for (const e of edges) if (!back.has(e.from + '>' + e.to)) indeg.set(e.to, indeg.get(e.to) + 1);
+    const queue = order.filter(id => !indeg.get(id));
+    for (const id of queue) levels.set(id, 0);
+    for (let i = 0; i < queue.length; i++) {
+      const id = queue[i];
+      for (const n of succ.get(id) || []) {
+        if (back.has(id + '>' + n)) continue;
+        levels.set(n, Math.max(levels.get(n) ?? 0, levels.get(id) + 1));
+        indeg.set(n, indeg.get(n) - 1);
+        if (!indeg.get(n)) queue.push(n);
+      }
+    }
+    // Order inside each step by the average position of the cards pointing to it (fewer crossings).
+    const rank = new Map(order.map((id, i) => [id, i]));
+    const maxLevel = Math.max(0, ...levels.values());
+    for (let sweep = 0; sweep < 3; sweep++) {
+      for (let lv = 1; lv <= maxLevel; lv++) {
+        const ids = order.filter(id => levels.get(id) === lv);
+        const bary = id => { const ps = (pred.get(id) || []).filter(p => levels.get(p) < lv); return ps.length ? ps.reduce((s, p) => s + rank.get(p), 0) / ps.length : rank.get(id); };
+        const slots = ids.map(id => rank.get(id)).sort((a, b) => a - b);
+        ids.sort((a, b) => bary(a) - bary(b)).forEach((id, i) => rank.set(id, slots[i]));
+      }
+    }
+    return { id: ARROW_AXIS + typeId, name: t.name + ' (steps)', type: 'level', values: [], colors: {}, levels, rank, maxLevel, arrowType: typeId };
+  }
+  // The property (or arrow-steps pseudo property) a view axis id stands for.
+  const axisProp = (doc, id) => id && id.startsWith(ARROW_AXIS) ? arrowAxis(doc, id.slice(ARROW_AXIS.length)) : M.prop(doc, id);
+
   // The axis key of one (non-range) value: a date falls into its bin.
   const axisKeyOf = (prop, value) => binOf(prop) && !M.isEmpty(value) ? binKey(binOf(prop), value) : keyOf(prop, value);
   // The key of the box a card starts in (a range starts at its `from` value).
-  const cardKey = (prop, card) => prop ? axisKeyOf(prop, M.startOf(card.values[prop.id])) : '*';
+  const cardKey = (prop, card) => !prop ? '*'
+    : prop.type === 'level' ? (prop.levels.has(card.id) ? String(prop.levels.get(card.id) + 1) : EMPTY)
+    : axisKeyOf(prop, M.startOf(card.values[prop.id]));
   // Keys of a value's ends: one for a single value, two for a range.
   const endKeys = (prop, value) => M.isRange(value) ? [axisKeyOf(prop, value.from), axisKeyOf(prop, value.to)] : [axisKeyOf(prop, value)];
   // Index span [first, last] of the axis keys a card covers.
   function cardSpan(prop, card, keys) {
     if (!prop) return [0, 0];
+    if (prop.type === 'level') { const i = keys.indexOf(cardKey(prop, card)); return [Math.max(0, i), Math.max(0, i)]; }
     const idx = endKeys(prop, card.values[prop.id]).map(k => keys.indexOf(k)).filter(i => i >= 0);
     return idx.length ? [Math.min(...idx), Math.max(...idx)] : [0, 0];
   }
   const cardKeys = (prop, card, keys) => { const [a, b] = cardSpan(prop, card, keys); return keys.slice(a, b + 1); };
 
   function keyToValue(prop, key) {
-    if (!prop || key === '*') return undefined;
+    if (!prop || key === '*' || prop.type === 'level') return undefined;
     if (prop.type === 'checkbox') return key === 'true';
     if (key === EMPTY) return M.emptyValue(prop.type);
     if (binOf(prop)) return binStart(binOf(prop), key);
@@ -116,6 +178,7 @@ const BoardQuery = (() => {
   function label(prop, key) {
     if (!prop) return '';
     if (prop.type === 'checkbox') return key === 'true' ? 'Yes' : 'No';
+    if (prop.type === 'level') return key === EMPTY ? 'No arrows' : 'Step ' + key;
     if (key === EMPTY) return '(empty)';
     if (prop.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(key)) return binLabel(binOf(prop), key);
     if (prop.type === 'date') {
@@ -129,6 +192,11 @@ const BoardQuery = (() => {
   function axisKeys(prop, cards) {
     if (!prop) return ['*'];
     if (prop.type === 'checkbox') return ['true', 'false'];
+    if (prop.type === 'level') {
+      const keys = Array.from({ length: prop.levels.size ? prop.maxLevel + 1 : 0 }, (_, i) => String(i + 1));
+      if (cards.some(c => !prop.levels.has(c.id)) || !keys.length) keys.push(EMPTY);
+      return keys;
+    }
     const present = new Set(cards.flatMap(c => endKeys(prop, c.values[prop.id])));
     const keys = [];
     if (prop.type === 'text') for (const v of prop.values) keys.push(v);
@@ -227,7 +295,7 @@ const BoardQuery = (() => {
   function totals(doc, view, cards) {
     const tp = M.prop(doc, view.total);
     if (!tp || tp.type !== 'number') return null;
-    const xp = M.prop(doc, view.x), yp = M.prop(doc, view.y);
+    const xp = axisProp(doc, view.x), yp = axisProp(doc, view.y);
     const xKeys = axisKeys(xp, doc.cards), yKeys = axisKeys(yp, doc.cards);
     const out = { cols: {}, rows: {}, boxes: {}, all: 0 };
     const add = (map, key, n) => { map[key] = (map[key] || 0) + n; };
@@ -252,7 +320,62 @@ const BoardQuery = (() => {
     return label(prop, keyOf(prop, value));
   }
 
-  return { EMPTY, OPS, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, spanValue, shiftValue,
+  // ---- Calculations along arrows ----
+  // calc = { prop, arrows, mode: 'max' | 'sum' | 'min', dir: 'forward' | 'backward' }.
+  // Each card gets its own value plus what flows in along the arrows (backward = against the arrows,
+  // for roll-ups where arrows point from a parent to its parts). Cards in or after a cycle get Infinity.
+  function propagate(doc, calc) {
+    const p = calc && M.prop(doc, calc.prop);
+    if (!p || p.type !== 'number' || !M.arrowType(doc, calc.arrows)) return null;
+    const val = new Map(doc.cards.map(c => { const v = M.startOf(c.values[p.id]); return [c.id, typeof v === 'number' ? v : 0]; }));
+    const edges = doc.connections.filter(k => k.type === calc.arrows).map(k => calc.dir === 'backward' ? { from: k.to, to: k.from, id: k.id } : { from: k.from, to: k.to, id: k.id });
+    const pred = new Map(), succ = new Map(), indeg = new Map(doc.cards.map(c => [c.id, 0]));
+    for (const e of edges) {
+      if (!pred.has(e.to)) pred.set(e.to, []);
+      if (!succ.has(e.from)) succ.set(e.from, []);
+      pred.get(e.to).push(e.from); succ.get(e.from).push(e.to);
+      indeg.set(e.to, indeg.get(e.to) + 1);
+    }
+    const order = doc.cards.map(c => c.id).filter(id => !indeg.get(id));
+    for (let i = 0; i < order.length; i++) for (const n of succ.get(order[i]) || []) { indeg.set(n, indeg.get(n) - 1); if (!indeg.get(n)) order.push(n); }
+    const acc = new Map(doc.cards.map(c => [c.id, Infinity]));
+    for (const id of order) {
+      const ins = (pred.get(id) || []).map(q => calc.mode === 'sum' ? acc.get(q) / succ.get(q).length : acc.get(q));
+      const flow = !ins.length ? 0 : calc.mode === 'sum' ? ins.reduce((a, b) => a + b, 0) : calc.mode === 'min' ? Math.min(...ins) : Math.max(...ins);
+      acc.set(id, val.get(id) + flow);
+    }
+    const connected = new Set(edges.flatMap(e => [e.from, e.to]));
+    const out = { values: acc, connected, cycles: doc.cards.length - order.length, largest: Math.max(0, ...[...connected].map(id => acc.get(id)).filter(Number.isFinite)) };
+    if (calc.mode === 'max') {
+      // Float: how much a card can slip without delaying the end; the critical path has none.
+      const end = out.largest, late = new Map();
+      for (let i = order.length - 1; i >= 0; i--) {
+        const id = order[i], next = succ.get(id) || [];
+        late.set(id, next.length ? Math.min(...next.map(s => late.get(s) - val.get(s))) : end);
+      }
+      out.float = new Map(order.map(id => [id, late.get(id) - acc.get(id)]));
+      out.critical = new Set(order.filter(id => connected.has(id) && Math.abs(out.float.get(id)) < 1e-9));
+      out.criticalArrows = new Set(edges.filter(e => out.critical.has(e.from) && out.critical.has(e.to) && Math.abs(acc.get(e.to) - val.get(e.to) - acc.get(e.from)) < 1e-9).map(e => e.id));
+    }
+    return out;
+  }
+
+  // Cards reachable from a card along arrows (both directions), with their distance, up to a depth.
+  function reach(doc, id, depth, types = null) {
+    const dist = new Map([[id, 0]]), queue = [id];
+    const links = doc.connections.filter(k => !types || types.has(k.type));
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i], d = dist.get(cur);
+      if (d >= depth) continue;
+      for (const k of links) {
+        const other = k.from === cur ? k.to : k.to === cur ? k.from : null;
+        if (other && !dist.has(other)) { dist.set(other, d + 1); queue.push(other); }
+      }
+    }
+    return dist;
+  }
+
+  return { EMPTY, OPS, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, spanValue, shiftValue,
     binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;

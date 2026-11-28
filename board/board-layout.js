@@ -11,7 +11,8 @@ const BoardLayout = (() => {
   const Q = typeof BoardQuery !== 'undefined' ? BoardQuery : require('./board-query.js');
   const G = { PAD: 14, GAP: 10, CARD_W: 168, SNAP: 8, COL_AXIS_H: 28, COL_HEAD_H: 38, ROW_AXIS_W: 28, ROW_HEAD_W: 132, MAX_PER_ROW: 4 };
 
-  const cardHeight = view => 56 + 20 * view.labels.length;
+  // Room for the title, one line per shown property, and a line for a calculation result.
+  const cardHeight = view => 56 + 20 * view.labels.length + (view.calc ? 18 : 0);
   const boxKey = (xk, yk) => xk + '\u0001' + yk;
   // The part of a card that other cards must not cover (an area card's header; any other card whole).
   const solid = r => r.head ? { x: r.x, y: r.y, w: r.w, h: r.head } : r;
@@ -26,9 +27,10 @@ const BoardLayout = (() => {
   }
 
   function compute(doc, view) {
-    const xp = M.prop(doc, view.x), yp = M.prop(doc, view.y);
+    const xp = Q.axisProp(doc, view.x), yp = Q.axisProp(doc, view.y);
     const xKeys = Q.axisKeys(xp, doc.cards), yKeys = Q.axisKeys(yp, doc.cards);
     const visible = Q.visibleCards(doc, view);
+    const stepAxis = [xp, yp].find(p => p && p.type === 'level');
     const CW = G.CARD_W, CH = cardHeight(view), { PAD, GAP } = G;
     const manual = view.inBox === 'manual';
     const sortProp = manual ? null : M.prop(doc, view.inBox);
@@ -40,6 +42,9 @@ const BoardLayout = (() => {
     if (sortProp) {
       const cmp = Q.compareBy(sortProp), byTitle = Q.compareBy(doc.properties[0]);
       ordered = visible.slice().sort((a, b) => cmp(a, b) || byTitle(a, b));
+    } else if (stepAxis) {
+      // Steps along arrows: keep the crossing-reducing order inside each step.
+      ordered = visible.slice().sort((a, b) => (stepAxis.rank.get(a.id) ?? 1e9) - (stepAxis.rank.get(b.id) ?? 1e9));
     }
 
     const groups = new Map(), spans = [], spanOf = new Map();

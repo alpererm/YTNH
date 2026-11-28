@@ -76,7 +76,8 @@ const BoardModel = (() => {
       color: x ? x.id : null, labels: [], total: null,
       filter: { text: '', terms: [] }, positions: {},
       arrows: {}, // arrow type id -> 'show' | 'fade' | 'hide' (missing = show)
-      arrowType: doc.connectionTypes?.[0]?.id || 'before' // type used for new arrows
+      arrowType: doc.connectionTypes?.[0]?.id || 'before', // type used for new arrows
+      calc: null // calculation along arrows: { prop, arrows, mode, dir }
     };
   }
 
@@ -160,7 +161,7 @@ const BoardModel = (() => {
     if (!Array.isArray(doc.views)) doc.views = [];
     for (const v of doc.views) {
       if (!record(v) || typeof v.id !== 'string') fail('bad view');
-      for (const k of ['x', 'y', 'color', 'total']) if (v[k] && !ids.has(v[k])) v[k] = null;
+      for (const k of ['x', 'y', 'color', 'total']) if (v[k] && !ids.has(v[k]) && !(k !== 'color' && k !== 'total' && String(v[k]).startsWith('arrows:'))) v[k] = null;
       if (v.inBox !== 'manual' && !ids.has(v.inBox)) v.inBox = 'manual';
       v.labels = Array.isArray(v.labels) ? v.labels.filter(id => ids.has(id)) : [];
       v.filter = record(v.filter) ? v.filter : { text: '', terms: [] };
@@ -186,6 +187,11 @@ const BoardModel = (() => {
       v.arrows = record(v.arrows) ? v.arrows : {};
       for (const k of Object.keys(v.arrows)) if (!['show', 'fade', 'hide'].includes(v.arrows[k])) delete v.arrows[k];
       if (!doc.connectionTypes.some(t => t.id === v.arrowType)) v.arrowType = doc.connectionTypes[0].id;
+      for (const k of ['x', 'y']) if (String(v[k] || '').startsWith('arrows:') && !doc.connectionTypes.some(t => 'arrows:' + t.id === v[k])) v[k] = null;
+      // Calculation along arrows (optional).
+      const c = v.calc;
+      if (c && !(record(c) && ids.has(c.prop) && doc.connectionTypes.some(t => t.id === c.arrows) && ['max', 'sum', 'min'].includes(c.mode) && ['forward', 'backward'].includes(c.dir))) v.calc = null;
+      if (!c) v.calc = null;
     }
     return doc;
   }
@@ -259,6 +265,7 @@ const BoardModel = (() => {
     for (const v of doc.views) {
       for (const k of ['x', 'y', 'color', 'total']) if (v[k] === propId) v[k] = null;
       if (v.inBox === propId) v.inBox = 'manual';
+      if (v.calc?.prop === propId) v.calc = null;
       v.labels = v.labels.filter(id => id !== propId);
       v.filter.terms = v.filter.terms.filter(t => t.prop !== propId);
       for (const key of Object.keys(v.positions)) if (key.split('|').includes(propId)) delete v.positions[key];
@@ -343,7 +350,12 @@ const BoardModel = (() => {
     if (doc.connectionTypes.length < 2) return;
     doc.connectionTypes = doc.connectionTypes.filter(t => t.id !== id);
     doc.connections = doc.connections.filter(k => k.type !== id);
-    for (const v of doc.views) { delete v.arrows[id]; if (v.arrowType === id) v.arrowType = doc.connectionTypes[0].id; }
+    for (const v of doc.views) {
+      delete v.arrows[id];
+      if (v.arrowType === id) v.arrowType = doc.connectionTypes[0].id;
+      for (const k of ['x', 'y']) if (v[k] === 'arrows:' + id) v[k] = null;
+      if (v.calc?.arrows === id) v.calc = null;
+    }
   }
   const PALETTE_ARROWS = ['#3d5a80', '#8a8f86', '#b5543c', '#4f7d55', '#7d5aa6', '#b08a2e'];
 

@@ -11,6 +11,9 @@
   let doc, layout, zoom = 1;
   let selected = new Set();
   let selectedArrow = null, arrowCrossings = 0;
+  let trace = null; // { id, depth }: highlight cards connected to one card by arrows
+  let calcResult = null; // result of the view's calculation along arrows
+  const traced = () => trace && M.card(doc, trace.id) ? Q.reach(doc, trace.id, trace.depth, new Set(doc.connectionTypes.filter(t => arrowVis(view(), t.id) !== 'hide').map(t => t.id))) : null;
   const history = M.History();
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -126,6 +129,15 @@
     const labels = v.labels.map(id => M.prop(doc, id)).filter(Boolean);
     const title = doc.properties[0];
     const stretchable = (prop, keys, a, b) => prop && M.rangeTypes.includes(prop.type) && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
+    const reached = traced();
+    calcResult = Q.propagate(doc, v.calc);
+    const calcBadge = id => {
+      if (!calcResult || !calcResult.connected.has(id)) return null;
+      const n = calcResult.values.get(id), sign = { max: '↗', sum: 'Σ', min: '↘' }[v.calc.mode];
+      const fl = calcResult.float?.get(id);
+      const text = Number.isFinite(n) ? sign + ' ' + Q.formatNumber(n) + (fl > 1e-9 ? ' · float ' + Q.formatNumber(fl) : '') : '∞ cycle';
+      return h('span', { class: 'calc' + (calcResult.critical?.has(id) ? ' crit' : ''), title: 'Calculated along ' + (M.arrowType(doc, v.calc.arrows)?.name || '') + ' arrows' }, text);
+    };
     // Area cards (spanning rows and columns) go first so the cards in the boxes they cover are drawn on top.
     const drawOrder = layout.visible.filter(c => layout.cards.get(c.id)?.head).concat(layout.visible.filter(c => !layout.cards.get(c.id)?.head));
     for (const c of drawOrder) {
@@ -140,8 +152,11 @@
       const content = [
         h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')),
         labels.map(p => h('div', { class: 'field' }, h('span', { class: 'k' }, p.name), h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
-        c.notes ? h('span', { class: 'notes-dot', title: 'Has notes' }, '✎') : null];
-      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : ''), 'data-id': c.id },
+        c.notes ? h('span', { class: 'notes-dot', title: 'Has notes' }, '✎') : null,
+        calcBadge(c.id)];
+      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : '')
+        + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
+        + (calcResult?.critical?.has(c.id) ? ' critical' : ''), 'data-id': c.id },
         r.head ? h('div', { class: 'area-head', style: { height: px(r.head) } }, content) : content,
         h('div', { class: 'connector', title: 'Drag to another card to draw an arrow', style: r.head ? { top: px(r.head / 2) } : null }),
         handles.map(edge => h('div', { class: 'handle handle-' + edge, 'data-edge': edge, title: edge === 'l' || edge === 'r' ? 'Drag to stretch across columns' : 'Drag to stretch across rows' })));
@@ -220,9 +235,11 @@
         svg('path', { d: 'M0,1 L10,5 L0,9 z', fill: t.color })));
     }
     layer.append(defs);
+    const reached = traced();
     for (const rt of routes) {
       const t = M.arrowType(doc, rt.type), sel = rt.id === selectedArrow;
-      const g = svg('g', { class: 'arrow' + (sel ? ' selected' : ''), 'data-arrow': rt.id, opacity: arrowVis(v, rt.type) === 'fade' ? 0.25 : null });
+      const off = reached && !(reached.has(rt.from) && reached.has(rt.to));
+      const g = svg('g', { class: 'arrow' + (sel ? ' selected' : ''), 'data-arrow': rt.id, opacity: off ? 0.1 : arrowVis(v, rt.type) === 'fade' ? 0.25 : null });
       g.append(svg('path', { class: 'arrow-hit', d: pathD(rt.points, () => null) }));
       // Split the route into runs: normal runs are solid lines; runs through a card are dashed with a halo.
       const cross = new Set(rt.crossing);
@@ -236,8 +253,9 @@
         const d = pathD(pts, i => rt.hops[run.from + i]);
         const last = ri === runs.length - 1;
         if (run.crossing) g.append(svg('path', { class: 'arrow-halo', d }));
+        const crit = calcResult?.criticalArrows?.has(rt.id);
         g.append(svg('path', {
-          class: 'arrow-line' + (run.crossing ? ' crossing' : ''), d, stroke: t.color,
+          class: 'arrow-line' + (run.crossing ? ' crossing' : '') + (crit ? ' critical' : ''), d, stroke: crit ? 'var(--danger)' : t.color,
           'stroke-dasharray': run.crossing ? '5 4' : DASH[t.dash], 'marker-end': last ? `url(#ah-${t.id})` : null
         }));
       });
@@ -257,6 +275,8 @@
     const parts = [layout.visible.length === doc.cards.length ? doc.cards.length + ' cards' : layout.visible.length + ' of ' + doc.cards.length + ' cards shown'];
     if (selected.size) parts.push(selected.size + ' selected');
     if (doc.connections.length) parts.push(doc.connections.length + ' arrow' + (doc.connections.length > 1 ? 's' : ''));
+    const reached = traced();
+    if (reached) parts.push('Tracing ' + (reached.size - 1) + ' card' + (reached.size === 2 ? '' : 's') + ' connected to “' + cardTitle(trace.id) + '”');
     if (arrowCrossings) parts.push('⚠ ' + arrowCrossings + ' arrow' + (arrowCrossings > 1 ? 's pass' : ' passes') + ' over a card (drawn dashed)');
     const tp = M.prop(doc, v.total);
     if (tp && selected.size > 1) {
@@ -901,6 +921,27 @@
         h('button', { class: 'danger', onclick: () => deleteArrow(k.id) }, 'Delete')))];
   }
 
+  function calcSection(v) {
+    const numbers = doc.properties.filter(p => p.type === 'number');
+    const c = v.calc;
+    const set = patch => setView(x => { x.calc = { ...x.calc, ...patch }; });
+    const enable = h('input', { type: 'checkbox', checked: !!c, disabled: !numbers.length, onchange: e => setView(x => {
+      x.calc = e.target.checked ? { prop: numbers[0].id, arrows: x.arrowType, mode: 'max', dir: 'forward' } : null;
+    }) });
+    const body = c ? [
+      h('div', { class: 'row' }, h('label', {}, 'Number'), h('select', { onchange: e => set({ prop: e.target.value }) }, numbers.map(p => h('option', { value: p.id, selected: p.id === c.prop }, p.name))), h('span')),
+      h('div', { class: 'row' }, h('label', {}, 'Arrows'), h('select', { onchange: e => set({ arrows: e.target.value }) }, doc.connectionTypes.map(t => h('option', { value: t.id, selected: t.id === c.arrows }, t.name))), h('span')),
+      h('div', { class: 'row' }, h('label', {}, 'Method'), h('select', { onchange: e => set({ mode: e.target.value }) },
+        [['max', 'Longest path (PERT)'], ['sum', 'Roll-up sum'], ['min', 'Shortest path']].map(([m, n]) => h('option', { value: m, selected: m === c.mode }, n))), h('span')),
+      h('div', { class: 'row' }, h('label', {}, 'Flow'), h('select', { onchange: e => set({ dir: e.target.value }) },
+        [['forward', 'Along the arrows'], ['backward', 'Against the arrows']].map(([d, n]) => h('option', { value: d, selected: d === c.dir }, n))), h('span')),
+      calcResult ? h('p', { class: 'small muted', style: { margin: '4px 0' } }, 'Largest result: ' + Q.formatNumber(calcResult.largest)
+        + (calcResult.cycles ? ' · ' + calcResult.cycles + ' card' + (calcResult.cycles > 1 ? 's are' : ' is') + ' in or after a cycle (∞)' : '')) : null,
+      c.mode === 'max' && calcResult?.critical?.size ? h('button', { onclick: () => { selected = new Set(calcResult.critical); renderSelection(); renderPane(); } }, 'Select critical path') : null
+    ] : [h('p', { class: 'small muted', style: { margin: 0 } }, numbers.length ? 'Add up or find the longest path of a number along arrows, e.g. durations for a PERT chart.' : 'Needs a number property.')];
+    return h('section', {}, h('h3', {}, 'Calculate along arrows', enable), body);
+  }
+
   function arrowsSection(v) {
     const rows = doc.connectionTypes.map(t => h('div', { class: 'arrowtype' },
       h('input', { type: 'color', value: t.color, title: 'Colour', onchange: e => change(doc => M.updateConnectionType(doc, t.id, { color: e.target.value })) }),
@@ -949,9 +990,12 @@
 
     // Layout
     const axisOk = p => p.type !== 'tags';
+    // Columns/rows can also be the steps along an arrow type (flows, trees, PERT charts).
+    const axisOptions = current => [...propOptions(current, axisOk),
+      h('optgroup', { label: 'Steps along arrows' }, doc.connectionTypes.map(t => h('option', { value: Q.ARROW_AXIS + t.id, selected: current === Q.ARROW_AXIS + t.id }, t.name + ' arrows')))];
     const layoutSection = h('section', {}, h('h3', {}, 'Layout'),
-      h('div', { class: 'row' }, h('label', {}, 'Columns'), h('select', { onchange: e => setView(x => { x.x = e.target.value || null; }) }, propOptions(v.x, axisOk)), h('span')),
-      h('div', { class: 'row' }, h('label', {}, 'Rows'), h('select', { onchange: e => setView(x => { x.y = e.target.value || null; }) }, propOptions(v.y, axisOk)),
+      h('div', { class: 'row' }, h('label', {}, 'Columns'), h('select', { onchange: e => setView(x => { x.x = e.target.value || null; }) }, axisOptions(v.x)), h('span')),
+      h('div', { class: 'row' }, h('label', {}, 'Rows'), h('select', { onchange: e => setView(x => { x.y = e.target.value || null; }) }, axisOptions(v.y)),
         h('button', { title: 'Swap columns and rows', onclick: swapAxes }, '⇅')),
       // Date axes can be grouped into weeks, months, quarters or years (a setting of the property).
       ...[M.prop(doc, v.x), M.prop(doc, v.y)].filter((p, i, all) => p && p.type === 'date' && all.indexOf(p) === i).map(p =>
@@ -1005,7 +1049,9 @@
       h('div', { class: 'chips' }, doc.properties.map(p => h('button', { class: 'chip', title: TYPE_NAMES[p.type] + ' · click to edit', onclick: () => propertyDialog(p.id) }, p.name)),
         h('button', { class: 'chip', onclick: () => propertyDialog(null) }, '+ New')));
 
-    return [viewSection, layoutSection, colorSection, showSection, filterSection, arrowsSection(v), propsSection];
+    const traceSection = traced() ? h('section', { class: 'notice' }, h('span', {}, 'Tracing arrows from “' + cardTitle(trace.id) + '”'),
+      h('button', { onclick: () => { trace = null; renderBoard(); renderPane(); } }, 'Stop')) : null;
+    return [traceSection, viewSection, layoutSection, colorSection, showSection, filterSection, arrowsSection(v), calcSection(v), propsSection].filter(Boolean);
   }
 
   function termForm(close) {
@@ -1089,11 +1135,19 @@
             (out ? '→ ' : '← ') + cardTitle(other) + ' · ' + (M.arrowType(doc, k.type)?.name || '')),
           h('button', { title: 'Delete arrow', onclick: () => deleteArrow(k.id) }, '×'));
       })) : null;
+    const traceField = one && links.length ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Trace arrows'),
+      h('select', { title: 'Highlight the cards connected to this one by arrows', onchange: e => {
+        const d = e.target.value;
+        trace = d ? { id: ids[0], depth: d === 'all' ? Infinity : +d } : null;
+        renderBoard();
+      } },
+        [['', 'Off'], ['1', '1 step'], ['2', '2 steps'], ['3', '3 steps'], ['all', 'All connected']].map(([val, text]) =>
+          h('option', { value: val, selected: trace?.id === ids[0] && (val === 'all' ? trace.depth === Infinity : +val === trace.depth) || (!val && trace?.id !== ids[0]) }, text)))) : null;
     const notes = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Notes'),
       h('textarea', { value: cards[0].notes, placeholder: 'Notes for this card', onchange: e => change(doc => { M.card(doc, ids[0]).notes = e.target.value; }, { pane: false }) })) : null;
     return [h('section', { class: 'editor' },
       h('h3', {}, one ? 'Card' : cards.length + ' cards', h('button', { class: 'link', title: 'Close (Esc)', onclick: () => { selected.clear(); renderSelection(); renderPane(); } }, 'Done')),
-      fields, notes, arrows,
+      fields, notes, arrows, traceField,
       h('button', { class: 'link', style: { marginBottom: '10px' }, onclick: () => propertyDialog(null) }, '+ Add property'),
       h('div', { class: 'actions' },
         h('button', { onclick: duplicateSelected }, 'Duplicate'),
