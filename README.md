@@ -46,7 +46,7 @@ Installers are not code-signed yet, so Windows SmartScreen, macOS Gatekeeper or 
 
 ## Your data
 
-Your library is a single `.ytnh` file in a folder you choose, such as a OneDrive folder. While you work, changes autosave to a working copy on your computer; **Save** and closing the app update the library file. Keep extra copies with ☰ → Back Up Library…. If you sync the file between computers, let the sync finish before opening it elsewhere, and don't edit the same library on two computers at once.
+Your library is a single `.ytnh` file in a folder you choose, such as a OneDrive folder. While you work, changes autosave to a working copy on your computer; **Save** and closing the app update the library file. Keep extra copies with ☰ → Backups and Recovery → Back Up Library…. If you sync the file between computers, let the sync finish before opening it elsewhere, and don't edit the same library on two computers at once.
 
 YTNH doesn't send your data anywhere. It only goes online when you ask it to, for example to download an image from a web address you insert.
 
