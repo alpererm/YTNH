@@ -52,6 +52,8 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .colhead { border-top: 0; }
 .rowhead { border-left: 0; flex-direction: column; text-align: center; }
 .colhead.draggable, .rowhead.draggable { cursor: grab; }
+.colhead.today, .rowhead.today { box-shadow: inset 0 -3px 0 var(--accent); color: var(--accent); }
+.rowhead.today { box-shadow: inset 3px 0 0 var(--accent); }
 .colhead.empty-key, .rowhead.empty-key { color: var(--muted); font-style: italic; font-weight: 400; }
 .colhead .lbl, .rowhead .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .total { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--soft); border-radius: 5px; padding: 0 5px; white-space: nowrap; }

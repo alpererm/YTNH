@@ -86,8 +86,9 @@
       const ax = h('div', { class: 'axis axis-x', title: 'Edit property “' + xp.name + '”', 'data-prop': xp.id }, xp.name);
       place(ax, { x: layout.left, y: 0, w: layout.width - layout.left, h: G.COL_AXIS_H });
       frag.append(ax);
+      const today = Q.todayKey(xp);
       for (const col of layout.cols) {
-        const el = h('div', { class: 'colhead' + (xp.type === 'text' && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : ''), 'data-axis': 'x', 'data-key': col.key },
+        const el = h('div', { class: 'colhead' + (xp.type === 'text' && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : ''), 'data-axis': 'x', 'data-key': col.key },
           h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
           totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: 'Total ' + M.prop(doc, v.total).name }, fmt(totals.cols[col.key])) : null);
         place(el, { x: col.x, y: G.COL_AXIS_H, w: col.w, h: G.COL_HEAD_H });
@@ -98,8 +99,9 @@
       const ax = h('div', { class: 'axis axis-y', title: 'Edit property “' + yp.name + '”', 'data-prop': yp.id }, h('span', {}, yp.name));
       place(ax, { x: 0, y: layout.top, w: G.ROW_AXIS_W, h: layout.height - layout.top });
       frag.append(ax);
+      const today = Q.todayKey(yp);
       for (const row of layout.rows) {
-        const el = h('div', { class: 'rowhead' + (yp.type === 'text' && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : ''), 'data-axis': 'y', 'data-key': row.key },
+        const el = h('div', { class: 'rowhead' + (yp.type === 'text' && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : ''), 'data-axis': 'y', 'data-key': row.key },
           h('span', { class: 'lbl', title: Q.label(yp, row.key) }, Q.label(yp, row.key)),
           totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null);
         place(el, { x: G.ROW_AXIS_W, y: row.y, w: G.ROW_HEAD_W, h: row.h });
@@ -298,9 +300,8 @@
     const across = d.edge === 'l' || d.edge === 'r';
     const prop = across ? layout.xp : layout.yp, keys = across ? layout.xKeys : layout.yKeys;
     const [a, b] = across ? [s.x0, s.x1] : [s.y0, s.y1];
-    change(doc => M.setValue(doc, d.id, prop.id, rangeValue(prop, keys, a, b)));
+    change(doc => M.setValue(doc, d.id, prop.id, Q.spanValue(prop, keys, M.card(doc, d.id).values[prop.id], a, b)));
   }
-  const rangeValue = (prop, keys, a, b) => a === b ? Q.keyToValue(prop, keys[a]) : { from: Q.keyToValue(prop, keys[a]), to: Q.keyToValue(prop, keys[b]) };
   function startHeadDrag(e, head) {
     drag = { kind: 'head', axis: head.dataset.axis, key: head.dataset.key, el: head, start: toLayout(e), moved: false };
     canvas.setPointerCapture(e.pointerId);
@@ -369,11 +370,10 @@
   }
 
   // Moves an index span by d steps along an axis, keeping its length and staying inside the axis.
-  function shiftSpan(prop, keys, a, b, d) {
-    if (!prop) return undefined;
+  function shiftSpan(prop, keys, current, a, b, d) {
     const last = a === b ? keys.length - 1 : lastRangeIndex(keys);
     d = Math.max(-a, Math.min(last - b, d));
-    return rangeValue(prop, keys, a + d, b + d);
+    return d ? Q.shiftValue(prop, keys, current, a, b, d) : current;
   }
 
   // Dropping writes the box's column/row values to each card; in Manual mode it also stores where it landed.
@@ -387,14 +387,13 @@
     change(doc => {
       const taken = [];
       for (const id of order) {
-        const s = layout.cards.get(id).span;
-        if (s.x0 !== s.x1 || s.y0 !== s.y1) {
-          if (layout.xp) M.setValue(doc, id, layout.xp.id, shiftSpan(layout.xp, layout.xKeys, s.x0, s.x1, dCol));
-          if (layout.yp) M.setValue(doc, id, layout.yp.id, shiftSpan(layout.yp, layout.yKeys, s.y0, s.y1, dRow));
-          continue;
-        }
-        if (layout.xp) M.setValue(doc, id, layout.xp.id, Q.keyToValue(layout.xp, box.xk));
-        if (layout.yp) M.setValue(doc, id, layout.yp.id, Q.keyToValue(layout.yp, box.yk));
+        const s = layout.cards.get(id).span, card = M.card(doc, id);
+        // Spanning cards, and cards on a grouped date axis, move by steps so they keep their length and exact dates.
+        const spanning = s.x0 !== s.x1 || s.y0 !== s.y1;
+        const target = (prop, keys, a, b, key, d) => spanning || Q.binOf(prop) ? shiftSpan(prop, keys, card.values[prop.id], a, b, spanning ? d : keys.indexOf(key) - a) : Q.keyToValue(prop, key);
+        if (layout.xp) M.setValue(doc, id, layout.xp.id, target(layout.xp, layout.xKeys, s.x0, s.x1, box.xk, dCol));
+        if (layout.yp) M.setValue(doc, id, layout.yp.id, target(layout.yp, layout.yKeys, s.y0, s.y1, box.yk, dRow));
+        if (spanning) continue;
         if (!manual) continue;
         const r = layout.cards.get(id);
         const pos = L.placeInBox(layout, box, r.x + dx - box.x, r.y + dy - box.y, new Set(order), taken);
@@ -742,6 +741,10 @@
       h('div', { class: 'row' }, h('label', {}, 'Columns'), h('select', { onchange: e => setView(x => { x.x = e.target.value || null; }) }, propOptions(v.x, axisOk)), h('span')),
       h('div', { class: 'row' }, h('label', {}, 'Rows'), h('select', { onchange: e => setView(x => { x.y = e.target.value || null; }) }, propOptions(v.y, axisOk)),
         h('button', { title: 'Swap columns and rows', onclick: swapAxes }, '⇅')),
+      // Date axes can be grouped into weeks, months, quarters or years (a setting of the property).
+      ...[M.prop(doc, v.x), M.prop(doc, v.y)].filter((p, i, all) => p && p.type === 'date' && all.indexOf(p) === i).map(p =>
+        h('div', { class: 'row' }, h('label', { title: p.name }, 'Group'), h('select', { title: 'Group ' + p.name + ' by', onchange: e => change(doc => M.updateProperty(doc, p.id, { bin: e.target.value })) },
+          M.BINS.map(b => h('option', { value: b, selected: p.bin === b }, p.name + ' by ' + b))), h('span'))),
       h('div', { class: 'row' }, h('label', {}, 'In box'), h('select', { onchange: e => setView(x => { x.inBox = e.target.value; }) },
         h('option', { value: 'manual', selected: v.inBox === 'manual' }, 'Manual (drag to place)'),
         doc.properties.map(p => h('option', { value: p.id, selected: v.inBox === p.id }, 'Sort by ' + p.name))),

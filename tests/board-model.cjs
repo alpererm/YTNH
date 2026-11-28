@@ -304,4 +304,50 @@ test('CSV round-trips ranges', () => {
   assert.deepEqual(c2.values[byName(again, 'Due').id], { from: '2026-12-01', to: '2026-12-09' });
 });
 
+// ---- Date grouping ----
+test('ISO weeks, bin starts and ends, month shifts', () => {
+  assert.equal(Q.binKey('week', '2026-12-28'), '2026-W53');
+  assert.equal(Q.binKey('week', '2027-01-03'), '2026-W53');
+  assert.equal(Q.binKey('week', '2027-01-04'), '2027-W01');
+  assert.equal(Q.binStart('week', '2026-W49'), '2026-11-30');
+  assert.equal(Q.binEnd('week', '2026-W49'), '2026-12-06');
+  assert.equal(Q.binEnd('quarter', '2026-Q4'), '2026-12-31');
+  assert.equal(Q.binEnd('month', '2028-02'), '2028-02-29');
+  assert.equal(Q.shiftDate('month', '2026-01-31', 1), '2026-02-28');
+});
+
+test('a grouped date axis is a continuous timeline with readable labels', () => {
+  const doc = M.sample();
+  const due = byName(doc, 'Due');
+  M.addCard(doc, { title: 'later', [due.id]: '2027-01-20' });
+  const keys = Q.axisKeys(due, doc.cards);
+  assert.equal(keys[0], '2026-W48');
+  assert.equal(keys[keys.length - 1], '2027-W03');
+  assert.equal(keys.length, 9, 'W48–W53 of 2026 and W01–W03 of 2027, gaps included');
+  assert.equal(Q.label(due, '2026-W49'), 'W49 2026');
+  assert.equal(Q.display(due, '2026-12-02').includes('2026'), true, 'cards still show the exact date');
+  M.updateProperty(doc, due.id, { bin: 'month' });
+  assert.deepEqual(Q.axisKeys(due, doc.cards), ['2026-11', '2026-12', '2027-01']);
+});
+
+test('ranges span bins; moving keeps exact days; stretching keeps the unchanged end', () => {
+  const doc = M.sample();
+  const due = byName(doc, 'Due');
+  const view = doc.views.find(v => v.name === 'Timeline by week');
+  const lay = L.compute(doc, view);
+  const api = titled(doc, 'Build API'); // 2026-11-30 .. 2026-12-11 = W49..W50
+  const r = lay.cards.get(api.id);
+  assert.deepEqual([lay.xKeys[r.span.x0], lay.xKeys[r.span.x1]], ['2026-W49', '2026-W50']);
+  // Move one week right: both ends shift by 7 days.
+  assert.deepEqual(Q.shiftValue(due, lay.xKeys, api.values[due.id], r.span.x0, r.span.x1, 1), { from: '2026-12-07', to: '2026-12-18' });
+  // Stretch the right edge to W51: start kept, end becomes the last day of W51.
+  assert.deepEqual(Q.spanValue(due, lay.xKeys, api.values[due.id], r.span.x0, r.span.x0 + 2), { from: '2026-11-30', to: '2026-12-20' });
+  // Shrink back to one week: the exact start date stays.
+  assert.equal(Q.spanValue(due, lay.xKeys, api.values[due.id], r.span.x0, r.span.x0), '2026-11-30');
+  // A single date moved two weeks keeps its weekday.
+  assert.equal(Q.shiftValue(due, lay.xKeys, '2026-12-02', 1, 1, 2), '2026-12-16');
+  // Dropping a dateless card into a week gives it that week's Monday.
+  assert.equal(Q.keyToValue(due, '2026-W50'), '2026-12-07');
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

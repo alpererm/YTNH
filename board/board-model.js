@@ -3,6 +3,7 @@
 const BoardModel = (() => {
   const VERSION = 1;
   const TYPES = ['text', 'number', 'date', 'checkbox', 'tags'];
+  const BINS = ['day', 'week', 'month', 'quarter', 'year'];
   const PALETTE = ['#f6c38b', '#f4a7b9', '#ffe27a', '#a8e0a1', '#9fd0f2', '#c9b6f2', '#f2b48e', '#b2e0d2', '#e6cba8', '#d3d7de'];
   let seq = 0;
   const uid = prefix => prefix + Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
@@ -60,7 +61,8 @@ const BoardModel = (() => {
       default: normalize(type, extra.default ?? emptyValue(type)),
       values: (extra.values || []).map(String), // ordered predefined values (text properties)
       colors: { ...(extra.colors || {}) }, // value key -> colour, any type
-      totalSplit: !!extra.totalSplit // number properties: split a spanning card's value across its boxes
+      totalSplit: !!extra.totalSplit, // number properties: split a spanning card's value across its boxes
+      bin: BINS.includes(extra.bin) ? extra.bin : 'day' // date properties: group into day/week/month/quarter/year
     };
   }
 
@@ -95,19 +97,20 @@ const BoardModel = (() => {
     const who = P('Assigned to', 'text', { values: ['Alice', 'Bob', 'Charlie'] });
     const prio = P('Priority', 'text', { values: ['high', 'medium', 'low'], default: 'medium',
       colors: { high: '#f6b08a', medium: '#f7d47a', low: '#b9dfa9' } });
-    const due = P('Due', 'date');
+    const due = P('Due', 'date', { bin: 'week' });
     const cost = P('Cost', 'number', { default: 0 });
     const rows = [
-      ['Design login page', 'todo', 'Alice', 'high', '', 300],
-      ['Build API', 'doing', 'Bob', 'medium', '2026-12-05', 500],
-      ['Write tests', 'done', 'Charlie', 'low', '', 200],
+      ['Design login page', 'todo', 'Alice', 'high', { from: '2026-12-07', to: '2026-12-18' }, 300],
+      ['Build API', 'doing', 'Bob', 'medium', { from: '2026-11-30', to: '2026-12-11' }, 500],
+      ['Write tests', 'done', 'Charlie', 'low', '2026-11-27', 200],
       ['Set up CI', 'doing', 'Charlie', 'medium', '2026-12-02', 150],
-      ['Review copy', 'todo', 'Bob', 'low', '', 80],
+      ['Review copy', 'todo', 'Bob', 'low', '2026-12-16', 80],
       ['Fix sign-up bug', 'blocked', 'Alice', 'high', '2026-11-30', 120]
     ];
     for (const r of rows) addCard(doc, { [title.id]: r[0], [status.id]: r[1], [who.id]: r[2], [prio.id]: r[3], [due.id]: r[4], [cost.id]: r[5] });
+    const timeline = { ...createView(doc, 'Timeline by week'), x: due.id, y: who.id, color: status.id, labels: [status.id], total: null };
     const view = { ...createView(doc, 'Status × People'), x: status.id, y: who.id, color: prio.id, labels: [due.id], total: cost.id };
-    doc.views.push(view);
+    doc.views.push(view, timeline);
     doc.activeView = view.id;
     return doc;
   }
@@ -131,6 +134,7 @@ const BoardModel = (() => {
       p.colors = record(p.colors) ? p.colors : {};
       p.default = normalize(p.type, startOf(p.default));
       p.totalSplit = !!p.totalSplit;
+      if (!BINS.includes(p.bin)) p.bin = 'day';
     }
     const cardIds = new Set();
     for (const c of doc.cards) {
@@ -216,6 +220,7 @@ const BoardModel = (() => {
     if (patch.values !== undefined) p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
     if (patch.colors !== undefined) p.colors = { ...patch.colors };
     if (patch.totalSplit !== undefined) p.totalSplit = !!patch.totalSplit;
+    if (patch.bin !== undefined && BINS.includes(patch.bin)) { p.bin = patch.bin; p.colors = {}; }
   }
   function deleteProperty(doc, propId) {
     if (doc.properties[0].id === propId) throw Error('The title property cannot be deleted.');
@@ -292,7 +297,7 @@ const BoardModel = (() => {
   }
 
   return {
-    VERSION, TYPES, PALETTE, uid, clone, emptyValue, isEmpty, isRange, rangeTypes, startOf, normalize, parseDate,
+    VERSION, TYPES, BINS, PALETTE, uid, clone, emptyValue, isEmpty, isRange, rangeTypes, startOf, normalize, parseDate,
     createProperty, createView, blank, sample, validate, prop, card, activeView,
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History

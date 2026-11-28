@@ -14,10 +14,69 @@ const BoardQuery = (() => {
     if (M.isEmpty(value)) return EMPTY;
     return String(value);
   }
+  // ---- Date bins: a date property can group its axis by week, month, quarter or year. ----
+  const DAY = 864e5;
+  const binOf = prop => prop && prop.type === 'date' && prop.bin && prop.bin !== 'day' ? prop.bin : null;
+  const utc = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+  const iso = d => d.toISOString().slice(0, 10);
+  const pad = n => String(n).padStart(2, '0');
+  function isoWeek(s) {
+    const d = utc(s), day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day); // the Thursday of this week decides its year
+    const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1);
+    return { year: d.getUTCFullYear(), week: Math.ceil(((d - yearStart) / DAY + 1) / 7) };
+  }
+  function binKey(bin, s) {
+    if (bin === 'week') { const { year, week } = isoWeek(s); return year + '-W' + pad(week); }
+    if (bin === 'month') return s.slice(0, 7);
+    if (bin === 'quarter') return s.slice(0, 4) + '-Q' + (Math.floor((+s.slice(5, 7) - 1) / 3) + 1);
+    if (bin === 'year') return s.slice(0, 4);
+    return s;
+  }
+  function addMonths(s, n) {
+    const d = utc(s), day = d.getUTCDate();
+    const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+    const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+    target.setUTCDate(Math.min(day, last));
+    return iso(target);
+  }
+  const addDays = (s, n) => iso(new Date(utc(s).getTime() + n * DAY));
+  function binStart(bin, key) {
+    if (bin === 'week') {
+      const [y, w] = key.split('-W').map(Number), jan4 = new Date(Date.UTC(y, 0, 4));
+      return addDays(iso(jan4), -((jan4.getUTCDay() || 7) - 1) + (w - 1) * 7);
+    }
+    if (bin === 'month') return key + '-01';
+    if (bin === 'quarter') { const [y, q] = key.split('-Q').map(Number); return y + '-' + pad((q - 1) * 3 + 1) + '-01'; }
+    if (bin === 'year') return key + '-01-01';
+    return key;
+  }
+  // Moves a date by n bins (weeks keep the weekday; months clamp to the month's last day).
+  function shiftDate(bin, s, n) {
+    if (bin === 'week') return addDays(s, 7 * n);
+    if (bin === 'month') return addMonths(s, n);
+    if (bin === 'quarter') return addMonths(s, 3 * n);
+    if (bin === 'year') return addMonths(s, 12 * n);
+    return addDays(s, n);
+  }
+  const nextBin = (bin, key) => binKey(bin, shiftDate(bin, binStart(bin, key), 1));
+  const binEnd = (bin, key) => addDays(binStart(bin, nextBin(bin, key)), -1);
+  function binLabel(bin, key) {
+    if (bin === 'week') { const [y, w] = key.split('-W'); return 'W' + +w + ' ' + y; }
+    if (bin === 'month') return utc(key + '-01').toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    if (bin === 'quarter') { const [y, q] = key.split('-Q'); return 'Q' + q + ' ' + y; }
+    return key;
+  }
+  const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  // Axis key of today on a date property (the current day, week, month…), or null.
+  const todayKey = prop => prop && prop.type === 'date' ? (binOf(prop) ? binKey(binOf(prop), todayISO()) : todayISO()) : null;
+
+  // The axis key of one (non-range) value: a date falls into its bin.
+  const axisKeyOf = (prop, value) => binOf(prop) && !M.isEmpty(value) ? binKey(binOf(prop), value) : keyOf(prop, value);
   // The key of the box a card starts in (a range starts at its `from` value).
-  const cardKey = (prop, card) => keyOf(prop, prop ? M.startOf(card.values[prop.id]) : null);
+  const cardKey = (prop, card) => prop ? axisKeyOf(prop, M.startOf(card.values[prop.id])) : '*';
   // Keys of a value's ends: one for a single value, two for a range.
-  const endKeys = (prop, value) => M.isRange(value) ? [keyOf(prop, value.from), keyOf(prop, value.to)] : [keyOf(prop, value)];
+  const endKeys = (prop, value) => M.isRange(value) ? [axisKeyOf(prop, value.from), axisKeyOf(prop, value.to)] : [axisKeyOf(prop, value)];
   // Index span [first, last] of the axis keys a card covers.
   function cardSpan(prop, card, keys) {
     if (!prop) return [0, 0];
@@ -30,13 +89,35 @@ const BoardQuery = (() => {
     if (!prop || key === '*') return undefined;
     if (prop.type === 'checkbox') return key === 'true';
     if (key === EMPTY) return M.emptyValue(prop.type);
+    if (binOf(prop)) return binStart(binOf(prop), key);
     return M.normalize(prop.type, key);
+  }
+
+  // The value that makes a card cover axis keys a..b. On a grouped date axis, an end that stays in the
+  // same bin keeps its exact date; a new end takes the bin's first (from) or last (to) day.
+  function spanValue(prop, keys, current, a, b) {
+    const bin = binOf(prop);
+    if (!bin) return a === b ? keyToValue(prop, keys[a]) : { from: keyToValue(prop, keys[a]), to: keyToValue(prop, keys[b]) };
+    const cf = M.startOf(current), ct = M.isRange(current) ? current.to : current;
+    const from = cf && binKey(bin, cf) === keys[a] ? cf : binStart(bin, keys[a]);
+    if (a === b) return from;
+    const to = ct && binKey(bin, ct) === keys[b] ? ct : binEnd(bin, keys[b]);
+    return { from, to };
+  }
+  // Moves a value by n axis steps. Grouped dates move by whole bins and keep their exact days.
+  function shiftValue(prop, keys, current, a, b, n) {
+    const bin = binOf(prop);
+    if (bin && !M.isEmpty(current) && keys[a + n] !== EMPTY && keys[b + n] !== EMPTY) {
+      return M.isRange(current) ? { from: shiftDate(bin, current.from, n), to: shiftDate(bin, current.to, n) } : shiftDate(bin, current, n);
+    }
+    return spanValue(prop, keys, null, a + n, b + n);
   }
 
   function label(prop, key) {
     if (!prop) return '';
     if (prop.type === 'checkbox') return key === 'true' ? 'Yes' : 'No';
     if (key === EMPTY) return '(empty)';
+    if (prop.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(key)) return binLabel(binOf(prop), key);
     if (prop.type === 'date') {
       const d = new Date(key + 'T00:00:00');
       return isNaN(d) ? key : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -54,7 +135,13 @@ const BoardQuery = (() => {
     const extra = [...present].filter(k => k !== EMPTY && !keys.includes(k));
     if (prop.type === 'number') extra.sort((a, b) => Number(a) - Number(b));
     else extra.sort(collator.compare);
-    keys.push(...extra);
+    // Grouped dates make a continuous timeline: every bin from the first to the last, even empty ones.
+    const bin = binOf(prop);
+    if (bin && extra.length) {
+      const last = extra[extra.length - 1];
+      keys.push(extra[0]);
+      for (let k = extra[0], n = 0; k < last && n < 1000; n++) keys.push(k = nextBin(bin, k));
+    } else keys.push(...extra);
     if (present.has(EMPTY) || !keys.length) keys.push(EMPTY);
     return keys;
   }
@@ -165,6 +252,7 @@ const BoardQuery = (() => {
     return label(prop, keyOf(prop, value));
   }
 
-  return { EMPTY, OPS, keyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
+  return { EMPTY, OPS, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, spanValue, shiftValue,
+    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;
