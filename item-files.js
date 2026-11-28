@@ -35,8 +35,14 @@ function validateFileInfo(info){
 // there before this existed have no date.
 function recordAddedFiles(item,before,after){
  if(!item||before===after)return;
+ // Only lines that changed can hold a new file, so look at those first; in a long note a keystroke changes one line.
+ before=String(before||'');after=String(after||'');
+ let head=0;const max=Math.min(before.length,after.length);while(head<max&&before[head]===after[head])head++;
+ let tail=0;while(tail<max-head&&before[before.length-1-tail]===after[after.length-1-tail])tail++;
+ const from=after.lastIndexOf('\n',head-1)+1,to=after.indexOf('\n',after.length-tail);
+ const added=itemFileEntries(after.slice(from,to<0?after.length:to));if(!added.length)return;
  const old=new Set(itemFileEntries(before).map(e=>e.key)),stamp=now();
- for(const entry of itemFileEntries(after))if(!old.has(entry.key)){
+ for(const entry of added)if(!old.has(entry.key)){
    item.fileInfo??={};const info=item.fileInfo[entry.key]??={};if(!info.added)info.added=stamp;
  }
 }

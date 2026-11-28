@@ -1,0 +1,330 @@
+{
+ "engine": "chromium",
+ "total": 151,
+ "failed": 34,
+ "fails": [
+  {
+   "area": "Inline formatting",
+   "name": "live \"_i_ z\"",
+   "detail": "{\"expected\":\"p *i* z\",\"actual\":\"p _i_ z\"}",
+   "errors": []
+  },
+  {
+   "area": "Inline formatting",
+   "name": "Mod+B with no selection then typing",
+   "detail": "\"a** bold** plain\"",
+   "errors": []
+  },
+  {
+   "area": "Inline formatting",
+   "name": "literal \"2*3*4\" stays as typed",
+   "detail": "{\"md\":\"2*3*4 \",\"text\":\"234\"}",
+   "errors": []
+  },
+  {
+   "area": "Inline formatting",
+   "name": "selection toolbar appears on mouse selection",
+   "detail": "\"no visible toolbar found\"",
+   "errors": []
+  },
+  {
+   "area": "Lists",
+   "name": "Enter continues list; empty Enter leaves",
+   "detail": "{\"expected\":\"- a\\n- b\\n\\np\",\"actual\":\"- a\\n- b\\np\"}",
+   "errors": []
+  },
+  {
+   "area": "Lists",
+   "name": "Delete at end merges next paragraph",
+   "detail": "\"a\\nb\"",
+   "errors": []
+  },
+  {
+   "area": "Code blocks",
+   "name": "Enter keeps indentation",
+   "detail": "\"```\\n    x\\ny\\n```\"",
+   "errors": []
+  },
+  {
+   "area": "Code blocks",
+   "name": "ArrowDown at end leaves code block when it is last",
+   "detail": "\"```\\nxafter\\n```\"",
+   "errors": []
+  },
+  {
+   "area": "Quotes",
+   "name": "Enter in quote continues; empty Enter leaves",
+   "detail": "\"> a\\n> b\\np\"",
+   "errors": []
+  },
+  {
+   "area": "Dividers",
+   "name": "Backspace after divider removes it",
+   "detail": "\"a\\n\\n---\\nb\"",
+   "errors": []
+  },
+  {
+   "area": "Tables",
+   "name": "Tab moves cells; Tab in last cell adds row",
+   "detail": "\"| A | B |\\n|---|---|\\n| 1 | X2 |\\n| Y |  |\"",
+   "errors": []
+  },
+  {
+   "area": "Tables",
+   "name": "pipe inside a cell is escaped",
+   "detail": "{\"a\":\"| A | B |\\n|---|---|\\n| 1 a&#124;b | 2 |\",\"b\":\"| A | B |\\n|---|---|\\n| 1 a&#124;b | 2 |\"}",
+   "errors": []
+  },
+  {
+   "area": "Tables",
+   "name": "Enter in a cell does not break table",
+   "detail": "{\"a\":\"| A | B |\\n|---|---|\\n| 1 | 2 |\\n|  |  |\",\"b\":\"| A | B |\\n|---|---|\\n| 1 | 2 |\\n|  |  |\"}",
+   "errors": []
+  },
+  {
+   "area": "Tables",
+   "name": "formatting in cell round-trips",
+   "detail": "{\"a\":\"| A | B |\\n|---|---|\\n| **x** | `y` |\",\"b\":\"| A | B |\\n|---|---|\\n| **x** | `y` |\"}",
+   "errors": []
+  },
+  {
+   "area": "Embeds",
+   "name": "typing after embed at end works",
+   "detail": "\"![[@{267f38db-a7f2-4f02-9bb1-38427f4d03bb}]]\"",
+   "errors": []
+  },
+  {
+   "area": "Inline todos",
+   "name": "<d finished> creates a Done Todo",
+   "detail": "[]",
+   "errors": []
+  },
+  {
+   "area": "Inline todos",
+   "name": "<thing @tomorrow> schedules it",
+   "detail": "[{\"title\":\"dated thing @tomorrow\"}]",
+   "errors": []
+  },
+  {
+   "area": "Inline todos",
+   "name": "a < b stays literal",
+   "detail": "{\"before\":7,\"after\":8,\"txt\":\"if a b and c​ d ok\"}",
+   "errors": []
+  },
+  {
+   "area": "Inline todos",
+   "name": "renaming Todo updates inline text",
+   "detail": "\"a rename me b\"",
+   "errors": []
+  },
+  {
+   "area": "Clipboard",
+   "name": "paste multi-line list text",
+   "detail": "\"\\n- a\\n- b\\n- c\"",
+   "errors": []
+  },
+  {
+   "area": "Clipboard",
+   "name": "paste into code block stays raw",
+   "detail": "\"```\\nx\\n**y**\\n- z\\n\\\\`\\\\`\\\\`\"",
+   "errors": []
+  },
+  {
+   "area": "Source view",
+   "name": "rich → source → edit → rich",
+   "detail": "{\"v\":\"[cow](https://cat.test)\",\"m\":\"**a** b\"}",
+   "errors": []
+  },
+  {
+   "area": "Source view",
+   "name": "undo after source edit",
+   "detail": "\"[cow](https://cat.test)\"",
+   "errors": []
+  },
+  {
+   "area": "Source view",
+   "name": "sourceToggle button toggles",
+   "detail": "\"not visible\"",
+   "errors": []
+  },
+  {
+   "area": "Undo/Redo",
+   "name": "20 mixed steps back to empty and forward again",
+   "detail": "{\"final\":\"[cow](https://cat.test)\",\"empty\":\"| A | B |\\n|---|---|\\n| 1 | X2 |\\n|  |  |\",\"back\":\"[cow](https://cat.test)\"}",
+   "errors": []
+  },
+  {
+   "area": "Undo/Redo",
+   "name": "undo restores caret position (not at document start)",
+   "detail": "\"caret moved away from edited paragraph\"",
+   "errors": []
+  },
+  {
+   "area": "Robustness",
+   "name": "switching item mid-typing keeps text",
+   "detail": "\"\"",
+   "errors": []
+  },
+  {
+   "area": "Robustness",
+   "name": "IME-like composition inserts once",
+   "detail": "\"fresh日本\"",
+   "errors": []
+  },
+  {
+   "area": "Round trip",
+   "name": "markdown in → identical out",
+   "detail": "{\"in\":\"# H1\\n\\nplain **b** *i*\\n\\n- a\\n    - b\\n\\n> quote\\n\\n---\\n\\n```\\ncode\\n```\",\"out\":\"fresh日本\"}",
+   "errors": []
+  },
+  {
+   "area": "Title",
+   "name": "Enter in title moves to body",
+   "detail": "\"content\"",
+   "errors": []
+  },
+  {
+   "area": "Title",
+   "name": "Backspace at start of body returns to title",
+   "detail": "\"content\"",
+   "errors": []
+  },
+  {
+   "area": "Title",
+   "name": "ArrowUp on first line goes to title",
+   "detail": "\"content\"",
+   "errors": []
+  },
+  {
+   "area": "Layout",
+   "name": "Mod+Shift+2 shows document outline and click jumps",
+   "detail": "\"outline entry not found (1)\"",
+   "errors": []
+  },
+  {
+   "area": "Layout",
+   "name": "narrow window: editor controls do not overflow",
+   "detail": "[\"Properties\",\"Outline\",\"Files\",\"Details\"]",
+   "errors": []
+  }
+ ],
+ "passed": [
+  "Block shortcuts: typed \"- one\"",
+  "Block shortcuts: typed \"* star\"",
+  "Block shortcuts: typed \"1. a\"",
+  "Block shortcuts: typed \"5. five\"",
+  "Block shortcuts: typed \"1) p\"",
+  "Block shortcuts: typed \"[] task\"",
+  "Block shortcuts: typed \"[x] done\"",
+  "Block shortcuts: typed \"> q\"",
+  "Block shortcuts: typed \"# H1\"",
+  "Block shortcuts: typed \"### H3\"",
+  "Block shortcuts: typed \"###### H6\"",
+  "Block shortcuts: --- then Enter makes a divider",
+  "Block shortcuts: ``` Enter makes a code block with literal *a*",
+  "Block shortcuts: | A | B | Enter makes a table",
+  "Block shortcuts: Backspace at start of heading returns to paragraph",
+  "Block shortcuts: Backspace at start of bullet returns to paragraph",
+  "Block shortcuts: Backspace at start of quote returns to paragraph",
+  "Block shortcuts: Mod+Alt+1 makes heading 1",
+  "Block shortcuts: Mod+Alt+2 makes heading 2",
+  "Block shortcuts: Mod+Alt+3 makes heading 3",
+  "Block shortcuts: Mod+Alt+4 makes heading 4",
+  "Block shortcuts: Mod+Alt+5 makes heading 5",
+  "Block shortcuts: Mod+Alt+6 makes heading 6",
+  "Block shortcuts: Mod+Alt+0 back to plain",
+  "Block shortcuts: Mod+Shift+7",
+  "Block shortcuts: Mod+Shift+8",
+  "Block shortcuts: Mod+Shift+9",
+  "Block shortcuts: Mod+Shift+Q quote",
+  "Slash menu: /head Enter then x",
+  "Slash menu: /bullet Enter then x",
+  "Slash menu: /numb Enter then x",
+  "Slash menu: /check Enter then x",
+  "Slash menu: /quote Enter then x",
+  "Slash menu: /table inserts a table",
+  "Slash menu: /divider",
+  "Slash menu: /code",
+  "Slash menu: Esc keeps the typed text",
+  "Slash menu: / mid-sentence opens no menu",
+  "Slash menu: Arrow Down chooses 2nd item",
+  "Slash menu: no-match closes menu",
+  "Inline formatting: live \"**b** z\"",
+  "Inline formatting: live \"*i* z\"",
+  "Inline formatting: live \"`c` z\"",
+  "Inline formatting: live \"~~s~~ z\"",
+  "Inline formatting: live \"==h== z\"",
+  "Inline formatting: live \"[t](https://x.y) z\"",
+  "Inline formatting: live \"https://ex.com z\"",
+  "Inline formatting: Mod+b on selection",
+  "Inline formatting: Mod+i on selection",
+  "Inline formatting: Mod+u on selection",
+  "Inline formatting: Mod+Shift+KeyX on selection",
+  "Inline formatting: Mod+Shift+KeyH on selection",
+  "Inline formatting: Mod+B twice toggles off",
+  "Inline formatting: typing ( wraps selection",
+  "Inline formatting: typing [ wraps selection",
+  "Inline formatting: typing \" wraps selection",
+  "Inline formatting: typing * wraps selection",
+  "Inline formatting: typing ` wraps selection",
+  "Inline formatting: typing ~ wraps selection",
+  "Inline formatting: typing = wraps selection",
+  "Inline formatting: ( autoclose and type-over",
+  "Inline formatting: literal \"a_b_c\" stays as typed",
+  "Inline formatting: literal \"#hashtag word\" stays as typed",
+  "Inline formatting: literal \"x 1. y\" stays as typed",
+  "Inline formatting: literal \"snake_case_name\" stays as typed",
+  "Inline formatting: literal \"5 * 6 = 30\" stays as typed",
+  "Inline formatting: literal \"~tilde~\" stays as typed",
+  "Inline formatting: Mod+K adds a link to selection",
+  "Lists: Tab indents, Shift+Tab outdents",
+  "Lists: numbered list starting at 5 continues 6",
+  "Lists: 1) list continues 2)",
+  "Lists: deleting middle numbered item renumbers",
+  "Lists: Mod+Shift+Enter ticks checklist",
+  "Lists: click checkbox ticks",
+  "Lists: move item down with shortcut",
+  "Lists: move item with child keeps child",
+  "Lists: Backspace at start merges into previous item",
+  "Lists: three-level indent round trip",
+  "Folding: Mod+. folds section; Markdown unchanged",
+  "Folding: fold remembered after switching items",
+  "Folding: typing at end of folded heading",
+  "Folding: Enter at end of folded heading does not split hidden content",
+  "Folding: Mod+F on text in folded section unfolds",
+  "Code blocks: Tab indents a code line",
+  "Code blocks: no live markdown inside code",
+  "Code blocks: can leave code block at the end",
+  "Tables: Shift+Tab moves to previous cell",
+  "Tables: select all + Backspace removes table",
+  "Item links: [[ suggestions and Enter inserts link",
+  "Item links: link survives renaming target",
+  "Item links: backlink shown on target",
+  "Item links: Esc closes [[ and keeps text",
+  "Item links: create new Note from [[ menu",
+  "Embeds: ![[ embeds target content",
+  "Inline todos: <call supplier> creates child Todo",
+  "Inline todos: <x> inside inline code stays literal",
+  "Clipboard: paste plain Markdown characters stay literal",
+  "Clipboard: paste HTML keeps bold/link",
+  "Clipboard: paste HTML strips scripts/styles",
+  "Clipboard: paste multi-line into table cell keeps table",
+  "Clipboard: paste URL over selection links it",
+  "Find: count, wrap-around and case-insensitive",
+  "Find: Esc returns focus to editor",
+  "Find: replace-all then one undo",
+  "Find: Enter in Replace replaces one and advances",
+  "Find: matches inside a table and code",
+  "Find: replace-all inside link text keeps url",
+  "Robustness: switching item with slash menu open",
+  "Robustness: Select all + Backspace empties note",
+  "Robustness: typing after select-all delete is a paragraph",
+  "Performance: 5,000-line note: typing a char",
+  "Round trip: every construct survives render",
+  "Title: Mod+N puts caret in title; Esc removes it",
+  "Title: renaming in title updates Outline",
+  "Layout: Mod+Backslash toggles side panel",
+  "Layout: dark theme: editor text contrast",
+  "Console: no uncaught errors overall"
+ ]
+}
