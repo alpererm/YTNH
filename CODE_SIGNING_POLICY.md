@@ -3,13 +3,15 @@
 ## What is signed
 
 Only the Windows installer (`*-setup.exe`) and the application executable
-(`local-notes-todos.exe`) built from this repository are signed. Every signed
-file is produced by the automated GitHub Actions workflow in
+(`local-notes-todos.exe`, also in the portable zip) built from this repository
+are signed, with YTNH's own certificate. Windows does not trust that certificate
+yet, so SmartScreen or company policies may still warn about or block the files.
+Every signed file is produced by the automated GitHub Actions workflow in
 [`.github/workflows/build.yml`](.github/workflows/build.yml) from the public
-source code in this repository. Third-party components are not signed under
-this project's certificate.
+source code in this repository, which also checks the signatures. Third-party
+components are not signed under this project's certificate.
 
-Each release is signed only after a manual approval by an approver listed below.
+The macOS build is ad-hoc signed and not notarized.
 
 ## Team roles
 
@@ -20,7 +22,7 @@ YTNH is maintained by a single developer.
 
 Changes from anyone outside the team (for example pull requests) are reviewed
 by a team member before they are merged. All team members use multi-factor
-authentication for GitHub and SignPath.
+authentication for GitHub.
 
 ## Privacy policy
 
@@ -43,5 +45,4 @@ In particular:
 ## Reporting a problem
 
 Report suspicious or incorrectly signed files by opening an issue in this
-repository. Abuse of the SignPath Foundation certificate can also be reported
-to support@signpath.io.
+repository.
