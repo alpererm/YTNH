@@ -178,6 +178,16 @@ const BoardModel = (() => {
       v.filter.terms = Array.isArray(v.filter.terms) ? v.filter.terms.filter(t => record(t) && ids.has(t.prop)) : [];
       v.filter.match = v.filter.match === 'any' ? 'any' : 'all';
       v.positions = record(v.positions) ? v.positions : {};
+      // Header sizes (#83) and text directions (#84).
+      if (record(v.headers)) {
+        const hd = {};
+        for (const k of ['colAxisH', 'colHeadH', 'rowAxisW', 'rowHeadW']) if (Number.isFinite(v.headers[k])) hd[k] = Math.min(480, Math.max(18, Math.round(v.headers[k])));
+        if (record(v.headers.rot)) {
+          hd.rot = {};
+          for (const k of ['xName', 'xValues', 'yName', 'yValues']) if (['h', 'v'].includes(v.headers.rot[k])) hd.rot[k] = v.headers.rot[k];
+        }
+        v.headers = hd;
+      } else delete v.headers;
     }
     if (!doc.views.length) doc.views.push(createView(doc, 'Board'));
     if (!doc.views.some(v => v.id === doc.activeView)) doc.activeView = doc.views[0].id;

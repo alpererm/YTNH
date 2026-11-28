@@ -538,6 +538,19 @@ test('#76 #77 #78 arrow sides, several arrows from one card, both-ends arrowhead
   void tests;
 });
 
+test('#83 #84 header sizes and text directions are kept per view and checked on load', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  view.headers = { colAxisH: 40, colHeadH: 120, rowAxisW: 60, rowHeadW: 200, rot: { xValues: 'v', yName: 'h' } };
+  const lay = L.compute(doc, view);
+  assert.equal(lay.top, 160);
+  assert.equal(lay.left, 260);
+  assert.equal(lay.cols[0].x, 260, 'boxes start after the resized headers');
+  const bad = M.clone(doc);
+  M.activeView(bad).headers = { colAxisH: 5, rowHeadW: 'wide', rot: { xValues: 'diagonal', yValues: 'v' } };
+  assert.deepEqual(M.activeView(M.validate(bad)).headers, { colAxisH: 18, rot: { yValues: 'v' } });
+});
+
 // ---- Steps along arrows, tracing, calculations ----
 function pertBoard() {
   const doc = M.blank();

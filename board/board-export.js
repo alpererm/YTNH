@@ -44,23 +44,29 @@ const BoardExport = (() => {
       out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${rx}" fill="${fill}"${stroke ? ` stroke="${stroke}"` : ''}${extra}/>`);
     const totals = Q.totals(doc, view, layout.visible), fmt = Q.formatNumber;
 
+    // Header sizes and text directions follow the view (#83, #84).
+    const hd = layout.hdr, rot = { xName: 'h', xValues: 'h', yName: 'v', yValues: 'h', ...(view.headers?.rot || {}) };
+    const label = (cx, cy, s, vertical, opts) => vertical
+      ? out.push(`<text transform="translate(${cx + 4},${cy}) rotate(-90)" font-size="${opts.size || 12}" font-weight="${opts.weight || 400}" fill="${C.ink}" text-anchor="middle"${opts.italic ? ' font-style="italic"' : ''}>${esc(s)}</text>`)
+      : text(cx, cy + 4, s, { ...opts, anchor: 'middle' });
     if (xp) {
-      rect({ x: layout.left, y: 0, w: layout.width - layout.left, h: G.COL_AXIS_H }, C.head, C.grid);
-      text(layout.left + (layout.width - layout.left) / 2, G.COL_AXIS_H / 2 + 4, xp.name, { weight: 700, anchor: 'middle' });
+      rect({ x: layout.left, y: 0, w: layout.width - layout.left, h: hd.colAxisH }, C.head, C.grid);
+      label(layout.left + (layout.width - layout.left) / 2, hd.colAxisH / 2, xp.name, rot.xName === 'v', { weight: 700 });
       for (const col of layout.cols) {
-        rect({ x: col.x, y: G.COL_AXIS_H, w: col.w, h: G.COL_HEAD_H }, C.head, C.grid);
+        rect({ x: col.x, y: hd.colAxisH, w: col.w, h: hd.colHeadH }, C.head, C.grid);
         const t = totals?.cols[col.key] !== undefined ? '  ' + fmt(totals.cols[col.key]) : '';
-        text(col.x + col.w / 2, G.COL_AXIS_H + G.COL_HEAD_H / 2 + 4, fit(Q.label(xp, col.key) + t, col.w - 12, 12, 600, 1, measure)[0], { weight: 600, anchor: 'middle', italic: col.key === Q.EMPTY });
+        const vertical = rot.xValues === 'v', room = (vertical ? hd.colHeadH : col.w) - 12;
+        label(col.x + col.w / 2, hd.colAxisH + hd.colHeadH / 2, fit(Q.label(xp, col.key) + t, room, 12, 600, 1, measure)[0], vertical, { weight: 600, italic: col.key === Q.EMPTY });
       }
     }
     if (yp) {
-      rect({ x: 0, y: layout.top, w: G.ROW_AXIS_W, h: layout.height - layout.top }, C.head, C.grid);
-      const cy = layout.top + (layout.height - layout.top) / 2;
-      out.push(`<text transform="translate(${G.ROW_AXIS_W / 2 + 4},${cy}) rotate(-90)" font-size="12" font-weight="700" fill="${C.ink}" text-anchor="middle">${esc(yp.name)}</text>`);
+      rect({ x: 0, y: layout.top, w: hd.rowAxisW, h: layout.height - layout.top }, C.head, C.grid);
+      label(hd.rowAxisW / 2, layout.top + (layout.height - layout.top) / 2, yp.name, rot.yName === 'v', { weight: 700 });
       for (const row of layout.rows) {
-        rect({ x: G.ROW_AXIS_W, y: row.y, w: G.ROW_HEAD_W, h: row.h }, C.head, C.grid);
-        text(G.ROW_AXIS_W + G.ROW_HEAD_W / 2, row.y + row.h / 2, fit(Q.label(yp, row.key), G.ROW_HEAD_W - 12, 12, 600, 1, measure)[0], { weight: 600, anchor: 'middle', italic: row.key === Q.EMPTY });
-        if (totals?.rows[row.key] !== undefined) text(G.ROW_AXIS_W + G.ROW_HEAD_W / 2, row.y + row.h / 2 + 16, fmt(totals.rows[row.key]), { size: 11, weight: 600, fill: C.accent, anchor: 'middle' });
+        rect({ x: hd.rowAxisW, y: row.y, w: hd.rowHeadW, h: row.h }, C.head, C.grid);
+        const vertical = rot.yValues === 'v', room = (vertical ? row.h : hd.rowHeadW) - 12;
+        label(hd.rowAxisW + hd.rowHeadW / 2, row.y + row.h / 2 - 4, fit(Q.label(yp, row.key), room, 12, 600, 1, measure)[0], vertical, { weight: 600, italic: row.key === Q.EMPTY });
+        if (totals?.rows[row.key] !== undefined && !vertical) text(hd.rowAxisW + hd.rowHeadW / 2, row.y + row.h / 2 + 16, fmt(totals.rows[row.key]), { size: 11, weight: 600, fill: C.accent, anchor: 'middle' });
       }
     }
     for (const b of layout.boxes.values()) {

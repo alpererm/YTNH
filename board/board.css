@@ -45,7 +45,15 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .axis, .colhead, .rowhead, .box, .card, .corner { position: absolute; }
 .axis { display: flex; align-items: center; justify-content: center; background: var(--head); border: 1px solid var(--grid); font-weight: 700; cursor: pointer; }
 .axis:hover { color: var(--accent); }
-.axis-y span { transform: rotate(-90deg); white-space: nowrap; }
+/* Header text directions (#84) and resize handles (#83). Vertical text reads from bottom to top. */
+.axis span, .colhead .lbl, .rowhead .lbl { white-space: nowrap; }
+.axis.vert span, .colhead.vert .lbl, .rowhead.vert .lbl { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 100%; overflow: hidden; text-overflow: ellipsis; }
+.colhead.vert { flex-direction: column-reverse; padding: 6px 0; }
+.rowhead.vert { flex-direction: row-reverse; }
+.hresize { position: absolute; z-index: 4; }
+.hresize.ns { cursor: ns-resize; }
+.hresize.ew { cursor: ew-resize; }
+.hresize:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .corner { display: flex; align-items: flex-end; justify-content: flex-end; padding: 6px; }
 .corner button { font-size: 12px; padding: 2px 7px; }
 .colhead, .rowhead { background: var(--head); border: 1px solid var(--grid); display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; font-weight: 600; overflow: hidden; }

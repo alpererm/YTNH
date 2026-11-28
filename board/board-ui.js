@@ -113,33 +113,40 @@
     const frag = document.createDocumentFragment();
     const fmt = Q.formatNumber;
 
+    // Header sizes (#83) and text directions (#84) come from the view.
+    const hd = layout.hdr, rot = textDirections(v);
+    const resizer = (key, r, dir) => { const el = h('div', { class: 'hresize ' + dir, 'data-hdr': key, title: 'Drag to resize' }); place(el, r); return el; };
     if (xp) {
-      const ax = h('div', { class: 'axis axis-x', title: 'Edit property “' + xp.name + '”', 'data-prop': xp.id }, xp.name);
-      place(ax, { x: layout.left, y: 0, w: layout.width - layout.left, h: G.COL_AXIS_H });
+      const ax = h('div', { class: 'axis axis-x' + (rot.xName === 'v' ? ' vert' : ''), title: 'Edit property “' + xp.name + '” (right-click for text direction)', 'data-prop': xp.id, 'data-rot': 'xName' }, h('span', {}, xp.name));
+      place(ax, { x: layout.left, y: 0, w: layout.width - layout.left, h: hd.colAxisH });
       frag.append(ax);
       const today = Q.todayKey(xp);
       for (const col of layout.cols) {
         if (!seen({ x: col.x, y: 0, w: col.w, h: 1 })) continue;
-        const el = h('div', { class: 'colhead' + ((xp.type === 'text' || xp.type === 'tags') && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : ''), 'data-axis': 'x', 'data-key': col.key },
+        const el = h('div', { class: 'colhead' + ((xp.type === 'text' || xp.type === 'tags') && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : '') + (rot.xValues === 'v' ? ' vert' : ''), 'data-axis': 'x', 'data-key': col.key },
           h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
           totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: 'Total ' + M.prop(doc, v.total).name }, fmt(totals.cols[col.key])) : null);
-        place(el, { x: col.x, y: G.COL_AXIS_H, w: col.w, h: G.COL_HEAD_H });
+        place(el, { x: col.x, y: hd.colAxisH, w: col.w, h: hd.colHeadH });
         frag.append(el);
       }
+      frag.append(resizer('colAxisH', { x: layout.left, y: hd.colAxisH - 3, w: layout.width - layout.left, h: 6 }, 'ns'),
+        resizer('colHeadH', { x: layout.left, y: hd.colAxisH + hd.colHeadH - 3, w: layout.width - layout.left, h: 6 }, 'ns'));
     }
     if (yp) {
-      const ax = h('div', { class: 'axis axis-y', title: 'Edit property “' + yp.name + '”', 'data-prop': yp.id }, h('span', {}, yp.name));
-      place(ax, { x: 0, y: layout.top, w: G.ROW_AXIS_W, h: layout.height - layout.top });
+      const ax = h('div', { class: 'axis axis-y' + (rot.yName === 'v' ? ' vert' : ''), title: 'Edit property “' + yp.name + '” (right-click for text direction)', 'data-prop': yp.id, 'data-rot': 'yName' }, h('span', {}, yp.name));
+      place(ax, { x: 0, y: layout.top, w: hd.rowAxisW, h: layout.height - layout.top });
       frag.append(ax);
       const today = Q.todayKey(yp);
       for (const row of layout.rows) {
         if (!seen({ x: 0, y: row.y, w: 1, h: row.h })) continue;
-        const el = h('div', { class: 'rowhead' + ((yp.type === 'text' || yp.type === 'tags') && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : ''), 'data-axis': 'y', 'data-key': row.key },
+        const el = h('div', { class: 'rowhead' + ((yp.type === 'text' || yp.type === 'tags') && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : '') + (rot.yValues === 'v' ? ' vert' : ''), 'data-axis': 'y', 'data-key': row.key },
           h('span', { class: 'lbl', title: Q.label(yp, row.key) }, Q.label(yp, row.key)),
           totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null);
-        place(el, { x: G.ROW_AXIS_W, y: row.y, w: G.ROW_HEAD_W, h: row.h });
+        place(el, { x: hd.rowAxisW, y: row.y, w: hd.rowHeadW, h: row.h });
         frag.append(el);
       }
+      frag.append(resizer('rowAxisW', { x: hd.rowAxisW - 3, y: layout.top, w: 6, h: layout.height - layout.top }, 'ew'),
+        resizer('rowHeadW', { x: hd.rowAxisW + hd.rowHeadW - 3, y: layout.top, w: 6, h: layout.height - layout.top }, 'ew'));
     }
     if (xp && yp) {
       const c = h('div', { class: 'corner' }, h('button', { title: 'Swap columns and rows (Ctrl/⌘ \\)', 'data-act': 'swap' }, '⇄'));
@@ -397,6 +404,8 @@
     if (cardEl) return startCardDrag(e, cardEl.dataset.id, cardEl.dataset.piece);
     const act = e.target.closest('[data-act]');
     if (act) return;
+    const sizer = e.target.closest('.hresize');
+    if (sizer) return startHeaderResize(e, sizer.dataset.hdr);
     const head = e.target.closest('.colhead.draggable,.rowhead.draggable');
     if (head) return startHeadDrag(e, head);
     if (e.target.closest('.axis,.colhead,.rowhead')) return;
@@ -437,6 +446,8 @@
     if (arrowEl) { e.preventDefault(); selectArrow(arrowEl.dataset.arrow); arrowMenu(e, arrowEl.dataset.arrow); return; }
     const head = e.target.closest('.colhead,.rowhead');
     const cardEl = e.target.closest('.card');
+    const bar = e.target.closest('.axis');
+    if (bar) { e.preventDefault(); showMenu(e.clientX, e.clientY, directionItems(bar.dataset.rot)); return; }
     if (head) { e.preventDefault(); headerMenu(e, head.dataset.axis, head.dataset.key); }
     else if (cardEl) {
       e.preventDefault();
@@ -600,6 +611,7 @@
     const p = toLayout(e), dx = p.x - drag.start.x, dy = p.y - drag.start.y;
     if (!drag.moved && Math.hypot(dx, dy) * zoom < 4) return;
     drag.moved = true;
+    if (drag.kind === 'hdr') { moveHeaderResize(p); return; }
     if (drag.kind === 'resize') { moveResize(p); autoScroll(e); return; }
     if (drag.kind === 'connect') { moveConnect(p); autoScroll(e); return; }
     if (drag.kind === 'card') {
@@ -632,7 +644,8 @@
       drag.index = index;
       if (!drag.marker) canvas.append(drag.marker = h('div', { class: 'head-drop' }));
       const at = index < list.length ? (drag.axis === 'x' ? list[index].x : list[index].y) : (drag.axis === 'x' ? layout.width : layout.height);
-      place(drag.marker, drag.axis === 'x' ? { x: at - 2, y: L.G.COL_AXIS_H, w: 4, h: L.G.COL_HEAD_H } : { x: L.G.ROW_AXIS_W, y: at - 2, w: L.G.ROW_HEAD_W, h: 4 });
+      const hd = layout.hdr;
+      place(drag.marker, drag.axis === 'x' ? { x: at - 2, y: hd.colAxisH, w: 4, h: hd.colHeadH } : { x: hd.rowAxisW, y: at - 2, w: hd.rowHeadW, h: 4 });
     }
   });
   canvas.addEventListener('pointerup', e => finishDrag(e, false));
@@ -643,6 +656,7 @@
     const d = drag;
     drag = null;
     cancelAnimationFrame(liveFrame);
+    if (d.kind === 'hdr') { finishHeaderResize(d); return; }
     if (d.kind === 'marquee') { d.el?.remove(); renderPane(); return; }
     if (d.kind === 'connect') { if (!d.moved || cancelled) { d.layer.remove(); return; } return finishConnect(d, toLayout(e)); }
     if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }
@@ -798,9 +812,48 @@
   function closeMenu() { menu.hidden = true; }
   document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
 
+  // ---------- header sizes (#83) and text directions (#84) ----------
+  // Directions: property names (xName, yName) and values (xValues, yValues): 'h' horizontal, 'v' vertical.
+  const textDirections = v => ({ xName: 'h', xValues: 'h', yName: 'v', yValues: 'h', ...(v.headers?.rot || {}) });
+  // Header size that suits a direction, used when the current size would cut vertical text off.
+  const FIT = { xName: ['colAxisH', 28, 96], xValues: ['colHeadH', 38, 110], yName: ['rowAxisW', 120, 28], yValues: ['rowHeadW', 132, 44] };
+  function directionItems(which) {
+    const cur = textDirections(view())[which];
+    const set = dir => setView(x => {
+      x.headers = { ...(x.headers || {}), rot: { ...(x.headers?.rot || {}), [which]: dir } };
+      const [size, horizontal, vertical] = FIT[which], hd = L.headerSizes(x);
+      // Make room: vertical text in a short bar, or horizontal text in a narrow one, would be cut off.
+      if (dir === 'v' && size.endsWith('H') && hd[size] < vertical) x.headers[size] = vertical;
+      if (dir === 'h' && size.endsWith('W') && hd[size] < horizontal) x.headers[size] = horizontal;
+      if (dir === 'v' && size.endsWith('W') && hd[size] > 200) x.headers[size] = vertical;
+      if (dir === 'h' && size.endsWith('H') && hd[size] > 60) x.headers[size] = horizontal;
+    });
+    const what = which.endsWith('Name') ? 'property name' : 'values';
+    return [
+      { label: (cur === 'h' ? '✓ ' : '') + 'Text horizontal (' + what + ')', action: () => set('h') },
+      { label: (cur === 'v' ? '✓ ' : '') + 'Text vertical (' + what + ')', action: () => set('v') }
+    ];
+  }
+  function startHeaderResize(e, key) {
+    drag = { kind: 'hdr', key, start: toLayout(e), from: L.headerSizes(view())[key], before: JSON.stringify(doc), moved: false };
+    capture(e);
+  }
+  function moveHeaderResize(p) {
+    const vertical = drag.key.endsWith('H'), d = vertical ? p.y - drag.start.y : p.x - drag.start.x;
+    const min = { colAxisH: 18, colHeadH: 22, rowAxisW: 18, rowHeadW: 40 }[drag.key];
+    const v = view();
+    v.headers = { ...(v.headers || {}), [drag.key]: Math.round(Math.min(480, Math.max(min, drag.from + d))) };
+    renderBoard(); // live preview; recorded as one undo step on release
+  }
+  function finishHeaderResize(d) {
+    if (JSON.stringify(doc) === d.before) return;
+    history.record(JSON.parse(d.before));
+    afterChange(false);
+  }
+
   function headerMenu(e, axis, key) {
     const v = view(), prop = M.prop(doc, axis === 'x' ? v.x : v.y);
-    if (!prop) return;
+    if (!prop) { showMenu(e.clientX, e.clientY, directionItems(axis + 'Values')); return; }
     const isText = prop.type === 'text' || prop.type === 'tags', isEmptyKey = key === Q.EMPTY;
     const keys = (axis === 'x' ? layout.xKeys : layout.yKeys).filter(k => k !== Q.EMPTY);
     const word = axis === 'x' ? 'column' : 'row';
@@ -830,7 +883,9 @@
         selected = new Set([...layout.cards].filter(([, r]) => axis === 'x' ? i >= r.span.x0 && i <= r.span.x1 : i >= r.span.y0 && i <= r.span.y1).map(([id, r]) => r.card || id));
         renderSelection(); renderPane();
       } },
-      { label: 'Edit property “' + prop.name + '”…', action: () => propertyDialog(prop.id) }
+      { label: 'Edit property “' + prop.name + '”…', action: () => propertyDialog(prop.id) },
+      '-',
+      ...directionItems(axis + 'Values')
     ]);
   }
   function cardMenu(e) {
