@@ -333,6 +333,40 @@ const BoardRouter = (() => {
     return { routes, crossing };
   }
 
-  return { route, MARGIN };
+  // SVG path through orthogonal points with rounded corners and small hops over crossing arrows.
+  // hopsAt(i) gives the x positions to hop over on segment i (horizontal segments only).
+  function pathD(pts, hopsAt = () => null) {
+    const RAD = 7, H = 4.5;
+    const len = i => Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    const radius = k => k <= 0 || k >= pts.length - 1 ? 0 : Math.min(RAD, len(k - 1) / 2, len(k) / 2);
+    let d = '';
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], l = len(i) || 1, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+      const r0 = radius(i), r1 = radius(i + 1);
+      const s = { x: a.x + ux * r0, y: a.y + uy * r0 }, e = { x: b.x - ux * r1, y: b.y - uy * r1 };
+      if (i === 0) d += `M${s.x},${s.y}`;
+      for (const hx of (hopsAt(i) || [])) {
+        if ((hx - s.x) * ux <= H || (e.x - hx) * ux <= H) continue;
+        d += `L${hx - ux * H},${a.y}A${H},${H} 0 0 ${ux > 0 ? 1 : 0} ${hx + ux * H},${a.y}`;
+      }
+      d += `L${e.x},${e.y}`;
+      if (i + 1 < pts.length - 1) {
+        const c = pts[i + 2], l2 = len(i + 1) || 1;
+        d += `Q${b.x},${b.y} ${b.x + (c.x - b.x) / l2 * r1},${b.y + (c.y - b.y) / l2 * r1}`;
+      }
+    }
+    return d;
+  }
+  // Splits a route into runs: normal runs, and runs that pass over a card (drawn dashed with a halo).
+  function runs(rt) {
+    const cross = new Set(rt.crossing), out = [];
+    let start = 0;
+    for (let s = 1; s <= rt.points.length - 1; s++) {
+      if (s === rt.points.length - 1 || cross.has(s) !== cross.has(start)) { out.push({ from: start, to: s, crossing: cross.has(start) }); start = s; }
+    }
+    return out;
+  }
+
+  return { route, pathD, runs, MARGIN };
 })();
 if (typeof module !== 'undefined') module.exports = BoardRouter;

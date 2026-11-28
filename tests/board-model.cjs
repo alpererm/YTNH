@@ -595,4 +595,20 @@ test('links: safe schemes only, names, search, CSV round trip; images are data U
   assert.deepEqual(M.validate(bad).cards[0].links.map(l => l.url), ['https://ok.example'], 'unsafe links are dropped on load');
 });
 
+// ---- Export ----
+test('SVG export draws every visible card, the headers and the arrows, and escapes text', () => {
+  const X = require('../board/board-export.js');
+  const doc = M.sample();
+  titled(doc, 'Build API').values.title = 'Build <API> & "docs"';
+  const view = M.activeView(doc);
+  const s = X.toSVG(doc, view);
+  assert.ok(s.startsWith('<svg') && s.endsWith('</svg>'));
+  assert.ok(s.includes('Build &lt;API&gt; &amp;') && !s.includes('<API>'), 'text is escaped');
+  for (const c of doc.cards) assert.ok(s.includes(X.fit(c.values.title, 148, 13, 600, 2)[0].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 6)), 'card ' + c.values.title);
+  assert.equal((s.match(/marker-end=/g) || []).length, doc.connections.length, 'one arrowhead per arrow');
+  view.arrows = { before: 'hide', relates: 'hide' };
+  assert.equal((X.toSVG(doc, view).match(/marker-end=/g) || []).length, 0, 'hidden arrow types are left out');
+  assert.deepEqual(X.fit('a very long title that needs wrapping into lines', 60, 13, 600, 2).length, 2);
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

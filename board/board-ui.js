@@ -216,29 +216,7 @@
   const arrowVis = (v, typeId) => v.arrows[typeId] || 'show';
   const DASH = { solid: null, dashed: '7 5', dotted: '1.5 4.5' };
 
-  // SVG path through orthogonal points with rounded corners and small hops over crossing arrows.
-  function pathD(pts, hopsAt) {
-    const R = 7, H = 4.5;
-    const len = i => Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-    const radius = k => k <= 0 || k >= pts.length - 1 ? 0 : Math.min(R, len(k - 1) / 2, len(k) / 2);
-    let d = '';
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1], l = len(i) || 1, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
-      const r0 = radius(i), r1 = radius(i + 1);
-      const s = { x: a.x + ux * r0, y: a.y + uy * r0 }, e = { x: b.x - ux * r1, y: b.y - uy * r1 };
-      if (i === 0) d += `M${s.x},${s.y}`;
-      for (const hx of (hopsAt(i) || [])) {
-        if ((hx - s.x) * ux <= H || (e.x - hx) * ux <= H) continue;
-        d += `L${hx - ux * H},${a.y}A${H},${H} 0 0 ${ux > 0 ? 1 : 0} ${hx + ux * H},${a.y}`;
-      }
-      d += `L${e.x},${e.y}`;
-      if (i + 1 < pts.length - 1) {
-        const c = pts[i + 2], l2 = len(i + 1) || 1;
-        d += `Q${b.x},${b.y} ${b.x + (c.x - b.x) / l2 * r1},${b.y + (c.y - b.y) / l2 * r1}`;
-      }
-    }
-    return d;
-  }
+  const pathD = R.pathD;
 
   // While cards are dragged, arrows are re-routed every frame around the cards' current positions.
   let liveFrame = 0;
@@ -307,14 +285,9 @@
       const t = M.arrowType(doc, rt.type), sel = rt.id === selectedArrow;
       const off = reached && !(reached.has(rt.from) && reached.has(rt.to));
       const g = svg('g', { class: 'arrow' + (sel ? ' selected' : ''), 'data-arrow': rt.id, opacity: off ? 0.1 : arrowVis(v, rt.type) === 'fade' ? 0.25 : null });
-      g.append(svg('path', { class: 'arrow-hit', d: pathD(rt.points, () => null) }));
-      // Split the route into runs: normal runs are solid lines; runs through a card are dashed with a halo.
-      const cross = new Set(rt.crossing);
-      let start = 0;
-      const runs = [];
-      for (let s = 1; s <= rt.points.length - 1; s++) {
-        if (s === rt.points.length - 1 || cross.has(s) !== cross.has(start)) { runs.push({ from: start, to: s, crossing: cross.has(start) }); start = s; }
-      }
+      g.append(svg('path', { class: 'arrow-hit', d: pathD(rt.points) }));
+      // Normal runs are solid lines; runs through a card are dashed with a halo.
+      const runs = R.runs(rt);
       runs.forEach((run, ri) => {
         const pts = rt.points.slice(run.from, run.to + 1);
         const d = pathD(pts, i => rt.hops[run.from + i]);
@@ -822,8 +795,50 @@
       { label: 'Save as…', action: () => saveFile(true) },
       '-',
       { label: 'Import CSV…', action: importCSV },
-      { label: 'Export CSV', action: () => S.download(($('docName').textContent || 'board') + '.csv', IO.exportCSV(doc), 'text/csv') }
+      { label: 'Export CSV', action: () => S.download(($('docName').textContent || 'board') + '.csv', IO.exportCSV(doc), 'text/csv') },
+      '-',
+      { label: 'Export picture (SVG)', action: () => S.download(baseName() + '.svg', boardSVG(), 'image/svg+xml') },
+      { label: 'Export picture (PNG)', action: exportPNG },
+      { label: 'Print or save as PDF…', action: printBoard }
     ]);
+  }
+  const baseName = () => ($('docName').textContent || 'board') + ' - ' + view().name;
+  let measureCtx;
+  const measure = (s, font) => { measureCtx ||= document.createElement('canvas').getContext('2d'); measureCtx.font = font; return measureCtx.measureText(s).width; };
+  const boardSVG = () => BoardExport.toSVG(doc, view(), { measure });
+  // PNG: the SVG drawn onto a canvas at twice its size (capped so very large boards still fit).
+  function exportPNG() {
+    const text = boardSVG();
+    const [, w, hgt] = text.match(/width="([\d.]+)" height="([\d.]+)"/).map(Number);
+    const scale = Math.min(2, 16000 / Math.max(w, hgt));
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * scale); c.height = Math.round(hgt * scale);
+      const g = c.getContext('2d');
+      g.scale(scale, scale);
+      g.drawImage(img, 0, 0, w, hgt);
+      c.toBlob(blob => {
+        if (!blob) return alertBox('Could not export the picture', 'The board is too large for a PNG. Use SVG or PDF instead.');
+        const url = URL.createObjectURL(blob);
+        const a = Object.assign(document.createElement('a'), { href: url, download: baseName() + '.png' });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, 'image/png');
+    };
+    img.onerror = () => alertBox('Could not export the picture', 'The browser could not draw the board as an image.');
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text);
+  }
+  // PDF: prints the SVG from a hidden frame, so the browser's print dialog can save it as a PDF.
+  function printBoard() {
+    const frame = Object.assign(document.createElement('iframe'), { title: 'Print' });
+    Object.assign(frame.style, { position: 'fixed', right: 0, bottom: 0, width: 0, height: 0, border: 0 });
+    document.body.append(frame);
+    const d = frame.contentDocument;
+    d.open();
+    d.write('<!doctype html><title>' + baseName().replace(/</g, '&lt;') + '</title><style>@page{size:landscape;margin:10mm}html,body{margin:0}svg{width:100%;height:auto;max-height:100vh}</style>' + boardSVG());
+    d.close();
+    setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.remove(), 1000); }, 100);
   }
   async function openFile() {
     try {
