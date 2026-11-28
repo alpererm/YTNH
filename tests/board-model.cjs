@@ -611,4 +611,61 @@ test('SVG export draws every visible card, the headers and the arrows, and escap
   assert.deepEqual(X.fit('a very long title that needs wrapping into lines', 60, 13, 600, 2).length, 2);
 });
 
+// ---- Hyper Plan import ----
+test('imports a Hyper Plan .hp file: properties, cards, links, images, arrows, views', () => {
+  const png = '89504e470d0a1a0a';
+  const hp = `<!DOCTYPE hyperplan>
+<root>
+ <meta><version value="25"/></meta>
+ <view>
+  <x_property value="0"/><x_property_2 value="5"/><y_property value="3"/>
+  <background_color_property value="2"/><cell_order_property value="0"/><total_property value="0"/>
+  <property_visibility value="1,1,0,1"/>
+  <propagation_property value="4"/><propagation_connection_type value="0"/><propagation_forward value="1"/><propagation_calculation value="0"/>
+  <filter_terms><filter_term value="done" match_type="2" property="2"/></filter_terms>
+ </view>
+ <images><image value="${png}"/></images>
+ <properties>
+  <property><name value="Title"/><type value="1"/><predefined_values/></property>
+  <property><name value="Status"/><type value="1"/><default value="todo"/><predefined_values value="todo,doing,done"/>
+   <text_colors><text_color value="done" color="85%2C255%2C0"/></text_colors></property>
+  <property><name value="Who"/><type value="0"/></property>
+  <property><name value="Days"/><type value="2"/></property>
+ </properties>
+ <cards>
+  <card value="Plan%2C%20then%20build,todo,Ann,2" notes="first%20step" image="0">
+   <links><link value="https%3A%2F%2Fexample.com%2Fa" link_name="spec"/></links>
+  </card>
+  <card value="Build,doing,Ben,5" image="-1"/>
+  <card value="Ship,done,Ann,1" image="-1"/>
+ </cards>
+ <connection_types><connection_type color="59%2C59%2C59" thickness="5" style="2" name="Before"/></connection_types>
+ <connections><connection connection_type="0" start="0" end="1"/><connection connection_type="0" start="1" end="2"/></connections>
+ <stored_views><stored_view value="By%20status"><x_property value="2"/><y_property value="0"/><property_visibility value="1,0,0,0"/></stored_view></stored_views>
+</root>`;
+  const { doc, skipped } = IO.importHP(hp);
+  assert.deepEqual(doc.properties.map(p => p.name + ':' + p.type), ['Title:text', 'Status:text', 'Who:text', 'Days:number']);
+  const status = byName(doc, 'Status');
+  assert.deepEqual(status.values, ['todo', 'doing', 'done']);
+  assert.equal(status.colors.done, '#55ff00');
+  const first = doc.cards[0];
+  assert.equal(first.values.title, 'Plan, then build', 'encoded commas stay inside a value');
+  assert.equal(first.notes, 'first step');
+  assert.deepEqual(first.links, [{ url: 'https://example.com/a', name: 'spec' }]);
+  assert.ok(first.image.startsWith('data:image/png;base64,'));
+  assert.equal(doc.connections.length, 2);
+  assert.equal(doc.connectionTypes[0].dash, 'dashed');
+  assert.equal(doc.connectionTypes[0].color, '#3b3b3b');
+  const [main, stored] = doc.views;
+  assert.equal(main.x, 'arrows:' + doc.connectionTypes[0].id, 'columns by arrows');
+  assert.equal(main.y, byName(doc, 'Who').id);
+  assert.equal(main.color, status.id);
+  assert.deepEqual(main.labels, [status.id, byName(doc, 'Days').id]);
+  assert.deepEqual({ ...main.calc, prop: undefined, arrows: undefined }, { prop: undefined, arrows: undefined, mode: 'max', dir: 'forward' });
+  assert.equal(stored.name, 'By status');
+  assert.equal(stored.x, status.id);
+  assert.deepEqual(skipped, ['filters']);
+  assert.throws(() => IO.importHP('<html></html>'), /not a Hyper Plan file/);
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

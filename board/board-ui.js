@@ -182,7 +182,7 @@
         c.notes || c.links?.length ? h('span', { class: 'notes-dot', title: [c.notes ? 'Has notes' : '', c.links?.length ? c.links.length + ' link' + (c.links.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') },
           (c.notes ? '✎' : '') + (c.links?.length ? ' 🔗' + (c.links.length > 1 ? c.links.length : '') : '')) : null,
         calcBadge(c.id)];
-      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : '')
+      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && !r.head && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
         + (calcResult?.critical?.has(c.id) ? ' critical' : ''), 'data-id': c.id },
         r.head ? h('div', { class: 'area-head', style: { height: px(r.head) } }, content) : content,
@@ -202,6 +202,14 @@
     canvas.replaceChildren(frag);
     applyZoom();
     renderStatus();
+  }
+
+  // Dark card colours (e.g. imported from Hyper Plan) get light text.
+  function isDark(hex) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return false;
+    const [r, g, b] = m.slice(1).map(x => parseInt(x, 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.22;
   }
 
   function fieldText(p, value) {
@@ -795,6 +803,7 @@
       { label: 'Save as…', action: () => saveFile(true) },
       '-',
       { label: 'Import CSV…', action: importCSV },
+      { label: 'Import Hyper Plan file (.hp)…', action: importHP },
       { label: 'Export CSV', action: () => S.download(($('docName').textContent || 'board') + '.csv', IO.exportCSV(doc), 'text/csv') },
       '-',
       { label: 'Export picture (SVG)', action: () => S.download(baseName() + '.svg', boardSVG(), 'image/svg+xml') },
@@ -856,6 +865,17 @@
       renderToolbar();
       setSaveState(how === 'file' ? 'Saved to ' + S.fileName : 'Downloaded ' + (S.fileName || 'board.board.json'));
     } catch (e) { alertBox('Could not save the file', e.message); }
+  }
+  async function importHP() {
+    const file = await S.readText('.hp');
+    if (!file) return;
+    try {
+      const { doc: next, skipped } = IO.importHP(file.text);
+      S.forgetFile();
+      replaceDoc(next);
+      toast('Imported “' + file.name + '”: ' + next.cards.length + ' cards, ' + next.connections.length + ' arrows, ' + next.views.length + ' views'
+        + (skipped.length ? '. Not imported: ' + skipped.join(', ') + '.' : '.') + ' Undo brings back your previous board.');
+    } catch (e) { alertBox('Could not import the Hyper Plan file', e.message); }
   }
   async function importCSV() {
     const file = await S.readText('.csv,text/csv');

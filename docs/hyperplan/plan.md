@@ -103,16 +103,17 @@ Out of scope throughout: Charts, the Table view, plan-level Notes, and a separat
   *Also done:* spanning rows and columns at once (solid header in the first row, tinted area behind the cards it covers).
   *Also done:* date grouping by day/week/month/quarter/year as a continuous timeline; moving keeps exact dates, stretching keeps the unchanged end; the current week/month is highlighted.
   *Still to do:* linked copies for non-adjacent values.
-- Relative-date filter chips (overdue, next 7 days) and all/any matching.
+- Relative-date filter chips (overdue, next 7 days) and all/any matching. *Done:* overdue, today, next/last 7 days, this week/month; match all/any.
 - `.hp` import; SVG/PNG/PDF export of the board; images, links and notes on cards.
+  *Done:* `.hp` import (properties, value lists and colours, cards, notes, links, images, arrow types and arrows, current and stored views including axes by arrows and calculations; filters and number grouping are reported as not imported; tested on all 11 sample plans). SVG/PNG export and print-to-PDF. Links (safe schemes only) and one image per card, by editor, drop or paste.
 
 **Phase 3:**
 - Connections with types, drawing and the routed arrows of 2.3; Show/fade/hide connections by type.
   *Done:* arrow types (name, colour, line style), drawing from a card's connector dot (or to an empty spot to create a card), selecting, reversing, retyping and deleting, show/fade/hide per view, arrows listed in the card editor. Routing is our own A* over gutters (libavoid-js not needed so far): it avoids cards, prefers box borders, separates parallel arrows into lanes, hops over crossings, and draws any unavoidable pass over a card dashed with a halo, counted in the status bar.
-  *Still to do:* re-routing live while dragging (arrows fade during a drag and re-route on drop); arrows into the same side of a card share one entry point.
-- Layout by connection; Explore Connections.
-- Propagate Property (sum/max/min, critical path).
-- Performance work for up to 10k cards (virtualised boxes, worker routing).
+  *Also done:* live re-routing while dragging (boards up to 60 arrows), separate entry points per arrow on a shared card side, routing in a local region per arrow.
+- Layout by connection; Explore Connections. *Done:* "Steps along arrows" as a column/row axis (longest-path layers, cycles broken, crossing-reducing order); tracing a card's connections to a chosen depth (in place of a separate explorer window).
+- Propagate Property (sum/max/min, critical path). *Done:* longest path with float and critical path (cards and arrows highlighted, "Select critical path"), roll-up sum split over outgoing arrows, shortest path; along or against the arrows; cycles show ∞.
+- Performance work for up to 10k cards (virtualised boxes, worker routing). *Done:* only visible cards/boxes are painted; arrows on large boards route in a worker with provisional lines meanwhile (10k cards with 300 arrows: render ~50 ms, routing ~2.4 s in the background); undo memory capped; autosave in IndexedDB.
 
 **Later / YTNH:** cards linked to YTNH Todos and dates, described in section 6.
 
