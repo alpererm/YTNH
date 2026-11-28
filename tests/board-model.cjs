@@ -388,7 +388,7 @@ function checkRoutes(lay, routes) {
     }
     // #73: the piece into the target card is straight for a while, so the arrowhead sits on a line.
     const last = Math.abs(pts[pts.length - 1].x - pts[pts.length - 2].x) + Math.abs(pts[pts.length - 1].y - pts[pts.length - 2].y);
-    if (!rt.crossing.length) assert.ok(last >= 12, 'straight end of ' + last + 'px');
+    if (!rt.crossing.length) assert.ok(last >= R.STUB_MIN, 'straight end of ' + last + 'px');
     const onEdge = (p, r) => (p.x === r.x || p.x === r.x + r.w) && p.y >= r.y && p.y <= r.y + r.h || (p.y === r.y || p.y === r.y + r.h) && p.x >= r.x && p.x <= r.x + r.w;
     assert.ok(onEdge(pts[0], L.solid(lay.cards.get(rt.from))), 'starts on the edge of its card');
     assert.ok(onEdge(pts[pts.length - 1], L.solid(lay.cards.get(rt.to))), 'ends on the edge of its card');
@@ -623,6 +623,55 @@ test('random boards: no card ever overlaps another, every single card sits on th
     // Every visible card is shown at least once.
     for (const c of lay.visible) assert.ok([...lay.cards.values()].some(r => r.card === c.id), 'board ' + seed + ': card ' + c.values.title + ' is missing');
   }
+});
+
+// A hairpin: a short piece between two pieces going opposite ways (the "spike" in the screenshots).
+function hairpins(rt) {
+  const p = rt.points, out = [];
+  for (let s = 0; s + 3 < p.length; s++) {
+    const d1 = { x: Math.sign(p[s + 1].x - p[s].x), y: Math.sign(p[s + 1].y - p[s].y) };
+    const d3 = { x: Math.sign(p[s + 3].x - p[s + 2].x), y: Math.sign(p[s + 3].y - p[s + 2].y) };
+    const mid = Math.abs(p[s + 2].x - p[s + 1].x) + Math.abs(p[s + 2].y - p[s + 1].y);
+    if (d1.x === -d3.x && d1.y === -d3.y && mid < 24) out.push(s);
+  }
+  return out;
+}
+
+test('random boards: arrows are orthogonal, keep clear of cards, end straight, never fold back', () => {
+  for (let seed = 1; seed <= 120; seed++) {
+    const { doc, view } = randomBoard(seed);
+    const lay = L.compute(doc, view);
+    const { routes } = R.route(lay, doc.connections);
+    for (const rt of routes) {
+      for (let s = 0; s + 1 < rt.points.length; s++) assert.ok(rt.points[s].x !== rt.points[s + 1].x || rt.points[s].y !== rt.points[s + 1].y, 'board ' + seed + ': empty segment');
+      assert.deepEqual(hairpins(rt), [], 'board ' + seed + ': hairpin in ' + JSON.stringify(rt.points));
+    }
+    try { checkRoutes(lay, routes); } catch (e) { e.message = 'board ' + seed + ': ' + e.message; throw e; }
+  }
+});
+
+test('screenshot cases: crossing stretched cards never overlap; arrows between neighbours have no spike', () => {
+  // 3rd screenshot: one card stretched across done–blocked in Alice's row, another down Alice–Charlie in
+  // the blocked column.
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  M.setValue(doc, titled(doc, 'Fix sign-up bug').id, status.id, { from: 'done', to: 'blocked' });
+  const lane = M.addCard(doc, { title: 'Untitled', [status.id]: 'blocked', [who.id]: { from: 'Alice', to: 'Charlie' } });
+  const lay = L.compute(doc, view);
+  assert.deepEqual(L.check(lay), []);
+  assert.ok([...lay.cards.values()].some(r => r.card === lane.id));
+  // 1st and 2nd screenshots: an arrow to a card in the next box, with other arrows nearby.
+  const design = titled(doc, 'Design login page'), bug = titled(doc, 'Fix sign-up bug'), review = titled(doc, 'Review copy');
+  M.setValue(doc, design.id, status.id, 'doing');
+  M.setValue(doc, bug.id, status.id, 'todo');
+  M.addConnection(doc, design.id, bug.id, 'before');
+  M.addConnection(doc, review.id, bug.id, 'before');
+  M.addConnection(doc, design.id, review.id, 'relates');
+  const lay2 = L.compute(doc, view);
+  const { routes } = R.route(lay2, doc.connections);
+  for (const rt of routes) assert.deepEqual(hairpins(rt), [], JSON.stringify(rt.points));
+  checkRoutes(lay2, routes);
 });
 
 // ---- Steps along arrows, tracing, calculations ----
