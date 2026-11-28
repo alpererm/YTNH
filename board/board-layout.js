@@ -134,6 +134,17 @@ const BoardLayout = (() => {
     }
     function claim(list, key) {
       if (!list.every(free)) return false;
+      // A box with cards of its own must keep at least one cell column that is not taken whole.
+      const fullAfter = new Map();
+      for (const cl of list) if (cl.kind === 'full') {
+        const id = cl.xi + ',' + cl.yi;
+        if (!fullAfter.has(id)) fullAfter.set(id, new Set(O(cl.xi, cl.yi).full.keys()));
+        fullAfter.get(id).add(cl.c);
+      }
+      for (const [id, cs] of fullAfter) {
+        const [xi, yi] = id.split(',').map(Number);
+        if (cs.size >= k[xi] && hasSingles(xi, yi)) return false;
+      }
       for (const cl of list) {
         const o = O(cl.xi, cl.yi);
         if (cl.kind === 'full') o.full.set(cl.c, key); else if (cl.kind === 'bottom') o.bottom.set(cl.c, key); else o.cells.set(slotKey(cl.c, cl.r), key);

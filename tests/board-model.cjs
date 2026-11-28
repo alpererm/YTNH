@@ -582,6 +582,49 @@ test('#88 saving a changed view as a new view leaves the original as it was save
   assert.ok(loaded.views.every(v => !M.isModified(v)));
 });
 
+// ---- Random boards: the layout rules hold whatever the cards are ----
+function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+function randomBoard(seed) {
+  const rand = rng(seed), pick = list => list[Math.floor(rand() * list.length)], chance = p => rand() < p;
+  const doc = M.blank();
+  const status = byName(doc, 'Status');
+  M.updateProperty(doc, status.id, { values: ['a', 'b', 'c', 'd'] });
+  const who = M.addProperty(doc, 'Who', 'text', { values: ['p', 'q', 'r'] });
+  const area = M.addProperty(doc, 'Area', 'tags', { values: ['t1', 't2', 't3', 't4'] });
+  const due = M.addProperty(doc, 'Due', 'date', { bin: pick(['day', 'week', 'month']) });
+  const cost = M.addProperty(doc, 'Cost', 'number');
+  const textValue = list => chance(0.25) ? (() => { const i = Math.floor(rand() * list.length), j = Math.floor(rand() * list.length); return { from: list[Math.min(i, j)], to: list[Math.max(i, j)] }; })() : chance(0.1) ? '' : pick(list);
+  const n = 3 + Math.floor(rand() * 35);
+  for (let i = 0; i < n; i++) {
+    const day = () => '2026-' + String(1 + Math.floor(rand() * 3)).padStart(2, '0') + '-' + String(1 + Math.floor(rand() * 27)).padStart(2, '0');
+    M.addCard(doc, {
+      title: 'c' + i, [status.id]: textValue(['a', 'b', 'c', 'd']), [who.id]: textValue(['p', 'q', 'r']),
+      [area.id]: ['t1', 't2', 't3', 't4'].filter(() => chance(0.3)), [due.id]: chance(0.2) ? { from: day(), to: day() } : day(), [cost.id]: Math.floor(rand() * 9)
+    });
+  }
+  for (let i = 0; i < n / 2; i++) M.addConnection(doc, pick(doc.cards).id, pick(doc.cards).id, 'before');
+  const view = M.activeView(doc);
+  const axes = [status.id, who.id, area.id, due.id, 'arrows:before', null];
+  view.x = pick(axes); view.y = pick(axes.filter(a => a !== view.x));
+  view.inBox = chance(0.8) ? 'manual' : pick([status.id, cost.id]);
+  view.labels = chance(0.5) ? [status.id] : [];
+  if (chance(0.3)) view.total = cost.id;
+  for (const c of doc.cards) if (chance(0.3)) M.setPosition(view, c.id, { c: Math.floor(rand() * 4), r: Math.floor(rand() * 3) });
+  if (chance(0.2)) view.filter = { text: '', terms: [{ prop: status.id, op: 'isnot', value: 'a' }], match: 'all' };
+  return { doc, view };
+}
+
+test('random boards: no card ever overlaps another, every single card sits on the grid', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const { doc, view } = randomBoard(seed);
+    const lay = L.compute(doc, view);
+    const problems = L.check(lay);
+    assert.deepEqual(problems, [], 'board ' + seed + ' (' + view.x + ' × ' + view.y + '): ' + problems.slice(0, 3).join('; '));
+    // Every visible card is shown at least once.
+    for (const c of lay.visible) assert.ok([...lay.cards.values()].some(r => r.card === c.id), 'board ' + seed + ': card ' + c.values.title + ' is missing');
+  }
+});
+
 // ---- Steps along arrows, tracing, calculations ----
 function pertBoard() {
   const doc = M.blank();
