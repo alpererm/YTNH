@@ -62,9 +62,10 @@ const BoardIO = (() => {
     const body = rows.slice(1);
     const doc = into || { version: M.VERSION, properties: [], cards: [], views: [], activeView: null, connectionTypes: M.blank().connectionTypes, connections: [] };
     const notesCol = header.findIndex(h => /^notes$/i.test(h));
+    const linksCol = header.findIndex(h => /^links?$/i.test(h));
     const map = [];
     header.forEach((name, i) => {
-      if (i === notesCol) { map.push(null); return; }
+      if (i === notesCol || i === linksCol) { map.push(null); return; }
       let p = doc.properties.find(q => q.name.toLowerCase() === name.toLowerCase());
       if (!p && !doc.properties.length) {
         doc.properties.push(p = M.createProperty(name, 'text', { id: 'title' }));
@@ -80,6 +81,7 @@ const BoardIO = (() => {
       map.forEach((p, i) => { if (p) values[p.id] = parseCell(p, r[i]); });
       const c = M.addCard(doc, values);
       if (notesCol >= 0) c.notes = (r[notesCol] ?? '').trim();
+      if (linksCol >= 0) for (const url of String(r[linksCol] ?? '').split(/\s+/)) M.addLink(doc, c.id, url);
     }
     if (!into) {
       // Predefined values keep first-seen order for short text columns, so rows/columns look natural.
@@ -96,9 +98,9 @@ const BoardIO = (() => {
   }
 
   function exportCSV(doc, cards = doc.cards) {
-    const lines = [[...doc.properties.map(p => p.name), 'Notes'].map(csvCell).join(',')];
+    const lines = [[...doc.properties.map(p => p.name), 'Notes', 'Links'].map(csvCell).join(',')];
     for (const c of cards) {
-      lines.push([...doc.properties.map(p => cellOf(p, c.values[p.id])), c.notes || ''].map(csvCell).join(','));
+      lines.push([...doc.properties.map(p => cellOf(p, c.values[p.id])), c.notes || '', (c.links || []).map(l => l.url).join(' ')].map(csvCell).join(','));
     }
     return lines.join('\r\n') + '\r\n';
   }

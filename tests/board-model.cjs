@@ -570,4 +570,29 @@ test('relative date conditions and matching any or all', () => {
   void [later, soon];
 });
 
+// ---- Links and images ----
+test('links: safe schemes only, names, search, CSV round trip; images are data URLs', () => {
+  const doc = M.sample();
+  const c = titled(doc, 'Build API');
+  assert.equal(M.normalizeUrl('javascript:alert(1)'), '');
+  assert.equal(M.normalizeUrl('data:text/html,hi'), '');
+  assert.equal(M.normalizeUrl('example.com/docs'), 'https://example.com/docs');
+  const link = M.addLink(doc, c.id, 'https://www.example.com/spec/');
+  assert.equal(link.name, 'example.com/spec');
+  assert.equal(M.addLink(doc, c.id, 'https://www.example.com/spec/'), null, 'no duplicates');
+  const view = M.activeView(doc);
+  view.filter = { text: 'example.com', terms: [], match: 'all' };
+  assert.deepEqual(Q.visibleCards(doc, view).map(x => x.values.title), ['Build API']);
+  const again = IO.importCSV(IO.exportCSV(doc));
+  assert.deepEqual(again.cards.find(x => x.values.title === 'Build API').links.map(l => l.url), ['https://www.example.com/spec/']);
+  assert.ok(!again.properties.some(p => p.name === 'Links'), 'the Links column is not a property');
+  M.setImage(doc, c.id, 'data:image/png;base64,AAAA');
+  assert.equal(c.image, 'data:image/png;base64,AAAA');
+  M.setImage(doc, c.id, 'https://example.com/x.png');
+  assert.equal(c.image, '', 'only embedded images');
+  const bad = M.clone(doc);
+  bad.cards[0].links = [{ url: 'javascript:alert(1)' }, { url: 'https://ok.example' }];
+  assert.deepEqual(M.validate(bad).cards[0].links.map(l => l.url), ['https://ok.example'], 'unsafe links are dropped on load');
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

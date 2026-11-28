@@ -157,6 +157,8 @@ const BoardModel = (() => {
       for (const p of doc.properties) c.values[p.id] = normalize(p.type, c.values[p.id] ?? p.default);
       for (const k of Object.keys(c.values)) if (!ids.has(k)) delete c.values[k];
       c.notes = typeof c.notes === 'string' ? c.notes : '';
+      c.links = Array.isArray(c.links) ? c.links.filter(l => record(l) && normalizeUrl(l.url)).map(l => ({ url: normalizeUrl(l.url), name: String(l.name || linkName(l.url)) })) : [];
+      c.image = typeof c.image === 'string' && c.image.startsWith('data:image/') ? c.image : '';
     }
     if (!Array.isArray(doc.views)) doc.views = [];
     for (const v of doc.views) {
@@ -203,7 +205,7 @@ const BoardModel = (() => {
 
   // ---- Commands: all mutate the document in place. ----
   function addCard(doc, values = {}) {
-    const c = { id: uid('c'), values: {}, notes: '' };
+    const c = { id: uid('c'), values: {}, notes: '', links: [], image: '' };
     for (const p of doc.properties) c.values[p.id] = normalize(p.type, p.id in values ? values[p.id] : p.default);
     doc.cards.push(c);
     return c;
@@ -321,6 +323,29 @@ const BoardModel = (() => {
     if (doc.activeView === viewId) doc.activeView = doc.views[0].id;
   }
 
+  // ---- Links and images on cards ----
+  // A link's name is its address without the scheme and "www." unless one is given.
+  const linkName = url => String(url).replace(/^[a-z]+:\/\//i, '').replace(/^www\./, '').replace(/\/$/, '');
+  function normalizeUrl(text) {
+    const s = String(text || '').trim();
+    if (!s || /\s/.test(s)) return '';
+    // Only web, mail, phone and file links: never javascript: or data: addresses.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return /^(https?|mailto|tel|file):/i.test(s) ? s : '';
+    return /^[^\s/]+\.[^\s/]+/.test(s) ? 'https://' + s : '';
+  }
+  function addLink(doc, cardId, url, name) {
+    const c = card(doc, cardId), u = normalizeUrl(url);
+    if (!c || !u || c.links.some(l => l.url === u)) return null;
+    const link = { url: u, name: String(name || '').trim() || linkName(u) };
+    c.links.push(link);
+    return link;
+  }
+  function removeLink(doc, cardId, url) { const c = card(doc, cardId); if (c) c.links = c.links.filter(l => l.url !== url); }
+  function setImage(doc, cardId, dataUrl) {
+    const c = card(doc, cardId);
+    if (c) c.image = typeof dataUrl === 'string' && dataUrl.startsWith('data:image/') ? dataUrl : '';
+  }
+
   // ---- Arrows ----
   const arrowType = (doc, id) => doc.connectionTypes.find(t => t.id === id) || null;
   function addConnection(doc, from, to, type) {
@@ -384,6 +409,7 @@ const BoardModel = (() => {
     createProperty, createView, blank, sample, validate, prop, card, activeView,
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,
+    linkName, normalizeUrl, addLink, removeLink, setImage,
     DASHES, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
     addConnectionType, updateConnectionType, deleteConnectionType
   };

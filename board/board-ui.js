@@ -176,9 +176,11 @@
       if (stretchable(xp, layout.xKeys, s.x0, s.x1)) handles.push('l', 'r');
       if (stretchable(yp, layout.yKeys, s.y0, s.y1)) handles.push('t', 'b');
       const content = [
+        c.image ? h('img', { class: 'thumb', src: c.image, alt: '', draggable: false }) : null,
         h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')),
         labels.map(p => h('div', { class: 'field' }, h('span', { class: 'k' }, p.name), h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
-        c.notes ? h('span', { class: 'notes-dot', title: 'Has notes' }, '✎') : null,
+        c.notes || c.links?.length ? h('span', { class: 'notes-dot', title: [c.notes ? 'Has notes' : '', c.links?.length ? c.links.length + ' link' + (c.links.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') },
+          (c.notes ? '✎' : '') + (c.links?.length ? ' 🔗' + (c.links.length > 1 ? c.links.length : '') : '')) : null,
         calcBadge(c.id)];
       const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
@@ -389,6 +391,8 @@
 
   // ---------- pointer interaction on the board ----------
   let drag = null;
+  // Keeps pointer events coming to the board during a drag (ignored for synthetic events).
+  const capture = e => { try { canvas.setPointerCapture(e.pointerId); } catch { /* no active pointer */ } };
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     closeMenu();
@@ -443,7 +447,7 @@
     const start = toLayout(e);
     drag = { kind: 'card', grab: id, ids: [...selected].filter(i => layout.cards.has(i)), start, moved: false, target: null,
       col: L.colIndexAt(layout, start.x), row: L.rowIndexAt(layout, start.y) };
-    canvas.setPointerCapture(e.pointerId);
+    capture(e);
   }
   function selectArrow(id) {
     selectedArrow = id;
@@ -468,7 +472,7 @@
     const layer = svg('svg', { class: 'arrows draft', width: layout.width, height: layout.height }, line);
     canvas.append(layer);
     drag = { kind: 'connect', from: id, start: toLayout(e), moved: false, line, layer, target: null };
-    canvas.setPointerCapture(e.pointerId);
+    capture(e);
   }
   function moveConnect(p) {
     drag.line.setAttribute('x2', p.x);
@@ -526,7 +530,7 @@
     const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
     const r = layout.cards.get(id);
     drag = { kind: 'resize', id, edge, el, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, span: { ...r.span }, next: null, start: toLayout(e), moved: false };
-    canvas.setPointerCapture(e.pointerId);
+    capture(e);
   }
   // Last index a range may reach on an axis (the "(empty)" column/row can't be part of a range).
   const lastRangeIndex = keys => keys[keys.length - 1] === Q.EMPTY ? keys.length - 2 : keys.length - 1;
@@ -560,14 +564,14 @@
   }
   function startHeadDrag(e, head) {
     drag = { kind: 'head', axis: head.dataset.axis, key: head.dataset.key, el: head, start: toLayout(e), moved: false };
-    canvas.setPointerCapture(e.pointerId);
+    capture(e);
   }
   function startMarquee(e) {
     const start = toLayout(e);
     const base = e.shiftKey || e.metaKey || e.ctrlKey ? new Set(selected) : new Set();
     if (!base.size && selected.size) { selected.clear(); renderSelection(); renderPane(); }
     drag = { kind: 'marquee', start, base, el: null, moved: false };
-    canvas.setPointerCapture(e.pointerId);
+    capture(e);
   }
 
   canvas.addEventListener('pointermove', e => {
@@ -1219,17 +1223,92 @@
       } },
         [['', 'Off'], ['1', '1 step'], ['2', '2 steps'], ['3', '3 steps'], ['all', 'All connected']].map(([val, text]) =>
           h('option', { value: val, selected: trace?.id === ids[0] && (val === 'all' ? trace.depth === Infinity : +val === trace.depth) || (!val && trace?.id !== ids[0]) }, text)))) : null;
+    const linkInput = one ? h('input', { placeholder: 'Paste a link and press Enter', onkeydown: e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!M.normalizeUrl(e.target.value)) { toast('That is not a web, mail or file link.'); return; }
+      change(doc => M.addLink(doc, ids[0], e.target.value));
+    } }) : null;
+    const linksField = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Links'),
+      cards[0].links.map(l => h('div', { class: 'term' },
+        h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url }, l.name),
+        h('button', { title: 'Remove link', onclick: () => change(doc => M.removeLink(doc, ids[0], l.url)) }, '×'))),
+      linkInput) : null;
+    const imageField = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Image'),
+      cards[0].image ? h('img', { class: 'editor-image', src: cards[0].image, alt: '' }) : null,
+      h('div', { class: 'actions' },
+        h('button', { onclick: async () => { const url = await pickImage(); if (url) change(doc => M.setImage(doc, ids[0], url)); } }, cards[0].image ? 'Replace…' : 'Choose image…'),
+        cards[0].image ? h('button', { class: 'danger', onclick: () => change(doc => M.setImage(doc, ids[0], '')) }, 'Remove') : null),
+      h('span', { class: 'muted small' }, 'You can also drop an image or a link onto a card, or paste an image while a card is selected.')) : null;
     const notes = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Notes'),
       h('textarea', { value: cards[0].notes, placeholder: 'Notes for this card', onchange: e => change(doc => { M.card(doc, ids[0]).notes = e.target.value; }, { pane: false }) })) : null;
     return [h('section', { class: 'editor' },
       h('h3', {}, one ? 'Card' : cards.length + ' cards', h('button', { class: 'link', title: 'Close (Esc)', onclick: () => { selected.clear(); renderSelection(); renderPane(); } }, 'Done')),
-      fields, notes, arrows, traceField,
+      fields, notes, linksField, imageField, arrows, traceField,
       h('button', { class: 'link', style: { marginBottom: '10px' }, onclick: () => propertyDialog(null) }, '+ Add property'),
       h('div', { class: 'actions' },
         h('button', { onclick: duplicateSelected }, 'Duplicate'),
         view().inBox === 'manual' ? h('button', { title: 'Let the box place this card again', onclick: () => change(doc => { for (const id of ids) M.setPosition(view(), id, null); }) }, 'Reset position') : null,
         h('button', { class: 'danger', onclick: deleteSelected }, 'Delete')))];
   }
+
+  // ---------- images and links on cards ----------
+  // Images are scaled down to at most 480 px on their longest side and stored in the board.
+  function imageToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob), img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const webp = c.toDataURL('image/webp', 0.85);
+        resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(Error('This file is not an image the browser can read.')); };
+      img.src = url;
+    });
+  }
+  function pickImage() {
+    return new Promise(resolve => {
+      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+      input.onchange = async () => {
+        try { resolve(input.files[0] ? await imageToDataUrl(input.files[0]) : null); }
+        catch (e) { alertBox('Could not add the image', e.message); resolve(null); }
+      };
+      input.click();
+    });
+  }
+  // Dropping onto a card: an image file sets its image, a link (or a file) is added to its links.
+  canvas.addEventListener('dragover', e => {
+    if (!e.target.closest('.card')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  canvas.addEventListener('drop', async e => {
+    const cardEl = e.target.closest('.card');
+    if (!cardEl) return;
+    e.preventDefault();
+    const id = cardEl.dataset.id, file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));
+    if (file) {
+      try { const url = await imageToDataUrl(file); change(doc => M.setImage(doc, id, url)); }
+      catch (err) { alertBox('Could not add the image', err.message); }
+      return;
+    }
+    const text = e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) || e.dataTransfer.getData('text/plain');
+    if (M.normalizeUrl(text)) change(doc => M.addLink(doc, id, text));
+    else toast('Drop an image file or a link onto a card.');
+  });
+  document.addEventListener('paste', async e => {
+    if (selected.size !== 1 || e.target.closest?.('input,textarea,[contenteditable=true]')) return;
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    const id = [...selected][0];
+    try { const url = await imageToDataUrl(file); change(doc => M.setImage(doc, id, url)); }
+    catch (err) { alertBox('Could not add the image', err.message); }
+  });
 
   // ---------- toolbar, keyboard, pane resizing ----------
   const modKey = k => (isMac ? '⌘' : 'Ctrl+') + k;

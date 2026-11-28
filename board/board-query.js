@@ -288,7 +288,8 @@ const BoardQuery = (() => {
     if (!filter) return true;
     const text = (filter.text || '').trim().toLowerCase();
     if (text) {
-      const hay = doc.properties.map(p => keyOf(p, card.values[p.id])).join('\n').toLowerCase() + '\n' + (card.notes || '').toLowerCase();
+      const hay = (doc.properties.map(p => keyOf(p, card.values[p.id])).join('\n') + '\n' + (card.notes || '') + '\n'
+        + (card.links || []).map(l => l.name + ' ' + l.url).join('\n')).toLowerCase();
       if (!text.split(/\s+/).every(word => hay.includes(word))) return false;
     }
     const terms = (filter.terms || []).filter(t => M.prop(doc, t.prop));

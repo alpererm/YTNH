@@ -75,6 +75,11 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .card .field .k { opacity: .6; flex: none; }
 .card .field .v { overflow: hidden; text-overflow: ellipsis; }
 .card .tag { background: #0000000f; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
+.card .thumb { position: absolute; right: 8px; top: 8px; width: 38px; height: 38px; object-fit: cover; border-radius: 5px; box-shadow: 0 0 0 1px #0000001a; pointer-events: none; }
+.card:has(.thumb) .title { padding-right: 42px; }
+.card:has(.thumb) .notes-dot { right: 52px; }
+.editor-image { max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 6px; border: 1px solid var(--line); align-self: flex-start; }
+.term a { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .notes-dot { position: absolute; right: 6px; top: 5px; font-size: 10px; opacity: .55; }
 .card.spanning { border-left: 4px solid #0000002e; }
 .card.resizing { z-index: 10; opacity: .9; box-shadow: 0 0 0 2px var(--accent), 0 6px 18px #0000003a; transition: left .08s, width .08s, top .08s, height .08s; }
