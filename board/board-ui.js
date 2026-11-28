@@ -1,0 +1,874 @@
+'use strict';
+// Stand-alone Board UI: grid rendering, drag and drop, selection, right-hand pane, dialogs.
+(() => {
+  const M = BoardModel, Q = BoardQuery, L = BoardLayout, IO = BoardIO, S = BoardStorage;
+  const $ = id => document.getElementById(id);
+  const canvas = $('canvas'), scroller = $('scroller'), sizer = $('sizer'), pane = $('pane');
+
+  // ---------- state ----------
+  let doc, layout, zoom = 1;
+  let selected = new Set();
+  const history = M.History();
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+
+  function h(tag, attrs = {}, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k in el && k !== 'list') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+    return el;
+  }
+  const view = () => M.activeView(doc);
+  const px = n => n + 'px';
+  const place = (el, r) => Object.assign(el.style, { left: px(r.x), top: px(r.y), width: px(r.w), height: px(r.h) });
+
+  // ---------- changes, history, saving ----------
+  // Every edit goes through change(): it records an undo snapshot, applies fn, saves and re-renders.
+  function change(fn, { pane: repaintPane = true } = {}) {
+    const before = JSON.stringify(doc);
+    fn(doc);
+    if (JSON.stringify(doc) === before) return;
+    history.record(JSON.parse(before));
+    afterChange(repaintPane);
+  }
+  function afterChange(repaintPane = true) {
+    for (const id of [...selected]) if (!M.card(doc, id)) selected.delete(id);
+    scheduleSave();
+    renderBoard();
+    if (repaintPane) renderPane();
+    renderToolbar();
+  }
+  function replaceDoc(next, { undoable = true } = {}) {
+    if (undoable) history.record(doc); else history.clear();
+    doc = next;
+    selected.clear();
+    afterChange();
+    requestAnimationFrame(zoomFit);
+  }
+  function undo() { const prev = history.undo(doc); if (prev) { doc = prev; afterChange(); } }
+  function redo() { const next = history.redo(doc); if (next) { doc = next; afterChange(); } }
+
+  let saveTimer = null, fileTimer = null, saveText = '';
+  function scheduleSave() {
+    setSaveState('Saving…');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try { S.saveLocal(doc); setSaveState(S.hasFile ? 'Saving to file…' : 'Saved in this browser'); }
+      catch (e) { setSaveState('Could not save: ' + e.message); }
+      if (S.hasFile) {
+        clearTimeout(fileTimer);
+        fileTimer = setTimeout(async () => {
+          try { await S.writeOpenFile(IO.toJSON(doc)); setSaveState('Saved to ' + S.fileName); }
+          catch (e) { setSaveState('Could not write file: ' + e.message); }
+        }, 1000);
+      }
+    }, 300);
+  }
+  function setSaveState(text) { saveText = text; $('saveState').textContent = text; }
+
+  // ---------- board rendering ----------
+  function renderBoard() {
+    const v = view();
+    layout = L.compute(doc, v);
+    const { G } = L, { xp, yp } = layout;
+    const colorProp = M.prop(doc, v.color);
+    const totals = Q.totals(doc, v, layout.visible);
+    const frag = document.createDocumentFragment();
+    const fmt = Q.formatNumber;
+
+    if (xp) {
+      const ax = h('div', { class: 'axis axis-x', title: 'Edit property “' + xp.name + '”', 'data-prop': xp.id }, xp.name);
+      place(ax, { x: layout.left, y: 0, w: layout.width - layout.left, h: G.COL_AXIS_H });
+      frag.append(ax);
+      for (const col of layout.cols) {
+        const el = h('div', { class: 'colhead' + (xp.type === 'text' && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : ''), 'data-axis': 'x', 'data-key': col.key },
+          h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
+          totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: 'Total ' + M.prop(doc, v.total).name }, fmt(totals.cols[col.key])) : null);
+        place(el, { x: col.x, y: G.COL_AXIS_H, w: col.w, h: G.COL_HEAD_H });
+        frag.append(el);
+      }
+    }
+    if (yp) {
+      const ax = h('div', { class: 'axis axis-y', title: 'Edit property “' + yp.name + '”', 'data-prop': yp.id }, h('span', {}, yp.name));
+      place(ax, { x: 0, y: layout.top, w: G.ROW_AXIS_W, h: layout.height - layout.top });
+      frag.append(ax);
+      for (const row of layout.rows) {
+        const el = h('div', { class: 'rowhead' + (yp.type === 'text' && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : ''), 'data-axis': 'y', 'data-key': row.key },
+          h('span', { class: 'lbl', title: Q.label(yp, row.key) }, Q.label(yp, row.key)),
+          totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null);
+        place(el, { x: G.ROW_AXIS_W, y: row.y, w: G.ROW_HEAD_W, h: row.h });
+        frag.append(el);
+      }
+    }
+    if (xp && yp) {
+      const c = h('div', { class: 'corner' }, h('button', { title: 'Swap columns and rows (Ctrl/⌘ \\)', 'data-act': 'swap' }, '⇄'));
+      place(c, { x: 0, y: 0, w: layout.left, h: layout.top });
+      frag.append(c);
+    }
+    const firstCol = layout.cols[0]?.key, firstRow = layout.rows[0]?.key;
+    for (const b of layout.boxes.values()) {
+      const el = h('div', { class: 'box' + (b.xk === firstCol ? ' first-col' : '') + (b.yk === firstRow ? ' first-row' : ''), 'data-box': b.key });
+      if (totals && totals.boxes[b.key] !== undefined && (xp && yp)) el.append(h('span', { class: 'total' }, fmt(totals.boxes[b.key])));
+      place(el, b);
+      frag.append(el);
+    }
+    const labels = v.labels.map(id => M.prop(doc, id)).filter(Boolean);
+    const title = doc.properties[0];
+    for (const c of layout.visible) {
+      const r = layout.cards.get(c.id);
+      if (!r) continue;
+      const color = colorProp ? Q.colorOf(colorProp, Q.cardKey(colorProp, c)) : null;
+      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : ''), 'data-id': c.id },
+        h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')),
+        labels.map(p => h('div', { class: 'field' }, h('span', { class: 'k' }, p.name), h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
+        c.notes ? h('span', { class: 'notes-dot', title: 'Has notes' }, '✎') : null);
+      if (color) el.style.background = color;
+      place(el, r);
+      frag.append(el);
+    }
+    if (!doc.cards.length) {
+      const hint = h('div', { class: 'empty-hint' }, 'Double-click a box to add a card, or use “+ Card”.');
+      place(hint, { x: layout.left, y: layout.top + 20, w: Math.max(260, layout.width - layout.left), h: 40 });
+      frag.append(hint);
+    }
+    canvas.replaceChildren(frag);
+    applyZoom();
+    renderStatus();
+  }
+
+  function fieldText(p, value) {
+    if (p.type === 'checkbox') return value ? '✓' : '—';
+    if (p.type === 'tags') return value.length ? value.map(t => h('span', { class: 'tag' }, t)) : '—';
+    if (M.isEmpty(value)) return '—';
+    if (p.type === 'number') return Q.formatNumber(value);
+    return Q.label(p, Q.keyOf(p, value));
+  }
+
+  function renderSelection() {
+    for (const el of canvas.querySelectorAll('.card')) el.classList.toggle('selected', selected.has(el.dataset.id));
+    renderStatus();
+  }
+  function renderStatus() {
+    const v = view();
+    const parts = [layout.visible.length === doc.cards.length ? doc.cards.length + ' cards' : layout.visible.length + ' of ' + doc.cards.length + ' cards shown'];
+    if (selected.size) parts.push(selected.size + ' selected');
+    const tp = M.prop(doc, v.total);
+    if (tp && selected.size > 1) {
+      const sum = [...selected].map(id => M.card(doc, id)?.values[tp.id]).filter(n => typeof n === 'number').reduce((a, b) => a + b, 0);
+      parts.push(tp.name + ' of selection: ' + Q.formatNumber(sum));
+    }
+    $('status').textContent = parts.join(' · ');
+    $('hint').textContent = v.inBox === 'manual' ? 'Drag cards anywhere inside a box · double-click a box to add a card' : 'Cards are sorted by ' + (M.prop(doc, v.inBox)?.name || '') + ' inside boxes';
+  }
+  function renderToolbar() {
+    $('undo').disabled = !history.canUndo;
+    $('redo').disabled = !history.canRedo;
+    $('docName').textContent = S.fileName ? S.fileName.replace(/\.board\.json$|\.json$/, '') : 'Board';
+    document.title = $('docName').textContent + ' — Board';
+  }
+
+  // ---------- zoom ----------
+  function applyZoom() {
+    canvas.style.transform = `scale(${zoom})`;
+    sizer.style.width = px(layout.width * zoom + 48);
+    sizer.style.height = px(layout.height * zoom + 48);
+  }
+  function setZoom(z, anchor) {
+    z = Math.min(3, Math.max(0.2, z));
+    const rect = scroller.getBoundingClientRect();
+    const ax = anchor ? anchor.x - rect.left : rect.width / 2, ay = anchor ? anchor.y - rect.top : rect.height / 2;
+    const lx = (scroller.scrollLeft + ax - 24) / zoom, ly = (scroller.scrollTop + ay - 24) / zoom;
+    zoom = z;
+    applyZoom();
+    scroller.scrollLeft = lx * zoom + 24 - ax;
+    scroller.scrollTop = ly * zoom + 24 - ay;
+  }
+  function zoomFit() {
+    const w = scroller.clientWidth - 48, hgt = scroller.clientHeight - 48;
+    zoom = Math.min(1.25, Math.max(0.2, Math.min(w / layout.width, hgt / layout.height)));
+    applyZoom();
+  }
+  const toLayout = e => {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom };
+  };
+
+  // ---------- pointer interaction on the board ----------
+  let drag = null;
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    closeMenu();
+    const cardEl = e.target.closest('.card');
+    if (cardEl && cardEl.querySelector('[contenteditable=true]')) return;
+    if (cardEl) return startCardDrag(e, cardEl.dataset.id);
+    const act = e.target.closest('[data-act]');
+    if (act) return;
+    const head = e.target.closest('.colhead.draggable,.rowhead.draggable');
+    if (head) return startHeadDrag(e, head);
+    if (e.target.closest('.axis,.colhead,.rowhead')) return;
+    startMarquee(e);
+  });
+  canvas.addEventListener('click', e => {
+    const act = e.target.closest('[data-act]');
+    if (act?.dataset.act === 'swap') swapAxes();
+    const axis = e.target.closest('.axis');
+    if (axis) propertyDialog(axis.dataset.prop);
+  });
+  canvas.addEventListener('dblclick', e => {
+    const cardEl = e.target.closest('.card');
+    if (cardEl) return editTitleInline(cardEl.dataset.id);
+    const boxEl = e.target.closest('.box');
+    if (boxEl) addCardInBox(layout.boxes.get(boxEl.dataset.box), toLayout(e));
+  });
+  canvas.addEventListener('contextmenu', e => {
+    const head = e.target.closest('.colhead,.rowhead');
+    const cardEl = e.target.closest('.card');
+    if (head) { e.preventDefault(); headerMenu(e, head.dataset.axis, head.dataset.key); }
+    else if (cardEl) {
+      e.preventDefault();
+      if (!selected.has(cardEl.dataset.id)) { selected = new Set([cardEl.dataset.id]); renderSelection(); renderPane(); }
+      cardMenu(e);
+    }
+  });
+
+  function startCardDrag(e, id) {
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      selected.has(id) ? selected.delete(id) : selected.add(id);
+      renderSelection(); renderPane();
+      return;
+    }
+    if (!selected.has(id)) { selected = new Set([id]); renderSelection(); renderPane(); }
+    drag = { kind: 'card', grab: id, ids: [...selected].filter(i => layout.cards.has(i)), start: toLayout(e), moved: false, target: null };
+    canvas.setPointerCapture(e.pointerId);
+  }
+  function startHeadDrag(e, head) {
+    drag = { kind: 'head', axis: head.dataset.axis, key: head.dataset.key, el: head, start: toLayout(e), moved: false };
+    canvas.setPointerCapture(e.pointerId);
+  }
+  function startMarquee(e) {
+    const start = toLayout(e);
+    const base = e.shiftKey || e.metaKey || e.ctrlKey ? new Set(selected) : new Set();
+    if (!base.size && selected.size) { selected.clear(); renderSelection(); renderPane(); }
+    drag = { kind: 'marquee', start, base, el: null, moved: false };
+    canvas.setPointerCapture(e.pointerId);
+  }
+
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = toLayout(e), dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+    if (!drag.moved && Math.hypot(dx, dy) * zoom < 4) return;
+    drag.moved = true;
+    if (drag.kind === 'card') {
+      for (const id of drag.ids) {
+        const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+        if (el) { el.classList.add('dragging'); el.style.transform = `translate(${dx}px,${dy}px)`; }
+      }
+      const box = L.boxAt(layout, p.x, p.y);
+      if (box?.key !== drag.target?.key) {
+        canvas.querySelector('.box.drop-target')?.classList.remove('drop-target');
+        if (box) canvas.querySelector(`.box[data-box="${CSS.escape(box.key)}"]`)?.classList.add('drop-target');
+        drag.target = box;
+      }
+      autoScroll(e);
+    } else if (drag.kind === 'marquee') {
+      const r = { x: Math.min(p.x, drag.start.x), y: Math.min(p.y, drag.start.y), w: Math.abs(dx), h: Math.abs(dy) };
+      if (!drag.el) canvas.append(drag.el = h('div', { class: 'marquee' }));
+      place(drag.el, r);
+      selected = new Set(drag.base);
+      for (const [id, c] of layout.cards) if (L.overlaps(c, r)) selected.add(id);
+      renderSelection();
+      autoScroll(e);
+    } else if (drag.kind === 'head') {
+      drag.el.style.opacity = .5;
+      const list = drag.axis === 'x' ? layout.cols : layout.rows;
+      const pos = drag.axis === 'x' ? p.x : p.y;
+      let index = list.findIndex(it => pos < (drag.axis === 'x' ? it.x + it.w / 2 : it.y + it.h / 2));
+      if (index < 0) index = list.length;
+      drag.index = index;
+      if (!drag.marker) canvas.append(drag.marker = h('div', { class: 'head-drop' }));
+      const at = index < list.length ? (drag.axis === 'x' ? list[index].x : list[index].y) : (drag.axis === 'x' ? layout.width : layout.height);
+      place(drag.marker, drag.axis === 'x' ? { x: at - 2, y: L.G.COL_AXIS_H, w: 4, h: L.G.COL_HEAD_H } : { x: L.G.ROW_AXIS_W, y: at - 2, w: L.G.ROW_HEAD_W, h: 4 });
+    }
+  });
+  canvas.addEventListener('pointerup', e => finishDrag(e, false));
+  canvas.addEventListener('pointercancel', e => finishDrag(e, true));
+
+  function finishDrag(e, cancelled) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.kind === 'marquee') { d.el?.remove(); renderPane(); return; }
+    if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }
+    const p = toLayout(e);
+    if (d.kind === 'head') return dropHeader(d);
+    const box = L.boxAt(layout, p.x, p.y);
+    if (!box) { renderBoard(); return; }
+    dropCards(d.ids, box, p.x - d.start.x, p.y - d.start.y, d.grab);
+  }
+
+  // Dropping writes the box's column/row values to each card; in Manual mode it also stores where it landed.
+  function dropCards(ids, box, dx, dy, grab) {
+    const v = view();
+    const manual = v.inBox === 'manual';
+    const order = [grab, ...ids.filter(id => id !== grab)];
+    const before = JSON.stringify(doc);
+    change(doc => {
+      const taken = [];
+      for (const id of order) {
+        if (layout.xp) M.setValue(doc, id, layout.xp.id, Q.keyToValue(layout.xp, box.xk));
+        if (layout.yp) M.setValue(doc, id, layout.yp.id, Q.keyToValue(layout.yp, box.yk));
+        if (!manual) continue;
+        const r = layout.cards.get(id);
+        const pos = L.placeInBox(layout, box, r.x + dx - box.x, r.y + dy - box.y, new Set(order), taken);
+        M.setPosition(view(), id, pos);
+        taken.push({ x: pos.dx, y: pos.dy, w: layout.cardW, h: layout.cardH });
+      }
+    });
+    if (JSON.stringify(doc) === before) renderBoard();
+  }
+
+  function dropHeader(d) {
+    const v = view(), prop = M.prop(doc, d.axis === 'x' ? v.x : v.y);
+    const keys = (d.axis === 'x' ? layout.xKeys : layout.yKeys).filter(k => k !== Q.EMPTY);
+    const from = keys.indexOf(d.key);
+    let to = d.index ?? from;
+    if (to > from) to--;
+    if (from < 0 || to === from) { renderBoard(); return; }
+    keys.splice(from, 1);
+    keys.splice(Math.min(to, keys.length), 0, d.key);
+    change(doc => M.setValueOrder(doc, prop.id, keys));
+  }
+
+  function autoScroll(e) {
+    const r = scroller.getBoundingClientRect(), edge = 40, step = 18;
+    if (e.clientX > r.right - edge) scroller.scrollLeft += step; else if (e.clientX < r.left + edge) scroller.scrollLeft -= step;
+    if (e.clientY > r.bottom - edge) scroller.scrollTop += step; else if (e.clientY < r.top + edge) scroller.scrollTop -= step;
+  }
+
+  // ---------- card operations ----------
+  function addCardInBox(box, point) {
+    const v = view();
+    let created;
+    change(doc => {
+      const values = {};
+      if (layout.xp && box) values[layout.xp.id] = Q.keyToValue(layout.xp, box.xk);
+      if (layout.yp && box) values[layout.yp.id] = Q.keyToValue(layout.yp, box.yk);
+      created = M.addCard(doc, values);
+      if (v.inBox === 'manual' && box && point) {
+        M.setPosition(view(), created.id, L.placeInBox(layout, box, point.x - box.x - layout.cardW / 2, point.y - box.y - 20));
+      }
+    });
+    selected = new Set([created.id]);
+    renderSelection();
+    renderPane();
+    if (!layout.cards.has(created.id)) toast('The new card is hidden by the filter.');
+    else editTitleInline(created.id);
+  }
+  function addCard() {
+    // New cards go into the box of the selected card, or get property defaults.
+    const ref = M.card(doc, [...selected][0]);
+    const box = ref ? layout.boxes.get(layout.cards.get(ref.id)?.box) : null;
+    addCardInBox(box, null);
+  }
+  function deleteSelected() {
+    if (!selected.size) return;
+    const n = selected.size;
+    change(doc => M.deleteCards(doc, [...selected]));
+    toast(n === 1 ? 'Card deleted. Undo with ' + modKey('Z') + '.' : n + ' cards deleted. Undo with ' + modKey('Z') + '.');
+  }
+  function duplicateSelected() {
+    if (!selected.size) return;
+    let copies;
+    change(doc => { copies = M.duplicateCards(doc, [...selected]); });
+    selected = new Set(copies.map(c => c.id));
+    renderSelection(); renderPane();
+  }
+  function editTitleInline(id) {
+    const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"] .title`);
+    if (!el) return;
+    const card = M.card(doc, id), titleId = doc.properties[0].id;
+    el.textContent = card.values[titleId];
+    el.contentEditable = 'true';
+    el.focus();
+    getSelection().selectAllChildren(el);
+    let done = false;
+    const finish = commit => {
+      if (done) return;
+      done = true;
+      el.contentEditable = 'false';
+      const text = el.textContent.replace(/\s+/g, ' ').trim();
+      if (commit && text !== card.values[titleId]) change(doc => M.setValue(doc, id, titleId, text));
+      else renderBoard();
+    };
+    el.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    el.addEventListener('blur', () => finish(true), { once: true });
+  }
+  function selectAll() { selected = new Set(layout.visible.map(c => c.id)); renderSelection(); renderPane(); }
+
+  function swapAxes() { change(doc => { const v = view(); [v.x, v.y] = [v.y, v.x]; }); }
+
+  // ---------- menus ----------
+  const menu = $('menu');
+  function showMenu(x, y, items) {
+    menu.replaceChildren(...items.map(it => it === '-' ? h('hr') : h('button', {
+      disabled: it.disabled, onclick: () => { closeMenu(); it.action(); }
+    }, it.label)));
+    menu.hidden = false;
+    const r = menu.getBoundingClientRect();
+    menu.style.left = px(Math.min(x, innerWidth - r.width - 8));
+    menu.style.top = px(Math.min(y, innerHeight - r.height - 8));
+  }
+  function closeMenu() { menu.hidden = true; }
+  document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
+
+  function headerMenu(e, axis, key) {
+    const v = view(), prop = M.prop(doc, axis === 'x' ? v.x : v.y);
+    if (!prop) return;
+    const isText = prop.type === 'text', isEmptyKey = key === Q.EMPTY;
+    const keys = (axis === 'x' ? layout.xKeys : layout.yKeys).filter(k => k !== Q.EMPTY);
+    const word = axis === 'x' ? 'column' : 'row';
+    const insert = offset => async () => {
+      const name = await ask('New ' + prop.name + ' value', '');
+      if (!name) return;
+      if (keys.includes(name)) return toast('“' + name + '” already exists.');
+      const at = isEmptyKey ? keys.length : keys.indexOf(key) + offset;
+      const next = keys.slice();
+      next.splice(at, 0, name);
+      change(doc => M.setValueOrder(doc, prop.id, next));
+    };
+    showMenu(e.clientX, e.clientY, [
+      { label: 'Rename value…', disabled: !isText || isEmptyKey, action: async () => {
+        const name = await ask('Rename “' + key + '”', key);
+        if (name && name !== key) change(doc => M.renameValue(doc, prop.id, key, name));
+      } },
+      { label: 'Add ' + word + ' before…', disabled: !isText || isEmptyKey, action: insert(0) },
+      { label: 'Add ' + word + ' after…', disabled: !isText, action: insert(1) },
+      { label: 'Remove from value list', disabled: !isText || !prop.values.includes(key), action: () => {
+        change(doc => M.setValueOrder(doc, prop.id, prop.values.filter(x => x !== key)));
+        if (doc.cards.some(c => c.values[prop.id] === key)) toast('Cards still use “' + key + '”, so the ' + word + ' stays until they change.');
+      } },
+      '-',
+      { label: 'Select cards in this ' + word, action: () => {
+        selected = new Set([...layout.cards].filter(([, r]) => layout.boxes.get(r.box)[axis === 'x' ? 'xk' : 'yk'] === key).map(([id]) => id));
+        renderSelection(); renderPane();
+      } },
+      { label: 'Edit property “' + prop.name + '”…', action: () => propertyDialog(prop.id) }
+    ]);
+  }
+  function cardMenu(e) {
+    const one = selected.size === 1;
+    showMenu(e.clientX, e.clientY, [
+      { label: 'Rename', disabled: !one, action: () => editTitleInline([...selected][0]) },
+      { label: 'Duplicate (' + modKey('D') + ')', action: duplicateSelected },
+      { label: 'Reset position', disabled: view().inBox !== 'manual', action: () => change(doc => { for (const id of selected) M.setPosition(view(), id, null); }) },
+      '-',
+      { label: 'Delete', action: deleteSelected }
+    ]);
+  }
+  function fileMenu() {
+    const r = $('fileBtn').getBoundingClientRect();
+    showMenu(r.left, r.bottom + 4, [
+      { label: 'New empty board', action: () => { S.forgetFile(); replaceDoc(M.blank()); toast('New board. Undo with ' + modKey('Z') + ' to get the previous one back.'); } },
+      { label: 'New sample board', action: () => { S.forgetFile(); replaceDoc(M.sample()); } },
+      '-',
+      { label: 'Open… (' + modKey('O') + ')', action: openFile },
+      { label: 'Save (' + modKey('S') + ')', action: () => saveFile(false) },
+      { label: 'Save as…', action: () => saveFile(true) },
+      '-',
+      { label: 'Import CSV…', action: importCSV },
+      { label: 'Export CSV', action: () => S.download(($('docName').textContent || 'board') + '.csv', IO.exportCSV(doc), 'text/csv') }
+    ]);
+  }
+  async function openFile() {
+    try {
+      const file = await S.openBoard();
+      if (!file) return;
+      replaceDoc(IO.fromJSON(file.text));
+      setSaveState('Opened ' + file.name);
+    } catch (e) { alertBox('Could not open the file', e.message); }
+  }
+  async function saveFile(as) {
+    try {
+      const how = await S.saveBoard(IO.toJSON(doc), 'board.board.json', as);
+      if (!how) return;
+      S.saveLocal(doc);
+      renderToolbar();
+      setSaveState(how === 'file' ? 'Saved to ' + S.fileName : 'Downloaded ' + (S.fileName || 'board.board.json'));
+    } catch (e) { alertBox('Could not save the file', e.message); }
+  }
+  async function importCSV() {
+    const file = await S.readText('.csv,text/csv');
+    if (!file) return;
+    const choice = await choose('Import “' + file.name + '”', 'Add its rows to this board as cards (columns are matched to properties by name), or start a new board from it?', ['Add to this board', 'New board']);
+    if (!choice) return;
+    try {
+      if (choice === 'New board') { S.forgetFile(); replaceDoc(IO.importCSV(file.text)); }
+      else {
+        const n = doc.cards.length;
+        change(doc => IO.importCSV(file.text, doc));
+        toast((doc.cards.length - n) + ' cards imported.');
+      }
+    } catch (e) { alertBox('Could not import the CSV file', e.message); }
+  }
+
+  // ---------- dialogs ----------
+  const dialog = $('dialog');
+  function openDialog(content, onClose) {
+    if (dialog.open) { dialog.onclose = null; dialog.close(); }
+    dialog.replaceChildren(...content);
+    dialog.onclose = () => onClose?.(dialog.returnValue);
+    dialog.returnValue = '';
+    dialog.showModal();
+  }
+  function ask(titleText, value = '') {
+    return new Promise(resolve => {
+      const input = h('input', { value, style: { width: '100%' } });
+      const form = h('form', { method: 'dialog', onsubmit: () => { dialog.returnValue = 'ok'; } },
+        h('h2', {}, titleText), input,
+        h('div', { class: 'buttons' }, h('div', { class: 'right' }, h('button', { value: 'cancel', type: 'button', onclick: () => dialog.close('cancel') }, 'Cancel'), h('button', { class: 'primary', value: 'ok' }, 'OK'))));
+      openDialog([form], rv => resolve(rv === 'ok' ? input.value.trim() : null));
+      input.select();
+    });
+  }
+  function choose(titleText, message, options) {
+    return new Promise(resolve => {
+      openDialog([h('h2', {}, titleText), h('p', { class: 'muted' }, message),
+        h('div', { class: 'buttons' }, h('div', { class: 'right' },
+          h('button', { onclick: () => dialog.close('') }, 'Cancel'),
+          options.map((o, i) => h('button', { class: i === options.length - 1 ? 'primary' : '', onclick: () => dialog.close(o) }, o))))],
+      rv => resolve(rv || null));
+    });
+  }
+  function alertBox(titleText, message) {
+    openDialog([h('h2', {}, titleText), h('p', {}, message), h('div', { class: 'buttons' }, h('div', { class: 'right' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'OK')))]);
+  }
+
+  const TYPE_NAMES = { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Checkbox', tags: 'Tags' };
+  // Property editor: name, type, default and (text) the ordered value list with colours.
+  function propertyDialog(propId) {
+    const isNew = !propId;
+    const p = isNew ? M.createProperty('', 'text') : M.clone(M.prop(doc, propId));
+    if (!p) return;
+    const isTitle = !isNew && doc.properties[0].id === p.id;
+    let values = p.values.slice();
+    const colors = { ...p.colors };
+    const name = h('input', { value: p.name, placeholder: 'e.g. Priority', required: true });
+    const type = h('select', { disabled: isTitle }, Object.entries(TYPE_NAMES).map(([k, n]) => h('option', { value: k, selected: k === p.type }, n)));
+    const def = h('input', { value: p.type === 'tags' ? p.default.join(', ') : p.type === 'checkbox' ? (p.default ? 'yes' : '') : (p.default ?? ''), placeholder: 'Value for new cards' });
+    const list = h('div', { class: 'vlist' });
+    const newValue = h('input', { placeholder: 'Add a value and press Enter' });
+    const valuesBox = h('div', { class: 'form' }, h('label', {}, 'Values, in column/row order'), list, newValue);
+    const drawValues = () => {
+      list.replaceChildren(...values.map((val, i) => h('div', { class: 'vrow' },
+        h('input', { type: 'color', value: toHex(colors[val] || Q.colorOf({ ...p, values, colors: {} }, val) || '#ffffff'), title: 'Colour', oninput: e => { colors[val] = e.target.value; } }),
+        h('input', { value: val, onchange: e => { const nv = e.target.value.trim(); if (!nv || values.includes(nv)) { e.target.value = val; return; } renames.push([val, nv]); if (colors[val]) { colors[nv] = colors[val]; delete colors[val]; } values[i] = nv; drawValues(); } }),
+        h('button', { type: 'button', title: 'Move up', disabled: i === 0, onclick: () => { [values[i - 1], values[i]] = [values[i], values[i - 1]]; drawValues(); } }, '↑'),
+        h('button', { type: 'button', title: 'Move down', disabled: i === values.length - 1, onclick: () => { [values[i + 1], values[i]] = [values[i], values[i + 1]]; drawValues(); } }, '↓'),
+        h('button', { type: 'button', title: 'Remove from list (cards keep their value)', onclick: () => { values.splice(i, 1); drawValues(); } }, '×'))));
+      if (!values.length) list.append(h('div', { class: 'muted small' }, 'No fixed values. Columns/rows come from the values cards have.'));
+    };
+    const renames = [];
+    newValue.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const nv = newValue.value.trim();
+      if (nv && !values.includes(nv)) values.push(nv);
+      newValue.value = '';
+      drawValues();
+    });
+    const syncType = () => { valuesBox.hidden = type.value !== 'text'; };
+    type.addEventListener('change', syncType);
+    if (!isNew && p.type === 'text') {
+      const used = [...new Set(doc.cards.map(c => c.values[p.id]).filter(Boolean))].filter(x => !values.includes(x));
+      if (used.length) valuesBox.append(h('button', { type: 'button', class: 'link', onclick: e => { values.push(...used.filter(x => !values.includes(x))); e.target.remove(); drawValues(); } }, '+ Add the ' + used.length + ' value' + (used.length > 1 ? 's' : '') + ' cards use'));
+    }
+    drawValues(); syncType();
+    const form = h('form', { method: 'dialog', class: 'form', onsubmit: e => { if (!name.value.trim()) { e.preventDefault(); name.focus(); } else dialog.returnValue = 'save'; } },
+      h('h2', {}, isNew ? 'New property' : 'Property'),
+      h('label', {}, 'Name', name),
+      h('label', {}, 'Type', type),
+      h('label', {}, 'Default for new cards', def),
+      valuesBox,
+      h('div', { class: 'buttons' },
+        !isNew && !isTitle ? h('button', { type: 'button', class: 'danger', onclick: async () => {
+          const ok = await choose('Delete “' + p.name + '”?', 'Its values are removed from every card. You can undo this.', ['Delete']);
+          if (ok) change(doc => M.deleteProperty(doc, p.id));
+        } }, 'Delete') : null,
+        h('div', { class: 'right' }, h('button', { type: 'button', onclick: () => dialog.close('') }, 'Cancel'), h('button', { class: 'primary', value: 'save' }, isNew ? 'Add' : 'Save'))));
+    openDialog([form], rv => {
+      if (rv !== 'save') return;
+      change(doc => {
+        let id = p.id;
+        if (isNew) id = M.addProperty(doc, name.value.trim(), type.value).id;
+        for (const [from, to] of renames) M.renameValue(doc, id, from, to);
+        M.updateProperty(doc, id, { name: name.value.trim(), type: type.value });
+        const cur = M.prop(doc, id);
+        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' ? values : [], colors: cur.type === p.type ? colors : {} });
+        if (isNew) for (const c of doc.cards) c.values[id] = M.clone(cur.default);
+      });
+    });
+    name.focus();
+  }
+  function toHex(color) {
+    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+    const c = document.createElement('canvas').getContext('2d');
+    c.fillStyle = color;
+    return c.fillStyle;
+  }
+
+  let toastTimer;
+  function toast(text) {
+    setSaveState(text);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => setSaveState(S.hasFile ? 'Saved to ' + S.fileName : 'Saved in this browser'), 5000);
+  }
+
+  // ---------- right-hand pane ----------
+  function renderPane() {
+    const sel = [...selected].map(id => M.card(doc, id)).filter(Boolean);
+    pane.replaceChildren(...(sel.length ? cardEditor(sel) : settings()));
+  }
+
+  const propOptions = (current, filter = () => true, none = 'None') => [
+    h('option', { value: '', selected: !current }, none),
+    ...doc.properties.filter(filter).map(p => h('option', { value: p.id, selected: p.id === current }, p.name))
+  ];
+  const setView = (fn, repaint = true) => change(doc => fn(view()), { pane: repaint });
+
+  function settings() {
+    const v = view();
+    // View
+    const viewSel = h('select', { onchange: e => change(doc => { doc.activeView = e.target.value; }) },
+      doc.views.map(x => h('option', { value: x.id, selected: x.id === v.id }, x.name)));
+    const viewSection = h('section', {}, h('h3', {}, 'View'),
+      h('div', { class: 'inline' }, viewSel,
+        h('button', { title: 'Save these settings as a new view', onclick: async () => {
+          const name = await ask('Name for the new view', v.name + ' copy');
+          if (name) change(doc => M.addView(doc, name, view()));
+        } }, '+'),
+        h('button', { title: 'Rename or delete this view', onclick: e => showMenu(e.clientX, e.clientY, [
+          { label: 'Rename view…', action: async () => { const n = await ask('Rename view', v.name); if (n) setView(x => { x.name = n; }); } },
+          { label: 'Delete view', disabled: doc.views.length < 2, action: () => change(doc => M.deleteView(doc, v.id)) }
+        ]) }, '⋯')));
+
+    // Layout
+    const axisOk = p => p.type !== 'tags';
+    const layoutSection = h('section', {}, h('h3', {}, 'Layout'),
+      h('div', { class: 'row' }, h('label', {}, 'Columns'), h('select', { onchange: e => setView(x => { x.x = e.target.value || null; }) }, propOptions(v.x, axisOk)), h('span')),
+      h('div', { class: 'row' }, h('label', {}, 'Rows'), h('select', { onchange: e => setView(x => { x.y = e.target.value || null; }) }, propOptions(v.y, axisOk)),
+        h('button', { title: 'Swap columns and rows', onclick: swapAxes }, '⇅')),
+      h('div', { class: 'row' }, h('label', {}, 'In box'), h('select', { onchange: e => setView(x => { x.inBox = e.target.value; }) },
+        h('option', { value: 'manual', selected: v.inBox === 'manual' }, 'Manual (drag to place)'),
+        doc.properties.map(p => h('option', { value: p.id, selected: v.inBox === p.id }, 'Sort by ' + p.name))),
+        v.inBox === 'manual' ? h('button', { title: 'Forget manual positions in this layout and pack the cards', onclick: () => setView(x => { delete x.positions[M.positionKey(x)]; }) }, 'Tidy') : h('span')));
+
+    // Colour
+    const cp = M.prop(doc, v.color);
+    const swatches = h('div', { class: 'swatches' });
+    if (cp) {
+      const keys = Q.axisKeys(cp, doc.cards).filter(k => k !== Q.EMPTY).slice(0, 40);
+      for (const k of keys) {
+        swatches.append(h('label', { class: 'swatch' },
+          h('input', { type: 'color', value: toHex(Q.colorOf(cp, k)), onchange: e => change(doc => M.setColor(doc, cp.id, k, e.target.value)) }),
+          h('span', {}, Q.label(cp, k))));
+      }
+      if (Object.keys(cp.colors).length) swatches.append(h('button', { class: 'link small', style: { alignSelf: 'flex-start' }, onclick: () => change(doc => M.updateProperty(doc, cp.id, { colors: {} })) }, 'Reset colours'));
+    }
+    const colorSection = h('section', {}, h('h3', {}, 'Colour'),
+      h('div', { class: 'row' }, h('label', {}, 'Colour by'), h('select', { onchange: e => setView(x => { x.color = e.target.value || null; }) }, propOptions(v.color, p => p.type !== 'tags')), h('span')),
+      swatches);
+
+    // Show on cards
+    const showSection = h('section', {}, h('h3', {}, 'Show on cards'),
+      h('div', { class: 'chips' }, doc.properties.slice(1).map(p => h('button', {
+        class: 'chip' + (v.labels.includes(p.id) ? ' on' : ''), 'aria-pressed': String(v.labels.includes(p.id)),
+        onclick: () => setView(x => { x.labels = x.labels.includes(p.id) ? x.labels.filter(i => i !== p.id) : doc.properties.filter(q => q.id === p.id || x.labels.includes(q.id)).map(q => q.id); })
+      }, p.name))));
+
+    // Filter and totals
+    const search = h('input', { type: 'search', placeholder: 'Show cards containing…', value: v.filter.text, oninput: e => {
+      v.filter.text = e.target.value; // live filtering; not an undo step
+      scheduleSave(); renderBoard();
+    } });
+    const terms = v.filter.terms.map((t, i) => {
+      const p = M.prop(doc, t.prop);
+      const text = p.name + ' ' + Q.OPS[t.op] + (['empty', 'notempty'].includes(t.op) ? '' : ' “' + (p.type === 'date' ? Q.label(p, t.value) : t.value) + '”');
+      return h('div', { class: 'term' }, h('span', {}, text), h('button', { title: 'Remove condition', onclick: () => setView(x => { x.filter.terms.splice(i, 1); }) }, '×'));
+    });
+    const formHost = h('div');
+    const addTerm = h('button', { class: 'link', onclick: () => { formHost.replaceChildren(termForm(() => formHost.replaceChildren())); addTerm.hidden = true; } }, '+ Add condition');
+    const filterSection = h('section', {}, h('h3', {}, 'Filter', v.filter.text || v.filter.terms.length ? h('button', { class: 'link small', onclick: () => setView(x => { x.filter = { text: '', terms: [] }; }) }, 'Clear') : null),
+      search, terms, formHost, addTerm,
+      h('div', { class: 'row', style: { marginTop: '10px' } }, h('label', {}, 'Total of'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) }, propOptions(v.total, p => p.type === 'number')), h('span')));
+
+    const propsSection = h('section', {}, h('h3', {}, 'Properties'),
+      h('div', { class: 'chips' }, doc.properties.map(p => h('button', { class: 'chip', title: TYPE_NAMES[p.type] + ' · click to edit', onclick: () => propertyDialog(p.id) }, p.name)),
+        h('button', { class: 'chip', onclick: () => propertyDialog(null) }, '+ New')));
+
+    return [viewSection, layoutSection, colorSection, showSection, filterSection, propsSection];
+  }
+
+  function termForm(close) {
+    const props = doc.properties;
+    const propSel = h('select', {}, props.map(p => h('option', { value: p.id }, p.name)));
+    const opSel = h('select');
+    const value = h('input', { placeholder: 'Value' });
+    const datalist = h('datalist', { id: 'term-values' });
+    value.setAttribute('list', 'term-values');
+    const sync = () => {
+      const p = M.prop(doc, propSel.value);
+      const ops = p.type === 'checkbox' ? ['notempty', 'empty'] : p.type === 'text' || p.type === 'tags' ? ['is', 'isnot', 'contains', 'empty', 'notempty'] : ['is', 'isnot', 'gt', 'lt', 'empty', 'notempty'];
+      opSel.replaceChildren(...ops.map(o => h('option', { value: o }, p.type === 'checkbox' ? (o === 'notempty' ? 'is ticked' : 'is not ticked') : p.type === 'date' && o === 'gt' ? 'is after' : p.type === 'date' && o === 'lt' ? 'is before' : p.type === 'number' && o === 'gt' ? 'is more than' : p.type === 'number' && o === 'lt' ? 'is less than' : Q.OPS[o])));
+      value.type = p.type === 'date' ? 'date' : p.type === 'number' ? 'number' : 'text';
+      datalist.replaceChildren(...Q.axisKeys(p.type === 'tags' ? null : p, doc.cards).filter(k => k && k !== '*').map(k => h('option', { value: k })));
+      syncValue();
+    };
+    const syncValue = () => { value.hidden = ['empty', 'notempty'].includes(opSel.value); };
+    propSel.addEventListener('change', sync);
+    opSel.addEventListener('change', syncValue);
+    sync();
+    const add = () => {
+      const t = { prop: propSel.value, op: opSel.value, value: value.value.trim() };
+      if (!value.hidden && !t.value) return value.focus();
+      close();
+      setView(x => { x.filter.terms.push(t); });
+    };
+    value.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    return h('div', { class: 'termform' }, propSel, opSel, value, datalist,
+      h('div', { class: 'inline' }, h('button', { class: 'primary', onclick: add }, 'Add'), h('button', { onclick: () => { close(); renderPane(); } }, 'Cancel')));
+  }
+
+  function cardEditor(cards) {
+    const one = cards.length === 1;
+    const ids = cards.map(c => c.id);
+    const commit = (propId, raw) => change(doc => { for (const id of ids) M.setValue(doc, id, propId, raw); }, { pane: false });
+    const common = p => {
+      const keys = new Set(cards.map(c => JSON.stringify(c.values[p.id])));
+      return keys.size === 1 ? cards[0].values[p.id] : undefined;
+    };
+    const fields = doc.properties.map((p, i) => {
+      const val = common(p);
+      const mixed = val === undefined;
+      let input;
+      if (p.type === 'checkbox') {
+        input = h('input', { type: 'checkbox', checked: !!val, onchange: e => commit(p.id, e.target.checked) });
+        if (mixed) input.indeterminate = true;
+      } else if (i === 0) {
+        input = h('textarea', { class: 'titlebox', value: mixed ? '' : val, placeholder: mixed ? 'Mixed' : 'Title', onchange: e => commit(p.id, e.target.value.replace(/\s+/g, ' ').trim()),
+          onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });
+      } else {
+        const type = p.type === 'date' ? 'date' : p.type === 'number' ? 'number' : 'text';
+        const shown = mixed ? '' : p.type === 'tags' ? val.join(', ') : val ?? '';
+        input = h('input', { type, value: shown, step: type === 'number' ? 'any' : null, placeholder: mixed ? 'Mixed' : p.type === 'tags' ? 'tag, tag' : '', onchange: e => commit(p.id, e.target.value) });
+        if (p.type === 'text') {
+          const listId = 'vals-' + p.id;
+          input.setAttribute('list', listId);
+          return h('div', { class: 'field' }, h('span', { class: 'name', title: 'Edit property', onclick: () => propertyDialog(p.id) }, p.name), input,
+            h('datalist', { id: listId }, Q.axisKeys(p, doc.cards).filter(k => k).map(k => h('option', { value: k }))));
+        }
+      }
+      return h('div', { class: 'field' }, h('span', { class: 'name', title: 'Edit property', onclick: () => propertyDialog(p.id) }, p.name), input);
+    });
+    const notes = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Notes'),
+      h('textarea', { value: cards[0].notes, placeholder: 'Notes for this card', onchange: e => change(doc => { M.card(doc, ids[0]).notes = e.target.value; }, { pane: false }) })) : null;
+    return [h('section', { class: 'editor' },
+      h('h3', {}, one ? 'Card' : cards.length + ' cards', h('button', { class: 'link', title: 'Close (Esc)', onclick: () => { selected.clear(); renderSelection(); renderPane(); } }, 'Done')),
+      fields, notes,
+      h('button', { class: 'link', style: { marginBottom: '10px' }, onclick: () => propertyDialog(null) }, '+ Add property'),
+      h('div', { class: 'actions' },
+        h('button', { onclick: duplicateSelected }, 'Duplicate'),
+        view().inBox === 'manual' ? h('button', { title: 'Let the box place this card again', onclick: () => change(doc => { for (const id of ids) M.setPosition(view(), id, null); }) }, 'Reset position') : null,
+        h('button', { class: 'danger', onclick: deleteSelected }, 'Delete')))];
+  }
+
+  // ---------- toolbar, keyboard, pane resizing ----------
+  const modKey = k => (isMac ? '⌘' : 'Ctrl+') + k;
+  $('addCard').onclick = addCard;
+  $('undo').onclick = undo;
+  $('redo').onclick = redo;
+  $('zoomIn').onclick = () => setZoom(zoom * 1.2);
+  $('zoomOut').onclick = () => setZoom(zoom / 1.2);
+  $('zoomFit').onclick = zoomFit;
+  $('fileBtn').onclick = fileMenu;
+  $('themeBtn').onclick = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    localStorage.setItem('board.theme', dark ? 'dark' : 'light');
+  };
+  const togglePane = () => { document.body.classList.toggle('no-pane'); localStorage.setItem('board.pane', document.body.classList.contains('no-pane') ? 'off' : 'on'); };
+  $('paneBtn').onclick = togglePane;
+
+  scroller.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    setZoom(zoom * Math.exp(-e.deltaY * 0.0025), { x: e.clientX, y: e.clientY });
+  }, { passive: false });
+
+  const resizer = $('paneResize');
+  resizer.addEventListener('pointerdown', e => {
+    resizer.setPointerCapture(e.pointerId);
+    resizer.classList.add('active');
+    const move = ev => {
+      const w = Math.min(innerWidth * 0.6, Math.max(240, innerWidth - ev.clientX));
+      document.documentElement.style.setProperty('--pane-w', w + 'px');
+    };
+    const up = () => {
+      resizer.classList.remove('active');
+      resizer.removeEventListener('pointermove', move);
+      localStorage.setItem('board.paneWidth', getComputedStyle(document.documentElement).getPropertyValue('--pane-w'));
+    };
+    resizer.addEventListener('pointermove', move);
+    resizer.addEventListener('pointerup', up, { once: true });
+  });
+
+  document.addEventListener('keydown', e => {
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    const typing = e.target.closest?.('input,textarea,select,[contenteditable=true]') || dialog.open;
+    const k = e.key.toLowerCase();
+    if (mod && k === 's') { e.preventDefault(); saveFile(e.shiftKey); return; }
+    if (mod && k === 'o') { e.preventDefault(); openFile(); return; }
+    if (mod && k === '.') { e.preventDefault(); togglePane(); return; }
+    if (typing) return;
+    if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (mod && k === 'y') { e.preventDefault(); redo(); }
+    else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
+    else if (mod && k === 'd') { e.preventDefault(); duplicateSelected(); }
+    else if (mod && k === 'i') { e.preventDefault(); addCard(); }
+    else if (mod && k === '\\') { e.preventDefault(); swapAxes(); }
+    else if (mod && (k === '=' || k === '+')) { e.preventDefault(); setZoom(zoom * 1.2); }
+    else if (mod && k === '-') { e.preventDefault(); setZoom(zoom / 1.2); }
+    else if (mod && k === '0') { e.preventDefault(); zoomFit(); }
+    else if (k === 'delete' || k === 'backspace') { if (selected.size) { e.preventDefault(); deleteSelected(); } }
+    else if (k === 'escape') { closeMenu(); if (selected.size) { selected.clear(); renderSelection(); renderPane(); } }
+    else if ((k === 'enter' || k === 'f2') && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
+  });
+  addEventListener('resize', () => applyZoom());
+
+  // ---------- start ----------
+  document.documentElement.dataset.theme = localStorage.getItem('board.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  if (localStorage.getItem('board.pane') === 'off') document.body.classList.add('no-pane');
+  const savedWidth = localStorage.getItem('board.paneWidth');
+  if (savedWidth) document.documentElement.style.setProperty('--pane-w', savedWidth.trim());
+
+  const saved = S.loadLocal();
+  try { doc = saved?.doc ? M.validate(saved.doc) : M.sample(); S.fileName = saved?.fileName; }
+  catch (e) { doc = M.sample(); setTimeout(() => alertBox('Your last board could not be loaded', e.message + ' A sample board was opened instead.'), 0); }
+  renderBoard();
+  renderPane();
+  renderToolbar();
+  setSaveState(saved ? 'Saved in this browser' : 'Sample board');
+  requestAnimationFrame(zoomFit);
+
+  // For tests and debugging in the console.
+  window.boardApp = { get doc() { return doc; }, get layout() { return layout; }, get selected() { return [...selected]; }, replaceDoc, undo, redo };
+})();

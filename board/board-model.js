@@ -1,0 +1,283 @@
+'use strict';
+// Board data model: schema, validation, commands and undo history. No DOM access.
+const BoardModel = (() => {
+  const VERSION = 1;
+  const TYPES = ['text', 'number', 'date', 'checkbox', 'tags'];
+  const PALETTE = ['#f6c38b', '#f4a7b9', '#ffe27a', '#a8e0a1', '#9fd0f2', '#c9b6f2', '#f2b48e', '#b2e0d2', '#e6cba8', '#d3d7de'];
+  let seq = 0;
+  const uid = prefix => prefix + Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
+  const clone = value => JSON.parse(JSON.stringify(value));
+
+  const emptyValue = type => type === 'checkbox' ? false : type === 'tags' ? [] : type === 'number' ? null : '';
+  const isEmpty = v => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+
+  function parseDate(raw) {
+    if (raw === null || raw === undefined) return '';
+    const s = String(raw).trim();
+    if (!s) return '';
+    let y, m, d, hit;
+    if ((hit = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) [, y, m, d] = hit;
+    else if ((hit = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(s))) [, d, m, y] = hit; // day first, as in Hyper Plan's samples
+    else return '';
+    const date = new Date(Date.UTC(+y, +m - 1, +d));
+    if (date.getUTCFullYear() !== +y || date.getUTCMonth() !== +m - 1 || date.getUTCDate() !== +d) return '';
+    return date.toISOString().slice(0, 10);
+  }
+
+  // Converts any raw input (form text, CSV cell, older value) to the stored form for a type.
+  function normalize(type, raw) {
+    switch (type) {
+      case 'number': {
+        if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+        const n = Number(String(raw).trim().replace(',', '.'));
+        return Number.isFinite(n) ? n : null;
+      }
+      case 'checkbox': return raw === true || raw === 1 || /^(true|yes|y|1|x|✓)$/i.test(String(raw ?? '').trim());
+      case 'tags': {
+        const list = Array.isArray(raw) ? raw : String(raw ?? '').split(/[,;]/);
+        return [...new Set(list.map(s => String(s).trim()).filter(Boolean))];
+      }
+      case 'date': return parseDate(raw);
+      default: return raw === null || raw === undefined ? '' : String(raw);
+    }
+  }
+
+  function createProperty(name, type = 'text', extra = {}) {
+    if (!TYPES.includes(type)) throw Error('Unknown property type: ' + type);
+    return {
+      id: extra.id || uid('p'), name: String(name), type,
+      default: normalize(type, extra.default ?? emptyValue(type)),
+      values: (extra.values || []).map(String), // ordered predefined values (text properties)
+      colors: { ...(extra.colors || {}) } // value key -> colour, any type
+    };
+  }
+
+  function createView(doc, name = 'View') {
+    const props = doc.properties;
+    const pick = type => props.find((p, i) => i > 0 && p.type === type);
+    const x = pick('text') || null;
+    const y = props.find((p, i) => i > 0 && p.type === 'text' && p !== x) || null;
+    return {
+      id: uid('v'), name, x: x ? x.id : null, y: y ? y.id : null, inBox: 'manual',
+      color: x ? x.id : null, labels: [], total: null,
+      filter: { text: '', terms: [] }, positions: {}
+    };
+  }
+
+  function blank() {
+    const title = createProperty('Title', 'text', { id: 'title' });
+    const status = createProperty('Status', 'text', { values: ['todo', 'doing', 'done'], default: 'todo' });
+    const doc = { version: VERSION, properties: [title, status], cards: [], views: [], activeView: null };
+    const view = createView(doc, 'Board');
+    view.y = null;
+    doc.views.push(view);
+    doc.activeView = view.id;
+    return doc;
+  }
+
+  function sample() {
+    const doc = { version: VERSION, properties: [], cards: [], views: [], activeView: null };
+    const P = (n, t, e) => { const p = createProperty(n, t, e); doc.properties.push(p); return p; };
+    const title = P('Title', 'text', { id: 'title' });
+    const status = P('Status', 'text', { values: ['todo', 'doing', 'done', 'blocked'], default: 'todo' });
+    const who = P('Assigned to', 'text', { values: ['Alice', 'Bob', 'Charlie'] });
+    const prio = P('Priority', 'text', { values: ['high', 'medium', 'low'], default: 'medium',
+      colors: { high: '#f6b08a', medium: '#f7d47a', low: '#b9dfa9' } });
+    const due = P('Due', 'date');
+    const cost = P('Cost', 'number', { default: 0 });
+    const rows = [
+      ['Design login page', 'todo', 'Alice', 'high', '', 300],
+      ['Build API', 'doing', 'Bob', 'medium', '2026-12-05', 500],
+      ['Write tests', 'done', 'Charlie', 'low', '', 200],
+      ['Set up CI', 'doing', 'Charlie', 'medium', '2026-12-02', 150],
+      ['Review copy', 'todo', 'Bob', 'low', '', 80],
+      ['Fix sign-up bug', 'blocked', 'Alice', 'high', '2026-11-30', 120]
+    ];
+    for (const r of rows) addCard(doc, { [title.id]: r[0], [status.id]: r[1], [who.id]: r[2], [prio.id]: r[3], [due.id]: r[4], [cost.id]: r[5] });
+    const view = { ...createView(doc, 'Status × People'), x: status.id, y: who.id, color: prio.id, labels: [due.id], total: cost.id };
+    doc.views.push(view);
+    doc.activeView = view.id;
+    return doc;
+  }
+
+  // Validates and repairs a loaded document. Throws when the shape is unusable.
+  function validate(input) {
+    const fail = detail => { throw Error('Not a valid board file: ' + detail + '.'); };
+    const record = o => o !== null && typeof o === 'object' && !Array.isArray(o);
+    if (!record(input)) fail('expected an object');
+    if (input.version !== VERSION) fail('unsupported version ' + input.version);
+    if (!Array.isArray(input.properties) || !input.properties.length) fail('no properties');
+    if (!Array.isArray(input.cards)) fail('no cards list');
+    const doc = clone(input);
+    const ids = new Set();
+    for (const p of doc.properties) {
+      if (!record(p) || typeof p.id !== 'string' || !p.id || ids.has(p.id)) fail('bad property id');
+      if (!TYPES.includes(p.type)) fail('bad property type ' + p.type);
+      ids.add(p.id);
+      p.name = String(p.name ?? p.id);
+      p.values = Array.isArray(p.values) ? p.values.map(String) : [];
+      p.colors = record(p.colors) ? p.colors : {};
+      p.default = normalize(p.type, p.default);
+    }
+    const cardIds = new Set();
+    for (const c of doc.cards) {
+      if (!record(c) || typeof c.id !== 'string' || cardIds.has(c.id)) fail('bad card id');
+      cardIds.add(c.id);
+      c.values = record(c.values) ? c.values : {};
+      for (const p of doc.properties) c.values[p.id] = normalize(p.type, c.values[p.id] ?? p.default);
+      for (const k of Object.keys(c.values)) if (!ids.has(k)) delete c.values[k];
+      c.notes = typeof c.notes === 'string' ? c.notes : '';
+    }
+    if (!Array.isArray(doc.views)) doc.views = [];
+    for (const v of doc.views) {
+      if (!record(v) || typeof v.id !== 'string') fail('bad view');
+      for (const k of ['x', 'y', 'color', 'total']) if (v[k] && !ids.has(v[k])) v[k] = null;
+      if (v.inBox !== 'manual' && !ids.has(v.inBox)) v.inBox = 'manual';
+      v.labels = Array.isArray(v.labels) ? v.labels.filter(id => ids.has(id)) : [];
+      v.filter = record(v.filter) ? v.filter : { text: '', terms: [] };
+      v.filter.text = String(v.filter.text || '');
+      v.filter.terms = Array.isArray(v.filter.terms) ? v.filter.terms.filter(t => record(t) && ids.has(t.prop)) : [];
+      v.positions = record(v.positions) ? v.positions : {};
+    }
+    if (!doc.views.length) doc.views.push(createView(doc, 'Board'));
+    if (!doc.views.some(v => v.id === doc.activeView)) doc.activeView = doc.views[0].id;
+    return doc;
+  }
+
+  const prop = (doc, id) => doc.properties.find(p => p.id === id) || null;
+  const card = (doc, id) => doc.cards.find(c => c.id === id) || null;
+  const activeView = doc => doc.views.find(v => v.id === doc.activeView) || doc.views[0];
+
+  // ---- Commands: all mutate the document in place. ----
+  function addCard(doc, values = {}) {
+    const c = { id: uid('c'), values: {}, notes: '' };
+    for (const p of doc.properties) c.values[p.id] = normalize(p.type, p.id in values ? values[p.id] : p.default);
+    doc.cards.push(c);
+    return c;
+  }
+  function setValue(doc, cardId, propId, raw) {
+    const c = card(doc, cardId), p = prop(doc, propId);
+    if (!c || !p) return;
+    c.values[p.id] = normalize(p.type, raw);
+  }
+  function deleteCards(doc, ids) {
+    const gone = new Set(ids);
+    doc.cards = doc.cards.filter(c => !gone.has(c.id));
+    for (const v of doc.views) for (const map of Object.values(v.positions)) for (const id of gone) delete map[id];
+  }
+  function duplicateCards(doc, ids) {
+    return ids.map(id => card(doc, id)).filter(Boolean).map(c => {
+      const copy = { ...clone(c), id: uid('c') };
+      doc.cards.push(copy);
+      for (const v of doc.views) for (const map of Object.values(v.positions)) if (map[c.id]) map[copy.id] = { dx: map[c.id].dx + 16, dy: map[c.id].dy + 16 };
+      return copy;
+    });
+  }
+  function addProperty(doc, name, type = 'text', extra = {}) {
+    const p = createProperty(name, type, extra);
+    doc.properties.push(p);
+    for (const c of doc.cards) c.values[p.id] = clone(p.default);
+    return p;
+  }
+  function updateProperty(doc, propId, patch) {
+    const p = prop(doc, propId);
+    if (!p) return;
+    if (patch.name !== undefined) p.name = String(patch.name).trim() || p.name;
+    if (patch.type !== undefined && patch.type !== p.type) {
+      if (!TYPES.includes(patch.type)) throw Error('Unknown property type');
+      const from = p.type;
+      p.type = patch.type;
+      for (const c of doc.cards) {
+        const old = c.values[p.id];
+        c.values[p.id] = normalize(p.type, from === 'tags' ? old.join(', ') : old);
+      }
+      if (p.type !== 'text') p.values = [];
+      p.colors = {};
+      p.default = normalize(p.type, from === 'tags' ? p.default.join(', ') : p.default);
+      for (const v of doc.views) {
+        if (p.type === 'tags') { if (v.x === p.id) v.x = null; if (v.y === p.id) v.y = null; }
+        if (v.total === p.id && p.type !== 'number') v.total = null;
+      }
+    }
+    if (patch.default !== undefined) p.default = normalize(p.type, patch.default);
+    if (patch.values !== undefined) p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
+    if (patch.colors !== undefined) p.colors = { ...patch.colors };
+  }
+  function deleteProperty(doc, propId) {
+    if (doc.properties[0].id === propId) throw Error('The title property cannot be deleted.');
+    doc.properties = doc.properties.filter(p => p.id !== propId);
+    for (const c of doc.cards) delete c.values[propId];
+    for (const v of doc.views) {
+      for (const k of ['x', 'y', 'color', 'total']) if (v[k] === propId) v[k] = null;
+      if (v.inBox === propId) v.inBox = 'manual';
+      v.labels = v.labels.filter(id => id !== propId);
+      v.filter.terms = v.filter.terms.filter(t => t.prop !== propId);
+      for (const key of Object.keys(v.positions)) if (key.split('|').includes(propId)) delete v.positions[key];
+    }
+  }
+  function moveProperty(doc, propId, delta) {
+    const i = doc.properties.findIndex(p => p.id === propId), j = i + delta;
+    if (i < 1 || j < 1 || j >= doc.properties.length) return; // title stays first
+    const [p] = doc.properties.splice(i, 1);
+    doc.properties.splice(j, 0, p);
+  }
+  // Text values: rename on every card, in the predefined list and in colours.
+  function renameValue(doc, propId, from, to) {
+    const p = prop(doc, propId);
+    to = String(to).trim();
+    if (!p || p.type !== 'text' || !to || from === to) return;
+    for (const c of doc.cards) if (c.values[p.id] === from) c.values[p.id] = to;
+    p.values = [...new Set(p.values.map(v => v === from ? to : v))];
+    if (p.colors[from]) { p.colors[to] = p.colors[from]; delete p.colors[from]; }
+    if (p.default === from) p.default = to;
+    for (const v of doc.views) for (const t of v.filter.terms) if (t.prop === p.id && t.value === from) t.value = to;
+  }
+  function setValueOrder(doc, propId, ordered) { updateProperty(doc, propId, { values: ordered }); }
+  function setColor(doc, propId, key, color) {
+    const p = prop(doc, propId);
+    if (!p) return;
+    if (color) p.colors[key] = color; else delete p.colors[key];
+  }
+
+  // Positions are pixel offsets from a box's top-left, kept per (x property | y property) pair.
+  const positionKey = view => (view.x || '-') + '|' + (view.y || '-');
+  function setPosition(view, cardId, pos) {
+    const key = positionKey(view);
+    const map = view.positions[key] ||= {};
+    if (pos) map[cardId] = { dx: Math.round(pos.dx), dy: Math.round(pos.dy) }; else delete map[cardId];
+    if (!Object.keys(map).length) delete view.positions[key];
+  }
+
+  function addView(doc, name, from) {
+    const v = from ? { ...clone(from), id: uid('v'), name } : createView(doc, name);
+    doc.views.push(v);
+    doc.activeView = v.id;
+    return v;
+  }
+  function deleteView(doc, viewId) {
+    if (doc.views.length < 2) return;
+    doc.views = doc.views.filter(v => v.id !== viewId);
+    if (doc.activeView === viewId) doc.activeView = doc.views[0].id;
+  }
+
+  // Snapshot undo history: simple and exact for the board sizes Phase 1 targets.
+  function History(limit = 200) {
+    const undo = [], redo = [];
+    return {
+      record(doc) { undo.push(JSON.stringify(doc)); if (undo.length > limit) undo.shift(); redo.length = 0; },
+      undo(doc) { if (!undo.length) return null; redo.push(JSON.stringify(doc)); return JSON.parse(undo.pop()); },
+      redo(doc) { if (!redo.length) return null; undo.push(JSON.stringify(doc)); return JSON.parse(redo.pop()); },
+      clear() { undo.length = redo.length = 0; },
+      get canUndo() { return undo.length > 0; },
+      get canRedo() { return redo.length > 0; }
+    };
+  }
+
+  return {
+    VERSION, TYPES, PALETTE, uid, clone, emptyValue, isEmpty, normalize, parseDate,
+    createProperty, createView, blank, sample, validate, prop, card, activeView,
+    addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
+    renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History
+  };
+})();
+if (typeof module !== 'undefined') module.exports = BoardModel;
