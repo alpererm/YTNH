@@ -322,7 +322,7 @@ function handleCodeBlockKey(e){
    return true;
  }
  e.preventDefault();forceRichHistoryCheckpoint();
- const indent=/[ \t]*$/.exec(caret.before.slice(caret.before.lastIndexOf('\n')+1))[0];
+ const indent=/^[ \t]*/.exec(caret.before.slice(caret.before.lastIndexOf('\n')+1))[0];
  if(!e.shiftKey&&!caret.after.replace(/\u200b/g,'')&&/\n[ \t]*$/.test(caret.before)){
    // Enter on an empty (or only indented) last line: drop that line and continue in a new paragraph below.
    const bodyNodes=[...block.childNodes].filter(n=>!(n.nodeType===1&&n.classList.contains('md-fence')));
