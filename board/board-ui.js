@@ -13,6 +13,7 @@
   let selectedArrow = null, arrowCrossings = 0;
   let trace = null; // { id, depth }: highlight cards connected to one card by arrows
   let calcResult = null; // result of the view's calculation along arrows
+  let search = { text: '', index: 0 }; // #81: highlight and step through matching cards
   const traced = () => trace && M.card(doc, trace.id) ? Q.reach(doc, trace.id, trace.depth, new Set(doc.connectionTypes.filter(t => arrowVis(view(), t.id) !== 'hide').map(t => t.id))) : null;
   const history = M.History();
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -160,6 +161,7 @@
     // #87: a selected arrow outlines the two cards it joins.
     const sel = selectedArrow && doc.connections.find(k => k.id === selectedArrow);
     const arrowEnds = new Set(sel ? [sel.from, sel.to] : []);
+    const hits = searchHits();
     const calcBadge = id => {
       if (!calcResult || !calcResult.connected.has(id)) return null;
       const n = calcResult.values.get(id), sign = { max: '↗', sum: 'Σ', min: '↘' }[v.calc.mode];
@@ -188,7 +190,8 @@
         calcBadge(c.id)];
       const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
-        + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : ''), 'data-id': c.id, 'data-piece': piece },
+        + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : '')
+        + (hits ? (hits.has(c.id) ? ' search-hit' + (c.id === hits.current ? ' search-current' : '') : ' search-miss') : ''), 'data-id': c.id, 'data-piece': piece },
         content,
         r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
         ['r', 'l', 't', 'b'].map(side => h('div', { class: 'connector c-' + side, 'data-side': side, title: 'Drag to another card to draw an arrow from this side' })),
@@ -1083,6 +1086,49 @@
         h('button', { class: 'danger', onclick: () => deleteArrow(k.id) }, 'Delete')))];
   }
 
+  // ---------- search (#81) ----------
+  // Cards whose text matches, in board order (top to bottom, left to right); `current` is the one shown.
+  function searchHits() {
+    const text = search.text.trim();
+    if (!text || !layout) return null;
+    const ids = [...layout.cards.values()].filter(r => r.copy === 0).sort((a, b) => a.y - b.y || a.x - b.x).map(r => r.card)
+      .filter(id => Q.matches(doc, M.card(doc, id), { text, terms: [] }));
+    const hits = new Set(ids);
+    hits.order = ids;
+    hits.current = ids.length ? ids[((search.index % ids.length) + ids.length) % ids.length] : null;
+    return hits;
+  }
+  function revealCard(id) {
+    const r = layout.cards.get(id);
+    if (!r) return;
+    scroller.scrollLeft = (r.x + r.w / 2) * zoom + 24 - scroller.clientWidth / 2;
+    scroller.scrollTop = (r.y + r.h / 2) * zoom + 24 - scroller.clientHeight / 2;
+    if (culling()) paint();
+  }
+  function searchSection() {
+    const hits = searchHits();
+    const label = now => now ? (now.order.length ? (now.order.indexOf(now.current) + 1) + ' of ' + now.order.length : 'No matches') : '';
+    const count = h('span', { class: 'muted small' }, label(hits));
+    const step = d => { search.index += d; paint(); const now = searchHits(); if (now?.current) revealCard(now.current); count.textContent = label(now); };
+    const input = h('input', { type: 'search', placeholder: 'Search cards', value: search.text, 'aria-label': 'Search cards',
+      oninput: e => {
+        search = { text: e.target.value, index: 0 };
+        paint();
+        const now = searchHits();
+        count.textContent = label(now);
+        if (now?.current) revealCard(now.current);
+      },
+      onkeydown: e => {
+        if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+      } });
+    return h('section', {}, h('h3', {}, 'Search'),
+      h('div', { class: 'inline' }, input,
+        h('button', { title: 'Previous match (Shift+Enter)', onclick: () => step(-1) }, '↑'),
+        h('button', { title: 'Next match (Enter)', onclick: () => step(1) }, '↓')),
+      count);
+  }
+
   function calcSection(v) {
     const numbers = doc.properties.filter(p => p.type === 'number');
     const c = v.calc;
@@ -1221,7 +1267,7 @@
 
     const traceSection = traced() ? h('section', { class: 'notice' }, h('span', {}, 'Tracing arrows from “' + cardTitle(trace.id) + '”'),
       h('button', { onclick: () => { trace = null; renderBoard(); renderPane(); } }, 'Stop')) : null;
-    return [traceSection, viewSection, layoutSection, colorSection, showSection, filterSection, arrowsSection(v), calcSection(v), propsSection].filter(Boolean);
+    return [traceSection, searchSection(), viewSection, layoutSection, colorSection, showSection, filterSection, arrowsSection(v), calcSection(v), propsSection].filter(Boolean);
   }
 
   function termForm(close) {
