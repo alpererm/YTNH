@@ -545,4 +545,29 @@ test('roll-up sum against the arrows, and shortest path', () => {
   assert.equal(Q.propagate(doc, { prop: 'nope', arrows: 'before', mode: 'max', dir: 'forward' }), null);
 });
 
+// ---- Relative dates and any/all ----
+test('relative date conditions and matching any or all', () => {
+  const doc = M.blank();
+  const due = M.addProperty(doc, 'Due', 'date');
+  const today = Q.period('today')[0];
+  const d = n => Q.shiftDate('day', today, n);
+  const make = (t, v) => M.addCard(doc, { title: t, [due.id]: v });
+  const past = make('past', d(-3)), now = make('now', today), soon = make('soon', d(5)), later = make('later', d(30));
+  const span = make('span', { from: d(-10), to: d(2) }), none = make('none', '');
+  const view = M.activeView(doc);
+  const show = (...terms) => { view.filter = { text: '', terms, match: view.filter.match }; return Q.visibleCards(doc, view).map(c => c.values.title).sort(); };
+  view.filter.match = 'all';
+  assert.deepEqual(show({ prop: due.id, op: 'overdue' }), ['past']);
+  assert.deepEqual(show({ prop: due.id, op: 'today' }), ['now', 'span']);
+  assert.deepEqual(show({ prop: due.id, op: 'next7' }), ['now', 'soon', 'span']);
+  assert.deepEqual(show({ prop: due.id, op: 'last7' }), ['now', 'past', 'span']);
+  assert.ok(!show({ prop: due.id, op: 'thismonth' }).includes('none'));
+  view.filter.match = 'any';
+  assert.deepEqual(show({ prop: due.id, op: 'overdue' }, { prop: due.id, op: 'empty' }), ['none', 'past']);
+  view.filter.match = 'all';
+  assert.deepEqual(show({ prop: due.id, op: 'overdue' }, { prop: due.id, op: 'empty' }), []);
+  assert.equal(M.validate(doc).views[0].filter.match, 'all');
+  void [later, soon];
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

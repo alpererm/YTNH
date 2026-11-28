@@ -74,7 +74,7 @@ const BoardModel = (() => {
     return {
       id: uid('v'), name, x: x ? x.id : null, y: y ? y.id : null, inBox: 'manual',
       color: x ? x.id : null, labels: [], total: null,
-      filter: { text: '', terms: [] }, positions: {},
+      filter: { text: '', terms: [], match: 'all' }, positions: {},
       arrows: {}, // arrow type id -> 'show' | 'fade' | 'hide' (missing = show)
       arrowType: doc.connectionTypes?.[0]?.id || 'before', // type used for new arrows
       calc: null // calculation along arrows: { prop, arrows, mode, dir }
@@ -167,6 +167,7 @@ const BoardModel = (() => {
       v.filter = record(v.filter) ? v.filter : { text: '', terms: [] };
       v.filter.text = String(v.filter.text || '');
       v.filter.terms = Array.isArray(v.filter.terms) ? v.filter.terms.filter(t => record(t) && ids.has(t.prop)) : [];
+      v.filter.match = v.filter.match === 'any' ? 'any' : 'all';
       v.positions = record(v.positions) ? v.positions : {};
     }
     if (!doc.views.length) doc.views.push(createView(doc, 'Board'));

@@ -1104,13 +1104,18 @@
     } });
     const terms = v.filter.terms.map((t, i) => {
       const p = M.prop(doc, t.prop);
-      const text = p.name + ' ' + Q.OPS[t.op] + (['empty', 'notempty'].includes(t.op) ? '' : ' “' + (p.type === 'date' ? Q.label(p, t.value) : t.value) + '”');
+      const text = p.name + ' ' + Q.OPS[t.op] + (Q.NO_VALUE.includes(t.op) ? '' : ' “' + (p.type === 'date' ? Q.label(p, t.value) : t.value) + '”');
       return h('div', { class: 'term' }, h('span', {}, text), h('button', { title: 'Remove condition', onclick: () => setView(x => { x.filter.terms.splice(i, 1); }) }, '×'));
     });
     const formHost = h('div');
     const addTerm = h('button', { class: 'link', onclick: () => { formHost.replaceChildren(termForm(() => formHost.replaceChildren())); addTerm.hidden = true; } }, '+ Add condition');
-    const filterSection = h('section', {}, h('h3', {}, 'Filter', v.filter.text || v.filter.terms.length ? h('button', { class: 'link small', onclick: () => setView(x => { x.filter = { text: '', terms: [] }; }) }, 'Clear') : null),
-      search, terms, formHost, addTerm,
+    // With two or more conditions, cards can match all of them or any of them.
+    const match = v.filter.terms.length > 1 ? h('div', { class: 'inline small', style: { marginTop: '6px' } }, 'Show cards matching',
+      h('select', { onchange: e => setView(x => { x.filter.match = e.target.value; }) },
+        h('option', { value: 'all', selected: v.filter.match !== 'any' }, 'all conditions'),
+        h('option', { value: 'any', selected: v.filter.match === 'any' }, 'any condition'))) : null;
+    const filterSection = h('section', {}, h('h3', {}, 'Filter', v.filter.text || v.filter.terms.length ? h('button', { class: 'link small', onclick: () => setView(x => { x.filter = { text: '', terms: [], match: 'all' }; }) }, 'Clear') : null),
+      search, match, terms, formHost, addTerm,
       h('div', { class: 'row', style: { marginTop: '10px' } }, h('label', {}, 'Total of'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) }, propOptions(v.total, p => p.type === 'number')), h('span')));
 
     const propsSection = h('section', {}, h('h3', {}, 'Properties'),
@@ -1131,13 +1136,16 @@
     value.setAttribute('list', 'term-values');
     const sync = () => {
       const p = M.prop(doc, propSel.value);
-      const ops = p.type === 'checkbox' ? ['notempty', 'empty'] : p.type === 'text' || p.type === 'tags' ? ['is', 'isnot', 'contains', 'empty', 'notempty'] : ['is', 'isnot', 'gt', 'lt', 'empty', 'notempty'];
+      const ops = p.type === 'checkbox' ? ['notempty', 'empty']
+        : p.type === 'text' || p.type === 'tags' ? ['is', 'isnot', 'contains', 'empty', 'notempty']
+        : p.type === 'date' ? ['overdue', 'today', 'next7', 'last7', 'thisweek', 'thismonth', 'is', 'isnot', 'gt', 'lt', 'empty', 'notempty']
+        : ['is', 'isnot', 'gt', 'lt', 'empty', 'notempty'];
       opSel.replaceChildren(...ops.map(o => h('option', { value: o }, p.type === 'checkbox' ? (o === 'notempty' ? 'is ticked' : 'is not ticked') : p.type === 'date' && o === 'gt' ? 'is after' : p.type === 'date' && o === 'lt' ? 'is before' : p.type === 'number' && o === 'gt' ? 'is more than' : p.type === 'number' && o === 'lt' ? 'is less than' : Q.OPS[o])));
       value.type = p.type === 'date' ? 'date' : p.type === 'number' ? 'number' : 'text';
       datalist.replaceChildren(...Q.axisKeys(p.type === 'tags' ? null : p, doc.cards).filter(k => k && k !== '*').map(k => h('option', { value: k })));
       syncValue();
     };
-    const syncValue = () => { value.hidden = ['empty', 'notempty'].includes(opSel.value); };
+    const syncValue = () => { value.hidden = Q.NO_VALUE.includes(opSel.value); };
     propSel.addEventListener('change', sync);
     opSel.addEventListener('change', syncValue);
     sync();

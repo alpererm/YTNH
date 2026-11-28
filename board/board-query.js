@@ -233,9 +233,32 @@ const BoardQuery = (() => {
   // Filter terms: { prop, op, value }. Ops depend on type.
   const OPS = {
     is: 'is', isnot: 'is not', contains: 'contains', gt: 'is after / more than', lt: 'is before / less than',
-    empty: 'is empty', notempty: 'is not empty'
+    empty: 'is empty', notempty: 'is not empty',
+    overdue: 'is overdue', today: 'is today', next7: 'is in the next 7 days', last7: 'was in the last 7 days',
+    thisweek: 'is this week', thismonth: 'is this month'
   };
+  // Relative date conditions: the period of days each one means, counted from today.
+  const RELATIVE = ['overdue', 'today', 'next7', 'last7', 'thisweek', 'thismonth'];
+  const NO_VALUE = ['empty', 'notempty', ...RELATIVE];
+  function period(op, today = todayISO()) {
+    switch (op) {
+      case 'overdue': return ['0000-01-01', addDays(today, -1)];
+      case 'today': return [today, today];
+      case 'next7': return [today, addDays(today, 6)];
+      case 'last7': return [addDays(today, -6), today];
+      case 'thisweek': { const k = binKey('week', today); return [binStart('week', k), binEnd('week', k)]; }
+      case 'thismonth': { const k = binKey('month', today); return [binStart('month', k), binEnd('month', k)]; }
+    }
+    return null;
+  }
   function testTerm(prop, value, term) {
+    if (RELATIVE.includes(term.op)) {
+      if (prop.type !== 'date' || M.isEmpty(value)) return false;
+      const [a, b] = period(term.op);
+      const from = M.startOf(value), to = M.isRange(value) ? value.to : value;
+      // Overdue means the whole date (or range) is past; the others mean it touches the period.
+      return term.op === 'overdue' ? to <= b : from <= b && to >= a;
+    }
     if (M.isRange(value)) {
       // A range matches "is"/"contains" at either end, "after" by its end and "before" by its start.
       if (term.op === 'gt') return testTerm(prop, value.to, term);
@@ -268,11 +291,10 @@ const BoardQuery = (() => {
       const hay = doc.properties.map(p => keyOf(p, card.values[p.id])).join('\n').toLowerCase() + '\n' + (card.notes || '').toLowerCase();
       if (!text.split(/\s+/).every(word => hay.includes(word))) return false;
     }
-    for (const t of filter.terms || []) {
-      const p = M.prop(doc, t.prop);
-      if (p && !testTerm(p, card.values[p.id], t)) return false;
-    }
-    return true;
+    const terms = (filter.terms || []).filter(t => M.prop(doc, t.prop));
+    if (!terms.length) return true;
+    const ok = t => { const p = M.prop(doc, t.prop); return testTerm(p, card.values[p.id], t); };
+    return filter.match === 'any' ? terms.some(ok) : terms.every(ok);
   }
   const visibleCards = (doc, view) => doc.cards.filter(c => matches(doc, c, view.filter));
 
@@ -375,7 +397,7 @@ const BoardQuery = (() => {
     return dist;
   }
 
-  return { EMPTY, OPS, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, spanValue, shiftValue,
+  return { EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, display, keyToValue, spanValue, shiftValue,
     binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;
