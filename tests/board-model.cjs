@@ -363,6 +363,18 @@ function checkRoutes(lay, routes) {
       const through = [...lay.cards].filter(([id, r]) => id !== rt.from && id !== rt.to && hits(pts[s], pts[s + 1], L.solid(r)));
       assert.equal(through.length > 0, rt.crossing.includes(s), 'a segment is flagged exactly when it passes through a card');
     }
+    // #86: away from every other card by at least the clearance (except where flagged as crossing).
+    for (let s = 0; s < pts.length - 1; s++) {
+      if (rt.crossing.includes(s)) continue;
+      for (const [id, r] of lay.cards) {
+        if (id === rt.from || id === rt.to || r.card === rt.from || r.card === rt.to) continue;
+        const m = R.MARGIN - 1, q = L.solid(r);
+        assert.ok(!hits(pts[s], pts[s + 1], { x: q.x - m, y: q.y - m, w: q.w + 2 * m, h: q.h + 2 * m }), 'keeps clear of other cards');
+      }
+    }
+    // #73: the piece into the target card is straight for a while, so the arrowhead sits on a line.
+    const last = Math.abs(pts[pts.length - 1].x - pts[pts.length - 2].x) + Math.abs(pts[pts.length - 1].y - pts[pts.length - 2].y);
+    if (!rt.crossing.length) assert.ok(last >= 12, 'straight end of ' + last + 'px');
     const onEdge = (p, r) => (p.x === r.x || p.x === r.x + r.w) && p.y >= r.y && p.y <= r.y + r.h || (p.y === r.y || p.y === r.y + r.h) && p.x >= r.x && p.x <= r.x + r.w;
     assert.ok(onEdge(pts[0], L.solid(lay.cards.get(rt.from))), 'starts on the edge of its card');
     assert.ok(onEdge(pts[pts.length - 1], L.solid(lay.cards.get(rt.to))), 'ends on the edge of its card');
@@ -475,6 +487,22 @@ test('routing stays fast on a large board', () => {
   assert.equal(routes.length, doc.connections.length);
   assert.ok(ms < 4000, 'routed ' + routes.length + ' arrows among 1500 cards in ' + ms + ' ms');
   console.log('  (routing 200 arrows among 1500 cards: ' + ms + ' ms)');
+});
+
+test('#72 an arrow between facing cards with nothing in between is one straight line', () => {
+  const doc = M.sample();
+  const lay = L.compute(doc, M.activeView(doc));
+  const k = doc.connections.find(x => x.type === 'relates'); // Design login page → Fix sign-up bug, same row
+  const { routes } = R.route(lay, [k]);
+  assert.equal(routes[0].points.length, 2);
+  assert.equal(routes[0].points[0].y, routes[0].points[1].y);
+  // With a card in the way it is routed around instead.
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  M.addCard(doc, { title: 'blocker', [status.id]: 'doing', [who.id]: 'Alice' });
+  const lay2 = L.compute(doc, M.activeView(doc));
+  const r2 = R.route(lay2, [k]).routes[0];
+  assert.ok(r2.points.length > 2);
+  checkRoutes(lay2, [r2]);
 });
 
 // ---- Steps along arrows, tracing, calculations ----

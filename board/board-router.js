@@ -8,7 +8,10 @@
 // is reported so it can be drawn visibly (dashed with a halo) instead of hidden.
 const BoardRouter = (() => {
   const L = typeof BoardLayout !== 'undefined' ? BoardLayout : require('./board-layout.js');
-  const MARGIN = 5;       // clearance between an arrow and a card
+  const MARGIN = 7;       // clearance between an arrow and a card (#86: never run along a card's edge)
+  const STUB = 18;        // straight piece next to a card, so arrowheads sit on a straight line (#73)
+  const PORT_PEN = 200;   // extra cost of leaving/entering a card with only MARGIN of straight line
+  const SIDE_PEN = 400;   // extra cost of using another side than the one chosen for an arrow (#76)
   const BEND = 28;        // cost of one bend, in pixels of length
   const INTERIOR = 1.6;   // length multiplier inside a box, away from its borders
   const CROSS = 20000;    // cost of entering a card
@@ -82,8 +85,8 @@ const BoardRouter = (() => {
     const xs = [...colEdges.filter(x => inReg(x, reg.x0, reg.x1)), reg.x0, reg.x1];
     const ys = [...rowEdges.filter(y => inReg(y, reg.y0, reg.y1)), reg.y0, reg.y1];
     for (const r of rects) {
-      xs.push(r.x - MARGIN, r.x + r.w + MARGIN, r.x + r.w / 2);
-      ys.push(r.y - MARGIN, r.y + r.h + MARGIN, r.y + r.h / 2);
+      xs.push(r.x - MARGIN, r.x + r.w + MARGIN, r.x - STUB, r.x + r.w + STUB, r.x + r.w / 2);
+      ys.push(r.y - MARGIN, r.y + r.h + MARGIN, r.y - STUB, r.y + r.h + STUB, r.y + r.h / 2);
     }
     const X = uniqSorted(xs).filter(x => inReg(x, reg.x0, reg.x1)), Y = uniqSorted(ys).filter(y => inReg(y, reg.y0, reg.y1)), nx = X.length, ny = Y.length;
     if (nx * ny > MAX_NODES) return null; // too large to search: the caller keeps its smaller-region result
@@ -100,43 +103,61 @@ const BoardRouter = (() => {
     return { rects, X, Y, nx, ny, blocked, interiorX, interiorY, stamp: new Int32Array(nx * ny * 4), g: new Float64Array(nx * ny * 4), prev: new Int32Array(nx * ny * 4), run: 0 };
   }
 
-  // The four ports of a card: just outside the middle of each side, with the direction leaving the card.
-  function ports(grid, r) {
+  const SIDES = ['r', 'l', 'b', 't']; // side names in direction order: right, left, down (bottom), up (top)
+  // The ports of a card: outside the middle of each side, at STUB distance (preferred: the arrow ends in
+  // a straight piece) and at MARGIN distance (for tightly packed cards). A chosen side makes the others
+  // costlier.
+  function ports(grid, r, side = null) {
     const { X, Y, nx } = grid;
     const cx = rnd(r.x + r.w / 2), cy = rnd(r.y + r.h / 2);
     const at = (x, y) => lowerIndex(Y, rnd(y)) * nx + lowerIndex(X, rnd(x));
-    return [
-      { node: at(r.x + r.w + MARGIN, cy), dir: 0, edge: { x: r.x + r.w, y: cy } },
-      { node: at(r.x - MARGIN, cy), dir: 1, edge: { x: r.x, y: cy } },
-      { node: at(cx, r.y + r.h + MARGIN), dir: 2, edge: { x: cx, y: r.y + r.h } },
-      { node: at(cx, r.y - MARGIN), dir: 3, edge: { x: cx, y: r.y } }
-    ];
+    const out = [];
+    for (const [dist, pen] of [[STUB, 0], [MARGIN, PORT_PEN]]) {
+      out.push(
+        { node: at(r.x + r.w + dist, cy), dir: 0, edge: { x: r.x + r.w, y: cy }, pen },
+        { node: at(r.x - dist, cy), dir: 1, edge: { x: r.x, y: cy }, pen },
+        { node: at(cx, r.y + r.h + dist), dir: 2, edge: { x: cx, y: r.y + r.h }, pen },
+        { node: at(cx, r.y - dist), dir: 3, edge: { x: cx, y: r.y }, pen });
+    }
+    if (side) for (const p of out) if (SIDES[p.dir] !== side) p.pen += SIDE_PEN;
+    return out;
   }
 
-  function search(grid, from, to) {
+  function search(grid, from, to, fromSide = null, toSide = null) {
     const { X, Y, nx, ny, blocked, interiorX, interiorY, stamp, g, prev } = grid;
     const run = ++grid.run;
-    const starts = ports(grid, from), goals = ports(grid, to);
+    const starts = ports(grid, from, fromSide), goals = ports(grid, to, toSide);
     // A port may be reached (or left) along the gap beside the card, not only head-on: between tightly
     // packed cards the head-on approach would pass through the neighbour.
-    const goalNode = new Map(goals.map(p => [p.node, p]));
+    const goalNode = new Map();
+    for (const p of goals) if (!goalNode.has(p.node) || goalNode.get(p.node).pen > p.pen) goalNode.set(p.node, p);
     const gx = goals.map(p => X[p.node % nx]), gy = goals.map(p => Y[Math.floor(p.node / nx)]);
-    const h = n => { const x = X[n % nx], y = Y[Math.floor(n / nx)]; let m = Infinity; for (let k = 0; k < 4; k++) m = Math.min(m, Math.abs(x - gx[k]) + Math.abs(y - gy[k])); return m; };
+    const h = n => { const x = X[n % nx], y = Y[Math.floor(n / nx)]; let m = Infinity; for (let k = 0; k < gx.length; k++) m = Math.min(m, Math.abs(x - gx[k]) + Math.abs(y - gy[k])); return m; };
     const heap = Heap();
     for (const p of starts) {
       for (let d = 0; d < 4; d++) {
         if (d === REVERSE[p.dir]) continue; // never straight back into the card
         const s = p.node * 4 + d;
-        const c = (blocked[p.node] ? CROSS : 0) + (d === p.dir ? 0 : BEND);
+        const c = (blocked[p.node] ? CROSS : 0) + p.pen + (d === p.dir ? 0 : BEND);
         if (stamp[s] === run && g[s] <= c) continue;
         stamp[s] = run; g[s] = c; prev[s] = -1;
         heap.push(s, c + GREED * h(p.node));
       }
     }
+    // Reaching a goal port pushes a "finished" entry carrying that port's extra cost; the route is done
+    // when such an entry comes off the heap, so a cheaper port reached a little later still wins.
+    const finished = new Map();
     for (let pops = 0; heap.size && pops < MAX_POPS; pops++) {
-      const s = heap.pop(), n = s >> 2, d = s & 3, cost = g[s];
+      const s = heap.pop();
+      if (s < 0) return { end: finished.get(s).s, start: starts, goal: finished.get(s).goal };
+      const n = s >> 2, d = s & 3, cost = g[s];
       const goal = goalNode.get(n);
-      if (goal && d !== goal.dir) return { end: s, start: starts, goal }; // arriving, not leaving through the card
+      if (goal && d !== goal.dir) { // arriving, not leaving through the card
+        const id = -1 - finished.size;
+        finished.set(id, { s, goal });
+        heap.push(id, cost + goal.pen + (d === REVERSE[goal.dir] ? 0 : BEND));
+        continue;
+      }
       const i = n % nx, j = (n - i) / nx;
       for (let nd = 0; nd < 4; nd++) {
         if (nd === REVERSE[d]) continue;
@@ -177,8 +198,31 @@ const BoardRouter = (() => {
 
   // Routes in a small region around the two cards first; widens the region when the only way through
   // it would cross a card, and finally uses the whole board.
+  // #72: when the two cards face each other with nothing in between, the arrow is one straight line,
+  // at the middle of the stretch where the cards overlap.
+  function straightRoute(index, from, to, k) {
+    const free = (a, b) => !rectsIn(index, { x0: Math.min(a.x, b.x) - MARGIN, y0: Math.min(a.y, b.y) - MARGIN, x1: Math.max(a.x, b.x) + MARGIN, y1: Math.max(a.y, b.y) + MARGIN })
+      .some(r => r.id !== k.from && r.id !== k.to && segmentHitsRect(a, b, { x: r.x - MARGIN, y: r.y - MARGIN, w: r.w + 2 * MARGIN, h: r.h + 2 * MARGIN }));
+    const ok = (fromSide, toSide) => (!k.fromSide || k.fromSide === fromSide) && (!k.toSide || k.toSide === toSide);
+    const top = Math.max(from.y, to.y) + 10, bottom = Math.min(from.y + from.h, to.y + to.h) - 10;
+    if (top <= bottom) {
+      const y = rnd((top + bottom) / 2);
+      if (from.x + from.w + 2 * STUB <= to.x && ok('r', 'l')) { const a = { x: from.x + from.w, y }, b = { x: to.x, y }; if (free(a, b)) return [a, b]; }
+      if (to.x + to.w + 2 * STUB <= from.x && ok('l', 'r')) { const a = { x: from.x, y }, b = { x: to.x + to.w, y }; if (free(a, b)) return [a, b]; }
+    }
+    const left = Math.max(from.x, to.x) + 10, right = Math.min(from.x + from.w, to.x + to.w) - 10;
+    if (left <= right) {
+      const x = rnd((left + right) / 2);
+      if (from.y + from.h + 2 * STUB <= to.y && ok('b', 't')) { const a = { x, y: from.y + from.h }, b = { x, y: to.y }; if (free(a, b)) return [a, b]; }
+      if (to.y + to.h + 2 * STUB <= from.y && ok('t', 'b')) { const a = { x, y: from.y }, b = { x, y: to.y + to.h }; if (free(a, b)) return [a, b]; }
+    }
+    return null;
+  }
+
   function routeOne(index, layout, k) {
     const from = L.solid(layout.cards.get(k.from)), to = L.solid(layout.cards.get(k.to));
+    const line = straightRoute(index, from, to, k);
+    if (line) return { id: k.id, type: k.type, from: k.from, to: k.to, points: line, straight: true };
     const b = index.bounds;
     let found = null, grid = null;
     for (const pad of [360, 1400, Infinity]) {
@@ -188,7 +232,7 @@ const BoardRouter = (() => {
       };
       const next = buildGrid(layout, index, reg);
       if (!next) break;
-      const attempt = search(next, from, to);
+      const attempt = search(next, from, to, k.fromSide, k.toSide);
       if (attempt || !found) { grid = next; found = attempt; }
       const whole = reg.x0 === b.x0 && reg.y0 === b.y0 && reg.x1 === b.x1 && reg.y1 === b.y1;
       if ((found && grid.g[found.end] < CROSS) || whole) break;
@@ -198,7 +242,7 @@ const BoardRouter = (() => {
       const { X, Y, nx, prev } = grid, nodes = [];
       for (let s = found.end; s !== -1; s = prev[s]) nodes.push(s >> 2);
       nodes.reverse();
-      const first = found.start.find(p => p.node === nodes[0]) || found.start[0];
+      const first = found.start.filter(p => p.node === nodes[0]).sort((a, b) => a.pen - b.pen)[0] || found.start[0];
       points = compress([first.edge, ...nodes.map(n => ({ x: X[n % nx], y: Y[Math.floor(n / nx)] })), found.goal.edge]);
     } else {
       const a = { x: from.x + from.w, y: from.y + from.h / 2 }, b = { x: to.x, y: to.y + to.h / 2 }, mx = rnd((a.x + b.x) / 2);
@@ -211,9 +255,10 @@ const BoardRouter = (() => {
   // ordered by where they come from, instead of sharing the middle.
   function spreadEnds(routes, layout) {
     const SPACING = 12;
-    // Straight two-point routes get a middle bend so both ends can move independently.
+    // Two-point routes from the A* search get a middle bend so both ends can move independently.
+    // Straight lines (#72) stay straight and keep their own points.
     for (const rt of routes) {
-      if (rt.points.length !== 2) continue;
+      if (rt.points.length !== 2 || rt.straight) continue;
       const [a, b] = rt.points;
       if (a.y === b.y) { const mx = rnd((a.x + b.x) / 2); rt.points = [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b]; }
       else if (a.x === b.x) { const my = rnd((a.y + b.y) / 2); rt.points = [a, { x: a.x, y: my }, { x: b.x, y: my }, b]; }
@@ -248,6 +293,25 @@ const BoardRouter = (() => {
     }
   }
 
+  // #73: removes small jogs next to a card. When the piece into (or out of) a card is offset by only a few
+  // pixels from the line before it, the end slides onto that line, if it still meets the card's side.
+  function cleanEnds(rt, layout) {
+    for (const end of ['start', 'end']) {
+      let pts = end === 'end' ? rt.points : rt.points.slice().reverse();
+      const n = pts.length;
+      if (n < 4) continue;
+      const [a, b, c, d] = [pts[n - 4], pts[n - 3], pts[n - 2], pts[n - 1]];
+      const jog = Math.abs(c.x - b.x) + Math.abs(c.y - b.y);
+      const parallel = (a.y === b.y && c.y === d.y) || (a.x === b.x && c.x === d.x);
+      if (!parallel || jog >= 14) continue;
+      const r = L.solid(layout.cards.get(end === 'end' ? rt.to : rt.from));
+      if (c.y === d.y) { if (b.y < r.y + 8 || b.y > r.y + r.h - 8) continue; c.y = d.y = b.y; }
+      else { if (b.x < r.x + 8 || b.x > r.x + r.w - 8) continue; c.x = d.x = b.x; }
+      pts = compress(pts);
+      rt.points = end === 'end' ? pts : pts.reverse();
+    }
+  }
+
   // Parallel arrows on the same line get their own lanes, so overlapping runs stay apart.
   function separateLanes(routes, index) {
     const groups = new Map();
@@ -278,14 +342,18 @@ const BoardRouter = (() => {
       // between packed cards may then hold the arrows closer together than LANE).
       const c = pts[m.s][axis];
       const band = m.hz ? { x0: m.lo, x1: m.hi, y0: c - 40, y1: c + 40 } : { x0: c - 40, x1: c + 40, y0: m.lo, y1: m.hi };
+      // #86: keep at least MARGIN from any card, so arrows never run along a card's edge; and keep the
+      // arrow's own two cards at STUB distance, so its ends stay straight (#73).
+      const rt = routes[m.ri];
       let below = Infinity, above = Infinity;
       for (const r of rectsIn(index, band)) {
         const [start, size, lo, hi] = m.hz ? [r.y, r.h, r.x, r.x + r.w] : [r.x, r.w, r.y, r.y + r.h];
         if (hi <= m.lo || lo >= m.hi) continue;
-        if (start + size <= c) above = Math.min(above, c - (start + size));
-        else if (start >= c) below = Math.min(below, start - c);
+        const need = r.id === rt.from || r.id === rt.to ? STUB : MARGIN;
+        if (start + size <= c) above = Math.min(above, c - (start + size) - need);
+        else if (start >= c) below = Math.min(below, start - c - need);
       }
-      const off = Math.max(-(above - 1.5), Math.min(below - 1.5, m.off));
+      const off = Math.max(-Math.max(0, above), Math.min(Math.max(0, below), m.off));
       pts[m.s][axis] += off;
       pts[m.s + 1][axis] += off;
     }
@@ -319,6 +387,7 @@ const BoardRouter = (() => {
     const routes = usable.map(k => routeOne(index, layout, k));
     spreadEnds(routes, layout);
     separateLanes(routes, index);
+    for (const rt of routes) cleanEnds(rt, layout);
     findHops(routes);
     let crossing = 0;
     for (const rt of routes) {
