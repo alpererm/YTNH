@@ -74,14 +74,22 @@ const BoardModel = (() => {
     return {
       id: uid('v'), name, x: x ? x.id : null, y: y ? y.id : null, inBox: 'manual',
       color: x ? x.id : null, labels: [], total: null,
-      filter: { text: '', terms: [] }, positions: {}
+      filter: { text: '', terms: [] }, positions: {},
+      arrows: {}, // arrow type id -> 'show' | 'fade' | 'hide' (missing = show)
+      arrowType: doc.connectionTypes?.[0]?.id || 'before' // type used for new arrows
     };
   }
+
+  const DASHES = ['solid', 'dashed', 'dotted'];
+  const defaultArrowTypes = () => [
+    { id: 'before', name: 'Before', color: '#3d5a80', dash: 'solid' },
+    { id: 'relates', name: 'Relates to', color: '#8a8f86', dash: 'dashed' }
+  ];
 
   function blank() {
     const title = createProperty('Title', 'text', { id: 'title' });
     const status = createProperty('Status', 'text', { values: ['todo', 'doing', 'done'], default: 'todo' });
-    const doc = { version: VERSION, properties: [title, status], cards: [], views: [], activeView: null };
+    const doc = { version: VERSION, properties: [title, status], cards: [], views: [], activeView: null, connectionTypes: defaultArrowTypes(), connections: [] };
     const view = createView(doc, 'Board');
     view.y = null;
     doc.views.push(view);
@@ -90,7 +98,7 @@ const BoardModel = (() => {
   }
 
   function sample() {
-    const doc = { version: VERSION, properties: [], cards: [], views: [], activeView: null };
+    const doc = { version: VERSION, properties: [], cards: [], views: [], activeView: null, connectionTypes: defaultArrowTypes(), connections: [] };
     const P = (n, t, e) => { const p = createProperty(n, t, e); doc.properties.push(p); return p; };
     const title = P('Title', 'text', { id: 'title' });
     const status = P('Status', 'text', { values: ['todo', 'doing', 'done', 'blocked'], default: 'todo' });
@@ -107,7 +115,11 @@ const BoardModel = (() => {
       ['Review copy', 'todo', 'Bob', 'low', '2026-12-16', 80],
       ['Fix sign-up bug', 'blocked', 'Alice', 'high', '2026-11-30', 120]
     ];
-    for (const r of rows) addCard(doc, { [title.id]: r[0], [status.id]: r[1], [who.id]: r[2], [prio.id]: r[3], [due.id]: r[4], [cost.id]: r[5] });
+    const made = rows.map(r => addCard(doc, { [title.id]: r[0], [status.id]: r[1], [who.id]: r[2], [prio.id]: r[3], [due.id]: r[4], [cost.id]: r[5] }));
+    const byTitle = t => made.find(c => c.values[title.id] === t).id;
+    addConnection(doc, byTitle('Build API'), byTitle('Write tests'), 'before');
+    addConnection(doc, byTitle('Set up CI'), byTitle('Write tests'), 'before');
+    addConnection(doc, byTitle('Design login page'), byTitle('Fix sign-up bug'), 'relates');
     const timeline = { ...createView(doc, 'Timeline by week'), x: due.id, y: who.id, color: status.id, labels: [status.id], total: null };
     const view = { ...createView(doc, 'Status × People'), x: status.id, y: who.id, color: prio.id, labels: [due.id], total: cost.id };
     doc.views.push(view, timeline);
@@ -158,6 +170,23 @@ const BoardModel = (() => {
     }
     if (!doc.views.length) doc.views.push(createView(doc, 'Board'));
     if (!doc.views.some(v => v.id === doc.activeView)) doc.activeView = doc.views[0].id;
+    // Arrows (connections between cards) and their types.
+    if (!Array.isArray(doc.connectionTypes)) doc.connectionTypes = defaultArrowTypes();
+    const typeIds = new Set();
+    doc.connectionTypes = doc.connectionTypes.filter(t => record(t) && typeof t.id === 'string' && !typeIds.has(t.id) && typeIds.add(t.id));
+    for (const t of doc.connectionTypes) {
+      t.name = String(t.name || 'Arrow');
+      t.color = /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#3d5a80';
+      if (!DASHES.includes(t.dash)) t.dash = 'solid';
+    }
+    if (!doc.connectionTypes.length) doc.connectionTypes = defaultArrowTypes();
+    doc.connections = (Array.isArray(doc.connections) ? doc.connections : [])
+      .filter(c => record(c) && typeof c.id === 'string' && cardIds.has(c.from) && cardIds.has(c.to) && c.from !== c.to && doc.connectionTypes.some(t => t.id === c.type));
+    for (const v of doc.views) {
+      v.arrows = record(v.arrows) ? v.arrows : {};
+      for (const k of Object.keys(v.arrows)) if (!['show', 'fade', 'hide'].includes(v.arrows[k])) delete v.arrows[k];
+      if (!doc.connectionTypes.some(t => t.id === v.arrowType)) v.arrowType = doc.connectionTypes[0].id;
+    }
     return doc;
   }
 
@@ -180,6 +209,7 @@ const BoardModel = (() => {
   function deleteCards(doc, ids) {
     const gone = new Set(ids);
     doc.cards = doc.cards.filter(c => !gone.has(c.id));
+    if (doc.connections) doc.connections = doc.connections.filter(k => !gone.has(k.from) && !gone.has(k.to));
     for (const v of doc.views) for (const map of Object.values(v.positions)) for (const id of gone) delete map[id];
   }
   function duplicateCards(doc, ids) {
@@ -283,6 +313,40 @@ const BoardModel = (() => {
     if (doc.activeView === viewId) doc.activeView = doc.views[0].id;
   }
 
+  // ---- Arrows ----
+  const arrowType = (doc, id) => doc.connectionTypes.find(t => t.id === id) || null;
+  function addConnection(doc, from, to, type) {
+    if (from === to || !card(doc, from) || !card(doc, to)) return null;
+    type = arrowType(doc, type) ? type : doc.connectionTypes[0].id;
+    const existing = doc.connections.find(k => k.from === from && k.to === to && k.type === type);
+    if (existing) return existing;
+    const k = { id: uid('a'), type, from, to };
+    doc.connections.push(k);
+    return k;
+  }
+  function deleteConnections(doc, ids) { const gone = new Set(ids); doc.connections = doc.connections.filter(k => !gone.has(k.id)); }
+  function reverseConnection(doc, id) { const k = doc.connections.find(x => x.id === id); if (k) [k.from, k.to] = [k.to, k.from]; }
+  function setConnectionType(doc, id, type) { const k = doc.connections.find(x => x.id === id); if (k && arrowType(doc, type)) k.type = type; }
+  function addConnectionType(doc, name) {
+    const t = { id: uid('t'), name, color: PALETTE_ARROWS[doc.connectionTypes.length % PALETTE_ARROWS.length], dash: 'solid' };
+    doc.connectionTypes.push(t);
+    return t;
+  }
+  function updateConnectionType(doc, id, patch) {
+    const t = arrowType(doc, id);
+    if (!t) return;
+    if (patch.name !== undefined && String(patch.name).trim()) t.name = String(patch.name).trim();
+    if (patch.color !== undefined && /^#[0-9a-f]{6}$/i.test(patch.color)) t.color = patch.color;
+    if (patch.dash !== undefined && DASHES.includes(patch.dash)) t.dash = patch.dash;
+  }
+  function deleteConnectionType(doc, id) {
+    if (doc.connectionTypes.length < 2) return;
+    doc.connectionTypes = doc.connectionTypes.filter(t => t.id !== id);
+    doc.connections = doc.connections.filter(k => k.type !== id);
+    for (const v of doc.views) { delete v.arrows[id]; if (v.arrowType === id) v.arrowType = doc.connectionTypes[0].id; }
+  }
+  const PALETTE_ARROWS = ['#3d5a80', '#8a8f86', '#b5543c', '#4f7d55', '#7d5aa6', '#b08a2e'];
+
   // Snapshot undo history: simple and exact for the board sizes Phase 1 targets.
   function History(limit = 200) {
     const undo = [], redo = [];
@@ -300,7 +364,9 @@ const BoardModel = (() => {
     VERSION, TYPES, BINS, PALETTE, uid, clone, emptyValue, isEmpty, isRange, rangeTypes, startOf, normalize, parseDate,
     createProperty, createView, blank, sample, validate, prop, card, activeView,
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
-    renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History
+    renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,
+    DASHES, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
+    addConnectionType, updateConnectionType, deleteConnectionType
   };
 })();
 if (typeof module !== 'undefined') module.exports = BoardModel;

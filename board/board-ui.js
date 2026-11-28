@@ -1,13 +1,16 @@
 'use strict';
 // Stand-alone Board UI: grid rendering, drag and drop, selection, right-hand pane, dialogs.
 (() => {
-  const M = BoardModel, Q = BoardQuery, L = BoardLayout, IO = BoardIO, S = BoardStorage;
+  const M = BoardModel, Q = BoardQuery, L = BoardLayout, IO = BoardIO, S = BoardStorage, R = BoardRouter;
+  const SVG = 'http://www.w3.org/2000/svg';
+  const svg = (tag, attrs = {}, ...kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) el.setAttribute(k, v); el.append(...kids); return el; };
   const $ = id => document.getElementById(id);
   const canvas = $('canvas'), scroller = $('scroller'), sizer = $('sizer'), pane = $('pane');
 
   // ---------- state ----------
   let doc, layout, zoom = 1;
   let selected = new Set();
+  let selectedArrow = null, arrowCrossings = 0;
   const history = M.History();
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -140,12 +143,14 @@
         c.notes ? h('span', { class: 'notes-dot', title: 'Has notes' }, '✎') : null];
       const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (spanning ? ' spanning' : '') + (r.head ? ' area' : ''), 'data-id': c.id },
         r.head ? h('div', { class: 'area-head', style: { height: px(r.head) } }, content) : content,
+        h('div', { class: 'connector', title: 'Drag to another card to draw an arrow', style: r.head ? { top: px(r.head / 2) } : null }),
         handles.map(edge => h('div', { class: 'handle handle-' + edge, 'data-edge': edge, title: edge === 'l' || edge === 'r' ? 'Drag to stretch across columns' : 'Drag to stretch across rows' })));
       if (r.head) el.style.setProperty('--c', color || 'var(--card)');
       else if (color) el.style.background = color;
       place(el, r);
       frag.append(el);
     }
+    frag.append(renderArrows(v));
     if (!doc.cards.length) {
       const hint = h('div', { class: 'empty-hint' }, 'Double-click a box to add a card, or use “+ Card”.');
       place(hint, { x: layout.left, y: layout.top + 20, w: Math.max(260, layout.width - layout.left), h: 40 });
@@ -164,6 +169,73 @@
     return Q.display(p, value);
   }
 
+  // ---------- arrows ----------
+  const arrowVis = (v, typeId) => v.arrows[typeId] || 'show';
+  const DASH = { solid: null, dashed: '7 5', dotted: '1.5 4.5' };
+
+  // SVG path through orthogonal points with rounded corners and small hops over crossing arrows.
+  function pathD(pts, hopsAt) {
+    const R = 7, H = 4.5;
+    const len = i => Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    const radius = k => k <= 0 || k >= pts.length - 1 ? 0 : Math.min(R, len(k - 1) / 2, len(k) / 2);
+    let d = '';
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], l = len(i) || 1, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+      const r0 = radius(i), r1 = radius(i + 1);
+      const s = { x: a.x + ux * r0, y: a.y + uy * r0 }, e = { x: b.x - ux * r1, y: b.y - uy * r1 };
+      if (i === 0) d += `M${s.x},${s.y}`;
+      for (const hx of (hopsAt(i) || [])) {
+        if ((hx - s.x) * ux <= H || (e.x - hx) * ux <= H) continue;
+        d += `L${hx - ux * H},${a.y}A${H},${H} 0 0 ${ux > 0 ? 1 : 0} ${hx + ux * H},${a.y}`;
+      }
+      d += `L${e.x},${e.y}`;
+      if (i + 1 < pts.length - 1) {
+        const c = pts[i + 2], l2 = len(i + 1) || 1;
+        d += `Q${b.x},${b.y} ${b.x + (c.x - b.x) / l2 * r1},${b.y + (c.y - b.y) / l2 * r1}`;
+      }
+    }
+    return d;
+  }
+
+  function renderArrows(v) {
+    const conns = doc.connections.filter(k => arrowVis(v, k.type) !== 'hide');
+    const { routes, crossing } = R.route(layout, conns);
+    arrowCrossings = crossing;
+    const layer = svg('svg', { class: 'arrows', width: layout.width, height: layout.height });
+    const defs = svg('defs');
+    for (const t of doc.connectionTypes) {
+      defs.append(svg('marker', { id: 'ah-' + t.id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, markerUnits: 'strokeWidth', orient: 'auto-start-reverse' },
+        svg('path', { d: 'M0,1 L10,5 L0,9 z', fill: t.color })));
+    }
+    layer.append(defs);
+    for (const rt of routes) {
+      const t = M.arrowType(doc, rt.type), sel = rt.id === selectedArrow;
+      const g = svg('g', { class: 'arrow' + (sel ? ' selected' : ''), 'data-arrow': rt.id, opacity: arrowVis(v, rt.type) === 'fade' ? 0.25 : null });
+      g.append(svg('path', { class: 'arrow-hit', d: pathD(rt.points, () => null) }));
+      // Split the route into runs: normal runs are solid lines; runs through a card are dashed with a halo.
+      const cross = new Set(rt.crossing);
+      let start = 0;
+      const runs = [];
+      for (let s = 1; s <= rt.points.length - 1; s++) {
+        if (s === rt.points.length - 1 || cross.has(s) !== cross.has(start)) { runs.push({ from: start, to: s, crossing: cross.has(start) }); start = s; }
+      }
+      runs.forEach((run, ri) => {
+        const pts = rt.points.slice(run.from, run.to + 1);
+        const d = pathD(pts, i => rt.hops[run.from + i]);
+        const last = ri === runs.length - 1;
+        if (run.crossing) g.append(svg('path', { class: 'arrow-halo', d }));
+        g.append(svg('path', {
+          class: 'arrow-line' + (run.crossing ? ' crossing' : ''), d, stroke: t.color,
+          'stroke-dasharray': run.crossing ? '5 4' : DASH[t.dash], 'marker-end': last ? `url(#ah-${t.id})` : null
+        }));
+      });
+      g.append(svg('title', {}, `${t.name}: ${cardTitle(rt.from)} → ${cardTitle(rt.to)}` + (rt.crossing.length ? ' (passes over a card: there is no free way around it)' : '')));
+      layer.append(g);
+    }
+    return layer;
+  }
+  const cardTitle = id => M.card(doc, id)?.values[doc.properties[0].id] || 'Untitled';
+
   function renderSelection() {
     for (const el of canvas.querySelectorAll('.card')) el.classList.toggle('selected', selected.has(el.dataset.id));
     renderStatus();
@@ -172,6 +244,8 @@
     const v = view();
     const parts = [layout.visible.length === doc.cards.length ? doc.cards.length + ' cards' : layout.visible.length + ' of ' + doc.cards.length + ' cards shown'];
     if (selected.size) parts.push(selected.size + ' selected');
+    if (doc.connections.length) parts.push(doc.connections.length + ' arrow' + (doc.connections.length > 1 ? 's' : ''));
+    if (arrowCrossings) parts.push('⚠ ' + arrowCrossings + ' arrow' + (arrowCrossings > 1 ? 's pass' : ' passes') + ' over a card (drawn dashed)');
     const tp = M.prop(doc, v.total);
     if (tp && selected.size > 1) {
       const sum = [...selected].map(id => M.card(doc, id)?.values[tp.id]).filter(n => typeof n === 'number').reduce((a, b) => a + b, 0);
@@ -218,8 +292,12 @@
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     closeMenu();
+    const arrowEl = e.target.closest('[data-arrow]');
+    if (arrowEl) { selectArrow(arrowEl.dataset.arrow); return; }
+    if (selectedArrow) { selectedArrow = null; renderBoard(); renderPane(); }
     const cardEl = e.target.closest('.card');
     if (cardEl && cardEl.querySelector('[contenteditable=true]')) return;
+    if (e.target.closest('.connector')) return startConnect(e, cardEl.dataset.id);
     const handle = e.target.closest('.handle');
     if (handle) return startResize(e, cardEl.dataset.id, handle.dataset.edge);
     if (cardEl) return startCardDrag(e, cardEl.dataset.id);
@@ -243,6 +321,8 @@
     if (boxEl) addCardInBox(layout.boxes.get(boxEl.dataset.box), toLayout(e));
   });
   canvas.addEventListener('contextmenu', e => {
+    const arrowEl = e.target.closest('[data-arrow]');
+    if (arrowEl) { e.preventDefault(); selectArrow(arrowEl.dataset.arrow); arrowMenu(e, arrowEl.dataset.arrow); return; }
     const head = e.target.closest('.colhead,.rowhead');
     const cardEl = e.target.closest('.card');
     if (head) { e.preventDefault(); headerMenu(e, head.dataset.axis, head.dataset.key); }
@@ -265,6 +345,82 @@
       col: L.colIndexAt(layout, start.x), row: L.rowIndexAt(layout, start.y) };
     canvas.setPointerCapture(e.pointerId);
   }
+  function selectArrow(id) {
+    selectedArrow = id;
+    selected.clear();
+    renderBoard(); renderPane();
+  }
+  // The card whose solid part is under a point; plain cards win over the area of a two-way card.
+  function cardAt(p) {
+    let hit = null;
+    for (const [id, r] of layout.cards) {
+      const s = L.solid(r);
+      if (p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h && (!hit || !r.head)) hit = id;
+    }
+    return hit;
+  }
+  // Drawing an arrow: drag from a card's connector dot to another card, or to an empty spot in a box
+  // to create a new card there that the arrow points to.
+  function startConnect(e, id) {
+    const r = L.solid(layout.cards.get(id));
+    const from = { x: r.x + r.w, y: r.y + r.h / 2 };
+    const line = svg('line', { class: 'arrow-draft', x1: from.x, y1: from.y, x2: from.x, y2: from.y });
+    const layer = svg('svg', { class: 'arrows draft', width: layout.width, height: layout.height }, line);
+    canvas.append(layer);
+    drag = { kind: 'connect', from: id, start: toLayout(e), moved: false, line, layer, target: null };
+    canvas.setPointerCapture(e.pointerId);
+  }
+  function moveConnect(p) {
+    drag.line.setAttribute('x2', p.x);
+    drag.line.setAttribute('y2', p.y);
+    const target = cardAt(p);
+    if (target !== drag.target) {
+      canvas.querySelector('.card.connect-target')?.classList.remove('connect-target');
+      if (target && target !== drag.from) canvas.querySelector(`.card[data-id="${CSS.escape(target)}"]`)?.classList.add('connect-target');
+      drag.target = target;
+    }
+  }
+  function finishConnect(d, p) {
+    d.layer.remove();
+    const type = view().arrowType;
+    const target = cardAt(p);
+    if (target && target !== d.from) {
+      let k;
+      change(doc => { k = M.addConnection(doc, d.from, target, type); });
+      if (k) { selectedArrow = k.id; selected.clear(); renderBoard(); renderPane(); }
+      return;
+    }
+    const box = L.boxAt(layout, p.x, p.y);
+    if (!box) { renderBoard(); return; }
+    let created;
+    change(doc => {
+      const values = {};
+      if (layout.xp) values[layout.xp.id] = Q.keyToValue(layout.xp, box.xk);
+      if (layout.yp) values[layout.yp.id] = Q.keyToValue(layout.yp, box.yk);
+      created = M.addCard(doc, values);
+      if (view().inBox === 'manual') M.setPosition(view(), created.id, L.placeInBox(layout, box, p.x - box.x - 20, p.y - box.y - 20));
+      M.addConnection(doc, d.from, created.id, type);
+    });
+    selected = new Set([created.id]);
+    renderSelection(); renderPane();
+    editTitleInline(created.id);
+  }
+  function arrowMenu(e, id) {
+    const k = doc.connections.find(x => x.id === id);
+    if (!k) return;
+    showMenu(e.clientX, e.clientY, [
+      ...doc.connectionTypes.map(t => ({ label: (t.id === k.type ? '✓ ' : '   ') + t.name, action: () => change(doc => M.setConnectionType(doc, id, t.id)) })),
+      '-',
+      { label: 'Reverse direction', action: () => change(doc => M.reverseConnection(doc, id)) },
+      { label: 'Delete arrow', action: () => deleteArrow(id) }
+    ]);
+  }
+  function deleteArrow(id) {
+    change(doc => M.deleteConnections(doc, [id]));
+    selectedArrow = null;
+    renderBoard(); renderPane();
+  }
+
   function startResize(e, id, edge) {
     if (!selected.has(id) || selected.size > 1) { selected = new Set([id]); renderSelection(); renderPane(); }
     const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
@@ -320,11 +476,13 @@
     if (!drag.moved && Math.hypot(dx, dy) * zoom < 4) return;
     drag.moved = true;
     if (drag.kind === 'resize') { moveResize(p); autoScroll(e); return; }
+    if (drag.kind === 'connect') { moveConnect(p); autoScroll(e); return; }
     if (drag.kind === 'card') {
       for (const id of drag.ids) {
         const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
         if (el) { el.classList.add('dragging'); el.style.transform = `translate(${dx}px,${dy}px)`; }
       }
+      canvas.querySelector('.arrows')?.classList.add('moving');
       const box = L.boxAt(layout, p.x, p.y);
       if (box?.key !== drag.target?.key) {
         canvas.querySelector('.box.drop-target')?.classList.remove('drop-target');
@@ -360,6 +518,7 @@
     const d = drag;
     drag = null;
     if (d.kind === 'marquee') { d.el?.remove(); renderPane(); return; }
+    if (d.kind === 'connect') { if (!d.moved || cancelled) { d.layer.remove(); return; } return finishConnect(d, toLayout(e)); }
     if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }
     const p = toLayout(e);
     if (d.kind === 'head') return dropHeader(d);
@@ -710,7 +869,47 @@
   // ---------- right-hand pane ----------
   function renderPane() {
     const sel = [...selected].map(id => M.card(doc, id)).filter(Boolean);
-    pane.replaceChildren(...(sel.length ? cardEditor(sel) : settings()));
+    const arrow = selectedArrow && doc.connections.find(k => k.id === selectedArrow);
+    if (selectedArrow && !arrow) selectedArrow = null;
+    pane.replaceChildren(...(arrow ? arrowEditor(arrow) : sel.length ? cardEditor(sel) : settings()));
+  }
+
+  function arrowEditor(k) {
+    const goTo = id => () => { selectedArrow = null; selected = new Set([id]); renderBoard(); renderPane(); };
+    return [h('section', { class: 'editor' },
+      h('h3', {}, 'Arrow', h('button', { class: 'link', title: 'Close (Esc)', onclick: () => { selectedArrow = null; renderBoard(); renderPane(); } }, 'Done')),
+      h('div', { class: 'field' }, h('span', { class: 'name' }, 'From'), h('button', { class: 'link', style: { textAlign: 'left' }, onclick: goTo(k.from) }, cardTitle(k.from))),
+      h('div', { class: 'field' }, h('span', { class: 'name' }, 'To'), h('button', { class: 'link', style: { textAlign: 'left' }, onclick: goTo(k.to) }, cardTitle(k.to))),
+      h('div', { class: 'field' }, h('span', { class: 'name' }, 'Type'),
+        h('select', { onchange: e => change(doc => M.setConnectionType(doc, k.id, e.target.value)) },
+          doc.connectionTypes.map(t => h('option', { value: t.id, selected: t.id === k.type }, t.name)))),
+      h('div', { class: 'actions' },
+        h('button', { onclick: () => change(doc => M.reverseConnection(doc, k.id)) }, 'Reverse'),
+        h('button', { class: 'danger', onclick: () => deleteArrow(k.id) }, 'Delete')))];
+  }
+
+  function arrowsSection(v) {
+    const rows = doc.connectionTypes.map(t => h('div', { class: 'arrowtype' },
+      h('input', { type: 'color', value: t.color, title: 'Colour', onchange: e => change(doc => M.updateConnectionType(doc, t.id, { color: e.target.value })) }),
+      h('button', { class: 'link', title: 'Rename or delete', onclick: e => showMenu(e.clientX, e.clientY, [
+        { label: 'Rename…', action: async () => { const n = await ask('Rename arrow type', t.name); if (n) change(doc => M.updateConnectionType(doc, t.id, { name: n })); } },
+        { label: 'Line: solid', action: () => change(doc => M.updateConnectionType(doc, t.id, { dash: 'solid' })) },
+        { label: 'Line: dashed', action: () => change(doc => M.updateConnectionType(doc, t.id, { dash: 'dashed' })) },
+        { label: 'Line: dotted', action: () => change(doc => M.updateConnectionType(doc, t.id, { dash: 'dotted' })) },
+        '-',
+        { label: 'Delete type and its arrows', disabled: doc.connectionTypes.length < 2, action: () => change(doc => M.deleteConnectionType(doc, t.id)) }
+      ]) }, t.name),
+      h('select', { title: 'Show, fade or hide ' + t.name + ' arrows in this view', onchange: e => setView(x => { x.arrows[t.id] = e.target.value; }) },
+        ['show', 'fade', 'hide'].map(o => h('option', { value: o, selected: arrowVis(v, t.id) === o }, o[0].toUpperCase() + o.slice(1))))));
+    return h('section', {}, h('h3', {}, 'Arrows', h('button', { class: 'link small', onclick: async () => {
+      const n = await ask('Name for the new arrow type', '');
+      if (n) change(doc => { const t = M.addConnectionType(doc, n); view().arrowType = t.id; });
+    } }, '+ Type')),
+      rows,
+      h('div', { class: 'row', style: { marginTop: '8px' } }, h('label', {}, 'New'), h('select', { title: 'Type for new arrows', onchange: e => setView(x => { x.arrowType = e.target.value; }) },
+        doc.connectionTypes.map(t => h('option', { value: t.id, selected: t.id === v.arrowType }, t.name + ' arrows'))), h('span')),
+      h('p', { class: 'muted small', style: { margin: '6px 0 0' } }, 'Drag the dot on a card’s right edge to another card. Drop on an empty spot to make a new card.'),
+      arrowCrossings ? h('p', { class: 'small', style: { margin: '6px 0 0', color: 'var(--danger)' } }, '⚠ ' + arrowCrossings + ' arrow' + (arrowCrossings > 1 ? 's' : '') + ' cannot avoid a card and ' + (arrowCrossings > 1 ? 'are' : 'is') + ' drawn dashed there. Moving cards apart gives them a way around.') : null);
   }
 
   const propOptions = (current, filter = () => true, none = 'None') => [
@@ -793,7 +992,7 @@
       h('div', { class: 'chips' }, doc.properties.map(p => h('button', { class: 'chip', title: TYPE_NAMES[p.type] + ' · click to edit', onclick: () => propertyDialog(p.id) }, p.name)),
         h('button', { class: 'chip', onclick: () => propertyDialog(null) }, '+ New')));
 
-    return [viewSection, layoutSection, colorSection, showSection, filterSection, propsSection];
+    return [viewSection, layoutSection, colorSection, showSection, filterSection, arrowsSection(v), propsSection];
   }
 
   function termForm(close) {
@@ -868,11 +1067,20 @@
       }
       return h('div', { class: 'field' }, h('span', { class: 'name', title: 'Edit property', onclick: () => propertyDialog(p.id) }, p.name), input);
     });
+    const links = one ? doc.connections.filter(k => k.from === ids[0] || k.to === ids[0]) : [];
+    const arrows = links.length ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Arrows'),
+      links.map(k => {
+        const out = k.from === ids[0], other = out ? k.to : k.from;
+        return h('div', { class: 'term' },
+          h('button', { class: 'link', style: { textAlign: 'left' }, title: 'Select this arrow', onclick: () => selectArrow(k.id) },
+            (out ? '→ ' : '← ') + cardTitle(other) + ' · ' + (M.arrowType(doc, k.type)?.name || '')),
+          h('button', { title: 'Delete arrow', onclick: () => deleteArrow(k.id) }, '×'));
+      })) : null;
     const notes = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Notes'),
       h('textarea', { value: cards[0].notes, placeholder: 'Notes for this card', onchange: e => change(doc => { M.card(doc, ids[0]).notes = e.target.value; }, { pane: false }) })) : null;
     return [h('section', { class: 'editor' },
       h('h3', {}, one ? 'Card' : cards.length + ' cards', h('button', { class: 'link', title: 'Close (Esc)', onclick: () => { selected.clear(); renderSelection(); renderPane(); } }, 'Done')),
-      fields, notes,
+      fields, notes, arrows,
       h('button', { class: 'link', style: { marginBottom: '10px' }, onclick: () => propertyDialog(null) }, '+ Add property'),
       h('div', { class: 'actions' },
         h('button', { onclick: duplicateSelected }, 'Duplicate'),
@@ -937,8 +1145,15 @@
     else if (mod && (k === '=' || k === '+')) { e.preventDefault(); setZoom(zoom * 1.2); }
     else if (mod && k === '-') { e.preventDefault(); setZoom(zoom / 1.2); }
     else if (mod && k === '0') { e.preventDefault(); zoomFit(); }
-    else if (k === 'delete' || k === 'backspace') { if (selected.size) { e.preventDefault(); deleteSelected(); } }
-    else if (k === 'escape') { closeMenu(); if (selected.size) { selected.clear(); renderSelection(); renderPane(); } }
+    else if (k === 'delete' || k === 'backspace') {
+      if (selectedArrow) { e.preventDefault(); deleteArrow(selectedArrow); }
+      else if (selected.size) { e.preventDefault(); deleteSelected(); }
+    }
+    else if (k === 'escape') {
+      closeMenu();
+      if (selectedArrow) { selectedArrow = null; renderBoard(); renderPane(); }
+      if (selected.size) { selected.clear(); renderSelection(); renderPane(); }
+    }
     else if ((k === 'enter' || k === 'f2') && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
   });
   addEventListener('resize', () => applyZoom());

@@ -64,7 +64,8 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .box.first-row { border-top: 1px solid var(--grid); }
 .box.drop-target { background: var(--soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .box .total { position: absolute; right: 4px; bottom: 4px; }
-.card { background: var(--card); color: var(--ink); border-radius: 8px; box-shadow: var(--shadow); padding: 8px 10px; cursor: default; display: flex; flex-direction: column; gap: 2px; overflow: hidden; border: 1px solid #00000014; }
+.card { background: var(--card); color: var(--ink); border-radius: 8px; box-shadow: var(--shadow); padding: 8px 10px; cursor: default; display: flex; flex-direction: column; gap: 2px; overflow: visible; border: 1px solid #00000014; }
+.card .field, .card .title { max-width: 100%; }
 .card.colored { color: #252722; }
 .card.selected { outline: 2.5px solid var(--accent); outline-offset: 1px; }
 .card.dragging { opacity: .85; z-index: 10; box-shadow: 0 6px 18px #0000003a; cursor: grabbing; }
@@ -93,6 +94,22 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .handle-t { top: 0; } .handle-b { bottom: 0; }
 .handle-t::after, .handle-b::after { left: 35%; right: 35%; height: 4px; }
 .handle-t::after { top: 2px; } .handle-b::after { bottom: 2px; }
+/* Arrows: drawn above cards; routes avoid cards, and any part that cannot is dashed with a halo. */
+.arrows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 6; }
+.arrows.moving { opacity: .2; }
+.arrow-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+.arrow-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.arrow-halo { fill: none; stroke: var(--box); stroke-width: 8; stroke-linecap: round; opacity: .95; pointer-events: none; }
+.arrow-line.crossing { stroke-width: 2.2; }
+.arrow:hover .arrow-line { stroke-width: 3; }
+.arrow.selected .arrow-line { stroke-width: 3.5; filter: drop-shadow(0 0 2px var(--accent)); }
+.arrow-draft { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
+.connector { position: absolute; right: -17px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--panel); border: 2px solid var(--accent); cursor: crosshair; opacity: 0; z-index: 3; pointer-events: auto; }
+.card:hover .connector, .card.selected .connector { opacity: 1; }
+.card.connect-target { outline: 2.5px dashed var(--accent); outline-offset: 2px; }
+.arrowtype { display: grid; grid-template-columns: 26px 1fr 84px; gap: 6px; align-items: center; margin-bottom: 5px; }
+.arrowtype input[type=color] { width: 24px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 4px; }
+.arrowtype .link { text-align: left; color: var(--ink); }
 .marquee { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); z-index: 20; pointer-events: none; }
 .empty-hint { position: absolute; color: var(--muted); font-size: 13px; pointer-events: none; text-align: center; }
 

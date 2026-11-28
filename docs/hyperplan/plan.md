@@ -108,6 +108,8 @@ Out of scope throughout: Charts, the Table view, plan-level Notes, and a separat
 
 **Phase 3:**
 - Connections with types, drawing and the routed arrows of 2.3; Show/fade/hide connections by type.
+  *Done:* arrow types (name, colour, line style), drawing from a card's connector dot (or to an empty spot to create a card), selecting, reversing, retyping and deleting, show/fade/hide per view, arrows listed in the card editor. Routing is our own A* over gutters (libavoid-js not needed so far): it avoids cards, prefers box borders, separates parallel arrows into lanes, hops over crossings, and draws any unavoidable pass over a card dashed with a halo, counted in the status bar.
+  *Still to do:* re-routing live while dragging (arrows fade during a drag and re-route on drop); arrows into the same side of a card share one entry point.
 - Layout by connection; Explore Connections.
 - Propagate Property (sum/max/min, critical path).
 - Performance work for up to 10k cards (virtualised boxes, worker routing).

@@ -5,6 +5,7 @@ const assert = require('assert/strict');
 const M = require('../board/board-model.js');
 const Q = require('../board/board-query.js');
 const L = require('../board/board-layout.js');
+const R = require('../board/board-router.js');
 const IO = require('../board/board-io.js');
 
 let passed = 0;
@@ -348,6 +349,107 @@ test('ranges span bins; moving keeps exact days; stretching keeps the unchanged 
   assert.equal(Q.shiftValue(due, lay.xKeys, '2026-12-02', 1, 1, 2), '2026-12-16');
   // Dropping a dateless card into a week gives it that week's Monday.
   assert.equal(Q.keyToValue(due, '2026-W50'), '2026-12-07');
+});
+
+// ---- Arrows ----
+const hits = (a, b, r) => a.y === b.y
+  ? a.y > r.y && a.y < r.y + r.h && Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.w
+  : a.x > r.x && a.x < r.x + r.w && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.h;
+function checkRoutes(lay, routes) {
+  for (const rt of routes) {
+    const pts = rt.points;
+    for (let s = 0; s < pts.length - 1; s++) {
+      assert.ok(pts[s].x === pts[s + 1].x || pts[s].y === pts[s + 1].y, 'segments are horizontal or vertical');
+      const through = [...lay.cards].filter(([id, r]) => id !== rt.from && id !== rt.to && hits(pts[s], pts[s + 1], L.solid(r)));
+      assert.equal(through.length > 0, rt.crossing.includes(s), 'a segment is flagged exactly when it passes through a card');
+    }
+    const onEdge = (p, r) => (p.x === r.x || p.x === r.x + r.w) && p.y >= r.y && p.y <= r.y + r.h || (p.y === r.y || p.y === r.y + r.h) && p.x >= r.x && p.x <= r.x + r.w;
+    assert.ok(onEdge(pts[0], L.solid(lay.cards.get(rt.from))), 'starts on the edge of its card');
+    assert.ok(onEdge(pts[pts.length - 1], L.solid(lay.cards.get(rt.to))), 'ends on the edge of its card');
+  }
+}
+
+test('arrows: model keeps them consistent', () => {
+  const doc = M.sample();
+  const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;
+  const n = doc.connections.length;
+  assert.equal(M.addConnection(doc, a, a, 'before'), null, 'no arrow to itself');
+  const k = M.addConnection(doc, a, b, 'before');
+  assert.equal(M.addConnection(doc, a, b, 'before'), k, 'no duplicate of the same type');
+  M.reverseConnection(doc, k.id);
+  assert.deepEqual([k.from, k.to], [b, a]);
+  M.deleteCards(doc, [a]);
+  assert.equal(doc.connections.length, n, 'deleting a card removes its arrows');
+  M.deleteConnectionType(doc, 'relates');
+  assert.ok(doc.connections.every(x => x.type !== 'relates'));
+  const bad = M.clone(doc);
+  bad.connections.push({ id: 'x', type: 'before', from: 'missing', to: b });
+  assert.equal(M.validate(bad).connections.length, doc.connections.length, 'dangling arrows are dropped on load');
+});
+
+test('arrows route around cards on the sample views', () => {
+  const doc = M.sample();
+  for (const v of doc.views) {
+    const lay = L.compute(doc, v);
+    const { routes, crossing } = R.route(lay, doc.connections);
+    assert.equal(routes.length, doc.connections.length);
+    assert.equal(crossing, 0, 'sample arrows never need to cross a card');
+    checkRoutes(lay, routes);
+  }
+});
+
+test('arrows on a crowded board stay out of cards', () => {
+  const doc = M.sample();
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const extra = [];
+  for (const s of status.values) for (const p of who.values) for (let i = 0; i < 3; i++) extra.push(M.addCard(doc, { title: s + p + i, [status.id]: s, [who.id]: p }));
+  for (let i = 0; i < extra.length; i += 5) M.addConnection(doc, extra[i].id, extra[(i * 7 + 11) % extra.length].id, 'before');
+  const lay = L.compute(doc, M.activeView(doc));
+  const { routes, crossing } = R.route(lay, doc.connections);
+  assert.equal(crossing, 0);
+  checkRoutes(lay, routes);
+});
+
+test('an arrow from a boxed-in card is flagged where it crosses', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  view.y = null; view.x = null; // one big box, manual positions
+  const lay0 = L.compute(doc, view), W = lay0.cardW, H = lay0.cardH;
+  const center = M.addCard(doc, { title: 'center' });
+  M.setPosition(view, center.id, { dx: 400, dy: 400 });
+  for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+    const c = M.addCard(doc, { title: 'wall' });
+    M.setPosition(view, c.id, { dx: 400 + dx * W, dy: 400 + dy * H });
+  }
+  const far = titled(doc, 'Write tests');
+  M.addConnection(doc, center.id, far.id, 'before');
+  const lay = L.compute(doc, view);
+  const { routes, crossing } = R.route(lay, doc.connections);
+  assert.equal(crossing, 1, 'exactly the boxed-in arrow crosses');
+  checkRoutes(lay, routes);
+});
+
+test('parallel arrows sharing a gutter get separate lanes', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const a1 = M.addCard(doc, { title: 'a1', [status.id]: 'todo', [who.id]: 'Charlie' });
+  const a2 = M.addCard(doc, { title: 'a2', [status.id]: 'todo', [who.id]: 'Charlie' });
+  const b1 = M.addCard(doc, { title: 'b1', [status.id]: 'blocked', [who.id]: 'Alice' });
+  const b2 = M.addCard(doc, { title: 'b2', [status.id]: 'blocked', [who.id]: 'Bob' });
+  doc.connections = [];
+  M.addConnection(doc, a1.id, b1.id, 'before');
+  M.addConnection(doc, a2.id, b2.id, 'before');
+  const lay = L.compute(doc, view);
+  const { routes } = R.route(lay, doc.connections);
+  const segs = rt => rt.points.slice(0, -1).map((p, s) => ({ p, q: rt.points[s + 1] }));
+  // No two arrows share any stretch of the same line.
+  for (const s1 of segs(routes[0])) for (const s2 of segs(routes[1])) {
+    const sameH = s1.p.y === s1.q.y && s2.p.y === s2.q.y && s1.p.y === s2.p.y;
+    const sameV = s1.p.x === s1.q.x && s2.p.x === s2.q.x && s1.p.x === s2.p.x;
+    const overlap = (a, b, c, d) => Math.min(Math.max(a, b), Math.max(c, d)) - Math.max(Math.min(a, b), Math.min(c, d)) > 1;
+    assert.ok(!(sameH && overlap(s1.p.x, s1.q.x, s2.p.x, s2.q.x)) && !(sameV && overlap(s1.p.y, s1.q.y, s2.p.y, s2.q.y)), 'no shared stretch');
+  }
 });
 
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));

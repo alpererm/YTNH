@@ -60,7 +60,7 @@ const BoardIO = (() => {
     if (!rows.length) throw Error('The CSV file is empty.');
     const header = rows[0].map((h, i) => h.trim() || 'Column ' + (i + 1));
     const body = rows.slice(1);
-    const doc = into || { version: M.VERSION, properties: [], cards: [], views: [], activeView: null };
+    const doc = into || { version: M.VERSION, properties: [], cards: [], views: [], activeView: null, connectionTypes: M.blank().connectionTypes, connections: [] };
     const notesCol = header.findIndex(h => /^notes$/i.test(h));
     const map = [];
     header.forEach((name, i) => {
