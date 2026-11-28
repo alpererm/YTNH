@@ -42,7 +42,7 @@ Get the latest installer from [Releases](https://github.com/alpererm/YTNH/releas
 | Windows | `YTNH_<version>_x64-setup.exe` | Installs for your user account. Needs the Microsoft Edge WebView2 runtime; the installer offers to download it. |
 | macOS (Apple Silicon) | `YTNH_<version>_aarch64.dmg` | Open the disk image and drag YTNH to Applications. |
 
-Installers are not code-signed yet, so Windows SmartScreen, macOS Gatekeeper or company policies may warn about or block them. Windows signing through SignPath Foundation is being set up; see [Code signing policy](#code-signing-policy).
+The Windows installer and app are signed with YTNH's own certificate, which Windows doesn't trust yet, so SmartScreen or company policies may still warn about or block them. The macOS build is ad-hoc signed and not notarized: the first time, right-click YTNH and choose Open. See [Code signing and privacy](#code-signing-and-privacy).
 
 ## Your data
 
@@ -50,13 +50,11 @@ Your library is a single `.ytnh` file in a folder you choose, such as a OneDrive
 
 YTNH doesn't send your data anywhere. It only goes online when you ask it to, for example to download an image from a web address you insert.
 
-## Code signing policy
+## Code signing and privacy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
-
-Windows releases are built from this repository by GitHub Actions and signed only
-after manual approval. Team roles, what is signed and the privacy policy are in the
-[code signing policy](CODE_SIGNING_POLICY.md).
+Releases are built from this repository by GitHub Actions. What is signed, who
+maintains the project and the privacy policy are in
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ## Build from source
 
