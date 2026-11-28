@@ -107,7 +107,12 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .arrow:hover .arrow-line { stroke-width: 3; }
 .arrow.selected .arrow-line { stroke-width: 3.5; filter: drop-shadow(0 0 2px var(--accent)); }
 .arrow-draft { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
-.connector { position: absolute; right: -17px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--panel); border: 2px solid var(--accent); cursor: crosshair; opacity: 0; z-index: 3; pointer-events: auto; }
+/* Connector dots on all four edges (#76), above the arrows so an existing arrow never hides them (#77). */
+.connector { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); border: 2px solid var(--accent); cursor: crosshair; opacity: 0; z-index: 8; pointer-events: auto; }
+.connector.c-r { right: -17px; top: 50%; margin-top: -7px; }
+.connector.c-l { left: -17px; top: 50%; margin-top: -7px; }
+.connector.c-t { top: -17px; left: 50%; margin-left: -7px; }
+.connector.c-b { bottom: -17px; left: 50%; margin-left: -7px; }
 .card:hover .connector, .card.selected .connector { opacity: 1; }
 .card.connect-target { outline: 2.5px dashed var(--accent); outline-offset: 2px; }
 .card .calc { position: absolute; right: 6px; bottom: 5px; font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 5px; background: #ffffffb0; color: #3d5a80; white-space: nowrap; }

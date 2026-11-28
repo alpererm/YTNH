@@ -83,8 +83,8 @@ const BoardModel = (() => {
 
   const DASHES = ['solid', 'dashed', 'dotted'];
   const defaultArrowTypes = () => [
-    { id: 'before', name: 'Before', color: '#3d5a80', dash: 'solid' },
-    { id: 'relates', name: 'Relates to', color: '#8a8f86', dash: 'dashed' }
+    { id: 'before', name: 'Before', color: '#3d5a80', dash: 'solid', heads: 'one' },
+    { id: 'relates', name: 'Relates to', color: '#8a8f86', dash: 'dashed', heads: 'one' }
   ];
 
   function blank() {
@@ -189,10 +189,12 @@ const BoardModel = (() => {
       t.name = String(t.name || 'Arrow');
       t.color = /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#3d5a80';
       if (!DASHES.includes(t.dash)) t.dash = 'solid';
+      t.heads = t.heads === 'both' ? 'both' : 'one';
     }
     if (!doc.connectionTypes.length) doc.connectionTypes = defaultArrowTypes();
     doc.connections = (Array.isArray(doc.connections) ? doc.connections : [])
       .filter(c => record(c) && typeof c.id === 'string' && cardIds.has(c.from) && cardIds.has(c.to) && c.from !== c.to && doc.connectionTypes.some(t => t.id === c.type));
+    for (const k of doc.connections) setConnectionSides(k, { fromSide: k.fromSide ?? null, toSide: k.toSide ?? null });
     for (const v of doc.views) {
       v.arrows = record(v.arrows) ? v.arrows : {};
       for (const k of Object.keys(v.arrows)) if (!['show', 'fade', 'hide'].includes(v.arrows[k])) delete v.arrows[k];
@@ -355,20 +357,33 @@ const BoardModel = (() => {
 
   // ---- Arrows ----
   const arrowType = (doc, id) => doc.connectionTypes.find(t => t.id === id) || null;
-  function addConnection(doc, from, to, type) {
+  // Sides an arrow leaves from / enters at (#76): right, left, bottom, top; missing = chosen automatically.
+  const SIDES = ['r', 'l', 'b', 't'];
+  function addConnection(doc, from, to, type, sides = {}) {
     if (from === to || !card(doc, from) || !card(doc, to)) return null;
     type = arrowType(doc, type) ? type : doc.connectionTypes[0].id;
     const existing = doc.connections.find(k => k.from === from && k.to === to && k.type === type);
     if (existing) return existing;
     const k = { id: uid('a'), type, from, to };
+    setConnectionSides(k, sides);
     doc.connections.push(k);
     return k;
   }
+  function setConnectionSides(k, { fromSide, toSide } = {}) {
+    if (fromSide !== undefined) { if (SIDES.includes(fromSide)) k.fromSide = fromSide; else delete k.fromSide; }
+    if (toSide !== undefined) { if (SIDES.includes(toSide)) k.toSide = toSide; else delete k.toSide; }
+  }
   function deleteConnections(doc, ids) { const gone = new Set(ids); doc.connections = doc.connections.filter(k => !gone.has(k.id)); }
-  function reverseConnection(doc, id) { const k = doc.connections.find(x => x.id === id); if (k) [k.from, k.to] = [k.to, k.from]; }
+  function reverseConnection(doc, id) {
+    const k = doc.connections.find(x => x.id === id);
+    if (!k) return;
+    [k.from, k.to] = [k.to, k.from];
+    const [fs, ts] = [k.fromSide, k.toSide];
+    setConnectionSides(k, { fromSide: ts ?? null, toSide: fs ?? null });
+  }
   function setConnectionType(doc, id, type) { const k = doc.connections.find(x => x.id === id); if (k && arrowType(doc, type)) k.type = type; }
   function addConnectionType(doc, name) {
-    const t = { id: uid('t'), name, color: PALETTE_ARROWS[doc.connectionTypes.length % PALETTE_ARROWS.length], dash: 'solid' };
+    const t = { id: uid('t'), name, color: PALETTE_ARROWS[doc.connectionTypes.length % PALETTE_ARROWS.length], dash: 'solid', heads: 'one' };
     doc.connectionTypes.push(t);
     return t;
   }
@@ -378,6 +393,7 @@ const BoardModel = (() => {
     if (patch.name !== undefined && String(patch.name).trim()) t.name = String(patch.name).trim();
     if (patch.color !== undefined && /^#[0-9a-f]{6}$/i.test(patch.color)) t.color = patch.color;
     if (patch.dash !== undefined && DASHES.includes(patch.dash)) t.dash = patch.dash;
+    if (patch.heads !== undefined) t.heads = patch.heads === 'both' ? 'both' : 'one'; // #78
   }
   function deleteConnectionType(doc, id) {
     if (doc.connectionTypes.length < 2) return;
@@ -417,7 +433,7 @@ const BoardModel = (() => {
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,
     linkName, normalizeUrl, addLink, removeLink, setImage,
-    DASHES, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
+    DASHES, SIDES, setConnectionSides, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
     addConnectionType, updateConnectionType, deleteConnectionType
   };
 })();

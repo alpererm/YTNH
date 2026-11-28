@@ -104,7 +104,7 @@ const BoardExport = (() => {
           const d = R.pathD(rt.points.slice(run.from, run.to + 1), k => rt.hops[run.from + k]);
           if (run.crossing) out.push(`<path d="${d}" fill="none" stroke="${C.box}" stroke-width="8" stroke-linecap="round"/>`);
           const dash = run.crossing ? '5 4' : DASH[t.dash];
-          out.push(`<path d="${d}" fill="none" stroke="${t.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${i === runs.length - 1 ? ` marker-end="url(#ah-${esc(t.id)})"` : ''}/>`);
+          out.push(`<path d="${d}" fill="none" stroke="${t.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${i === runs.length - 1 ? ` marker-end="url(#ah-${esc(t.id)})"` : ''}${i === 0 && t.heads === 'both' ? ` marker-start="url(#ah-${esc(t.id)})"` : ''}/>`);
         });
         out.push('</g>');
       }

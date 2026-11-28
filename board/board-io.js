@@ -184,7 +184,7 @@ const BoardIO = (() => {
 
     const STYLE = { 0: 'solid', 1: 'dashed', 2: 'dashed', 3: 'dotted' };
     doc.connectionTypes = kids(child(root, 'connection_types'), 'connection_type').map((t, i) => ({
-      id: 't' + i, name: dec(t.attrs.name) || 'Arrow ' + (i + 1), color: rgbHex(t.attrs.color) || '#3d5a80', dash: STYLE[t.attrs.style] || 'solid'
+      id: 't' + i, name: dec(t.attrs.name) || 'Arrow ' + (i + 1), color: rgbHex(t.attrs.color) || '#3d5a80', dash: STYLE[t.attrs.style] || 'solid', heads: 'one'
     }));
     if (!doc.connectionTypes.length) doc.connectionTypes = M.blank().connectionTypes;
     for (const k of kids(child(root, 'connections'), 'connection')) {

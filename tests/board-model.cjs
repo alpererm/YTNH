@@ -509,6 +509,35 @@ test('#72 an arrow between facing cards with nothing in between is one straight 
   checkRoutes(lay2, [r2]);
 });
 
+test('#76 #77 #78 arrow sides, several arrows from one card, both-ends arrowheads', () => {
+  const doc = M.sample();
+  const lay = L.compute(doc, M.activeView(doc));
+  const api = titled(doc, 'Build API'), tests = titled(doc, 'Write tests'), review = titled(doc, 'Review copy');
+  // #77: a card that already has an outgoing arrow can get another one.
+  const before = doc.connections.length;
+  const k = M.addConnection(doc, api.id, review.id, 'before', { fromSide: 't', toSide: 'r' });
+  assert.equal(doc.connections.length, before + 1);
+  assert.deepEqual([k.fromSide, k.toSide], ['t', 'r']);
+  // #76: the route leaves from the chosen side and enters at the chosen side.
+  const rt = R.route(lay, [k]).routes[0];
+  const a = L.solid(lay.cards.get(api.id)), b = L.solid(lay.cards.get(review.id));
+  assert.equal(rt.points[0].y, a.y, 'leaves from the top');
+  assert.equal(rt.points[rt.points.length - 1].x, b.x + b.w, 'enters at the right side');
+  M.reverseConnection(doc, k.id);
+  assert.deepEqual([k.from, k.to, k.fromSide, k.toSide], [review.id, api.id, 'r', 't'], 'reversing swaps the sides too');
+  M.setConnectionSides(k, { fromSide: null });
+  assert.equal(k.fromSide, undefined, 'back to automatic');
+  const bad = M.clone(doc);
+  bad.connections[0].toSide = 'sideways';
+  assert.equal(M.validate(bad).connections[0].toSide, undefined);
+  // #78
+  M.updateConnectionType(doc, 'before', { heads: 'both' });
+  assert.equal(M.arrowType(doc, 'before').heads, 'both');
+  const X = require('../board/board-export.js');
+  assert.ok(X.toSVG(doc, M.activeView(doc)).includes('marker-start='));
+  void tests;
+});
+
 // ---- Steps along arrows, tracing, calculations ----
 function pertBoard() {
   const doc = M.blank();

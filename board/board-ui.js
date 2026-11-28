@@ -188,7 +188,7 @@
         + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : ''), 'data-id': c.id, 'data-piece': piece },
         content,
         r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
-        h('div', { class: 'connector', title: 'Drag to another card to draw an arrow' }),
+        ['r', 'l', 't', 'b'].map(side => h('div', { class: 'connector c-' + side, 'data-side': side, title: 'Drag to another card to draw an arrow from this side' })),
         handles.map(edge => h('div', { class: 'handle handle-' + edge, 'data-edge': edge, title: edge === 'l' || edge === 'r' ? 'Drag to stretch across columns' : 'Drag to stretch across rows' })));
       if (color) el.style.background = color;
       place(el, r);
@@ -305,7 +305,8 @@
         const crit = calcResult?.criticalArrows?.has(rt.id);
         g.append(svg('path', {
           class: 'arrow-line' + (run.crossing ? ' crossing' : '') + (crit ? ' critical' : ''), d, stroke: crit ? 'var(--danger)' : t.color,
-          'stroke-dasharray': run.crossing ? '5 4' : DASH[t.dash], 'marker-end': last ? `url(#ah-${t.id})` : null
+          'stroke-dasharray': run.crossing ? '5 4' : DASH[t.dash], 'marker-end': last ? `url(#ah-${t.id})` : null,
+          'marker-start': ri === 0 && t.heads === 'both' ? `url(#ah-${t.id})` : null // #78
         }));
       });
       g.append(svg('title', {}, `${t.name}: ${cardTitle(rt.from)} → ${cardTitle(rt.to)}` + (rt.crossing.length ? ' (passes over a card: there is no free way around it)' : '')));
@@ -383,7 +384,8 @@
     if (selectedArrow) { selectedArrow = null; renderBoard(); renderPane(); }
     const cardEl = e.target.closest('.card');
     if (cardEl && cardEl.querySelector('[contenteditable=true]')) return;
-    if (e.target.closest('.connector')) return startConnect(e, cardEl.dataset.id, cardEl.dataset.piece);
+    const dot = e.target.closest('.connector');
+    if (dot) return startConnect(e, cardEl.dataset.id, cardEl.dataset.piece, dot.dataset.side);
     const handle = e.target.closest('.handle');
     if (handle) return startResize(e, cardEl.dataset.id, handle.dataset.edge, cardEl.dataset.piece);
     if (cardEl) return startCardDrag(e, cardEl.dataset.id, cardEl.dataset.piece);
@@ -460,13 +462,13 @@
   }
   // Drawing an arrow: drag from a card's connector dot to another card, or to an empty spot in a box
   // to create a new card there that the arrow points to.
-  function startConnect(e, id, piece = id) {
+  function startConnect(e, id, piece = id, side = 'r') {
     const r = L.solid(layout.cards.get(piece) || layout.cards.get(id));
-    const from = { x: r.x + r.w, y: r.y + r.h / 2 };
+    const from = side === 'l' ? { x: r.x, y: r.y + r.h / 2 } : side === 't' ? { x: r.x + r.w / 2, y: r.y } : side === 'b' ? { x: r.x + r.w / 2, y: r.y + r.h } : { x: r.x + r.w, y: r.y + r.h / 2 };
     const line = svg('line', { class: 'arrow-draft', x1: from.x, y1: from.y, x2: from.x, y2: from.y });
     const layer = svg('svg', { class: 'arrows draft', width: layout.width, height: layout.height }, line);
     canvas.append(layer);
-    drag = { kind: 'connect', from: id, start: toLayout(e), moved: false, line, layer, target: null };
+    drag = { kind: 'connect', from: id, fromSide: side, start: toLayout(e), moved: false, line, layer, target: null };
     capture(e);
   }
   function moveConnect(p) {
@@ -484,8 +486,11 @@
     const type = view().arrowType;
     const target = cardAt(p);
     if (target && target !== d.from) {
+      // #76: the arrow leaves from the dot's side and enters at the target side nearest the drop point.
+      const hit = [...layout.cards.values()].find(r => r.card === target && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+      const toSide = hit ? [['l', p.x - hit.x], ['r', hit.x + hit.w - p.x], ['t', p.y - hit.y], ['b', hit.y + hit.h - p.y]].sort((a, b) => a[1] - b[1])[0][0] : undefined;
       let k;
-      change(doc => { k = M.addConnection(doc, d.from, target, type); });
+      change(doc => { k = M.addConnection(doc, d.from, target, type, { fromSide: d.fromSide, toSide }); });
       if (k) { selectedArrow = k.id; selected.clear(); renderBoard(); renderPane(); }
       return;
     }
@@ -498,7 +503,7 @@
       if (layout.yp) values[layout.yp.id] = Q.keyToValue(layout.yp, box.yk);
       created = M.addCard(doc, values);
       if (view().inBox === 'manual') M.setPosition(view(), created.id, L.slotFor(layout, box, p.x - 20, p.y - 20));
-      M.addConnection(doc, d.from, created.id, type);
+      M.addConnection(doc, d.from, created.id, type, { fromSide: d.fromSide });
     });
     selected = new Set([created.id]);
     renderSelection(); renderPane();
@@ -1054,6 +1059,10 @@
       h('div', { class: 'field' }, h('span', { class: 'name' }, 'Type'),
         h('select', { onchange: e => change(doc => M.setConnectionType(doc, k.id, e.target.value)) },
           doc.connectionTypes.map(t => h('option', { value: t.id, selected: t.id === k.type }, t.name)))),
+      // #76: which side of each card the arrow leaves from / enters at.
+      ...[['fromSide', 'Leaves from'], ['toSide', 'Enters at']].map(([key, name]) => h('div', { class: 'field' }, h('span', { class: 'name' }, name),
+        h('select', { onchange: e => change(doc => { const x = doc.connections.find(c => c.id === k.id); M.setConnectionSides(x, { [key]: e.target.value || null }); }) },
+          [['', 'Automatic'], ['r', 'Right side'], ['l', 'Left side'], ['t', 'Top'], ['b', 'Bottom']].map(([v, n]) => h('option', { value: v, selected: (k[key] || '') === v }, n))))),
       h('div', { class: 'actions' },
         h('button', { onclick: () => change(doc => M.reverseConnection(doc, k.id)) }, 'Reverse'),
         h('button', { class: 'danger', onclick: () => deleteArrow(k.id) }, 'Delete')))];
@@ -1088,6 +1097,9 @@
         { label: 'Line: solid', action: () => change(doc => M.updateConnectionType(doc, t.id, { dash: 'solid' })) },
         { label: 'Line: dashed', action: () => change(doc => M.updateConnectionType(doc, t.id, { dash: 'dashed' })) },
         { label: 'Line: dotted', action: () => change(doc => M.updateConnectionType(doc, t.id, { dash: 'dotted' })) },
+        '-',
+        { label: (t.heads === 'both' ? '' : '✓ ') + 'Arrowhead at one end', action: () => change(doc => M.updateConnectionType(doc, t.id, { heads: 'one' })) },
+        { label: (t.heads === 'both' ? '✓ ' : '') + 'Arrowheads at both ends', action: () => change(doc => M.updateConnectionType(doc, t.id, { heads: 'both' })) },
         '-',
         { label: 'Delete type and its arrows', disabled: doc.connectionTypes.length < 2, action: () => change(doc => M.deleteConnectionType(doc, t.id)) }
       ]) }, t.name),
