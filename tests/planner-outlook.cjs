@@ -62,7 +62,7 @@ function fixture(count,title){
  assert(!bounded.series[0].dates['2026-04-20']);
  await p.evaluate(()=>installDatabase(createEmptyDatabase()));
  async function normalImport(text,name){
-   await p.locator('#appMenu > summary').click();
+   await p.locator('#appMenu > summary').click();await p.locator('#appSubmenuImport summary').click(); // #68: in ☰ → Import
    const chosen=p.waitForEvent('filechooser');await p.getByRole('button',{name:'Import Outlook Calendar…',exact:true}).click();
    await (await chosen).setFiles({name,mimeType:'text/calendar',buffer:Buffer.from(text)});
    const dialog=p.locator('dialog.outlookPreview');await dialog.waitFor();

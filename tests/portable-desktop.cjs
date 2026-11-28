@@ -108,7 +108,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.evaluate(()=>probe.calls.some(op=>['inspect','auto_snapshot','allow_local','prepare','receive'].includes(op))),false);
  // The retired creation command must be absent, even when viewing a legacy library.
  await page.evaluate(()=>{storage.handle.portable=false;$('appMenu').open=true});
- await page.getByRole('button',{name:'Recover Unsaved Copy…',exact:true}).waitFor();
+ await page.locator('#recoverLibrary').waitFor({state:'attached'}); // inside Backups and Recovery (#68)
  assert.equal(await page.getByRole('button',{name:'Connect handoff folder…',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Receive handoff…',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Convert existing SQLite library…',exact:true}).count(),0);
@@ -154,6 +154,22 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(JSON.parse(await page.evaluate(()=>sessionStorage.getItem('forgot'))),{id:'gone-id'});
  assert.equal(await page.evaluate(()=>storage.handle.id),'new-portable-id','the open library stays open');
  await page.evaluate(()=>{probe.unavailable=false;sessionStorage.removeItem('forgot')});
+ // #68: the ☰ menu groups related commands into submenus that open beside it, like Open Recent.
+ await page.evaluate(()=>{$('appMenu').open=true});
+ const groups=await page.evaluate(()=>Object.fromEntries(['appSubmenuBackups','appSubmenuImport','appSubmenuExport'].map(id=>{const g=$(id);return [g.querySelector('summary').textContent,[...(g.querySelector('.appSubmenuList')||document.querySelector('[data-owner="'+id+'"]')).querySelectorAll('button:not([hidden])')].map(b=>b.textContent.trim())]})));
+ assert.deepEqual(groups['Backups and Recovery'],['Back Up Library…','Restore Earlier Version…','Recover Unsaved Copy…','Automatic Backups…','Forget This Library on This Computer…']);
+ assert.ok(groups['Import'].includes('Import Markdown Folder…')&&groups['Import'].includes('Import Outlook Calendar…'));
+ assert.ok(groups['Export'].includes('Export as JSON…'));
+ assert.equal(await page.evaluate(()=>[...document.querySelectorAll('#appMenu button')].some(b=>b.textContent==='Restore Cold Archive…')),false,'Restore Cold Archive is in the Archive window');
+ assert.equal(await page.evaluate(()=>$('restoreColdArchive')?.closest('#appMenuOffstage')?.hidden),true);
+ const top=await page.evaluate(()=>[...$('libraryToolsMenu').children].filter(c=>!c.hidden).map(c=>c.tagName==='DETAILS'?c.querySelector('summary').textContent+' ›':c.textContent.trim()));
+ assert.deepEqual(top,['Archive…','Backups and Recovery ›','Import ›','Export ›']);
+ await page.locator('#appSubmenuBackups summary').click();
+ await page.waitForFunction(()=>{const l=document.querySelector('.appSubmenuFlyout');return !!l&&l.dataset.owner==='appSubmenuBackups'&&l.getBoundingClientRect().width>0});
+ await page.locator('#appSubmenuImport summary').click();
+ await page.waitForFunction(()=>$('appSubmenuImport').open&&!$('appSubmenuBackups').open); // one submenu at a time
+ await page.evaluate(()=>{$('appMenu').open=false});
+ assert.equal(await page.evaluate(()=>document.querySelectorAll('.appSubmenuFlyout').length),0);
  // Automatic Backups: the current place is preselected; choosing another applies it for this library.
  await page.evaluate(()=>$('backupLocation').click());
  await page.getByRole('heading',{name:'Automatic Backups',exact:true}).waitFor();

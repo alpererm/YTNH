@@ -30,6 +30,7 @@ fn main() {
         "ui-setup.js",
         "commands.js",
         "layout.js",
+        "item-files.js",
         "settings.js",
         "outline-view.js",
         "date-suggestions.js",

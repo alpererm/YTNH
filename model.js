@@ -153,6 +153,7 @@ function validateItem(i){
  if(!Array.isArray(i.codeAliases)||i.codeAliases.some(t=>typeof t!=="string"))throw new Error("Invalid code aliases.");
  if(!TODO_STATUSES.includes(i.status)||typeof i.archived!=="boolean")throw new Error("Invalid item status.");
  if(!Number.isFinite(Date.parse(i.createdAt))||!Number.isFinite(Date.parse(i.updatedAt)))throw new Error("Invalid timestamps.");
+ if(typeof validateFileInfo==='function')validateFileInfo(i.fileInfo);
  if(i.target!==undefined&&(!validTarget(i.target)||(i.type!=="Todo"&&i.target!==null)))throw new Error("Invalid target window: Todos only, with start month no later than end month.");
  if(i.milestone!==undefined&&(!validMilestone(i.milestone)||(i.type!=="Todo"&&i.milestone!==null)))throw new Error("Invalid milestone: Todos only, with a valid ISO Target Week (YYYY-Www).");
  const r=i.recurrence;
@@ -765,7 +766,7 @@ function markdownToEditorHTML(text){
      const heading=line.match(/^(#{1,6}) (.*)$/);
      if(heading){type='h'+heading[1].length;body=heading[2]}
      else if(/^> /.test(line)){type='quote';body=line.slice(2)}
-     else if(/^---\s*$/.test(line)){type='hr';body='';extra='<hr contenteditable="false">'}
+     else if(/^(?:---|\*\*\*)\s*$/.test(line)){type='hr';body='';extra='<hr contenteditable="false">'}
    }
    out.push(`<div data-mdblock="${type}"${attrs}>${extra}${body?mdInlineToEditor(body):'<br>'}</div>`);
  }

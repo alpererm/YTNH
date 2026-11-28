@@ -26,6 +26,25 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&PredefinedMenuItem::quit(app, None)?)
         .build()?;
+    // #68: the same groups as the in-app ☰ menu.
+    let backups = SubmenuBuilder::new(app, "Backups and Recovery")
+        .item(&item(app, "click:exportFile", "Back Up Library…", None)?)
+        .item(&item(app, "click:restoreBackup", "Restore Earlier Version…", None)?)
+        .item(&item(app, "click:recoverLibrary", "Recover Unsaved Copy…", None)?)
+        .separator()
+        .item(&item(app, "click:backupLocation", "Automatic Backups…", None)?)
+        .item(&item(app, "click:forgetLibrary", "Forget This Library on This Computer…", None)?)
+        .build()?;
+    let import = SubmenuBuilder::new(app, "Import")
+        .item(&item(app, "click:importMarkdownFolder", "Markdown Folder…", None)?)
+        .item(&item(app, "text:Import Outlook Calendar…", "Outlook Calendar…", None)?)
+        .item(&item(app, "text:Reimport Outlook Calendar…", "Reimport Outlook Calendar…", None)?)
+        .item(&item(app, "text:Review Duplicate Meetings…", "Review Duplicate Meetings…", None)?)
+        .build()?;
+    let export = SubmenuBuilder::new(app, "Export")
+        .item(&item(app, "click:exportMarkdown", "Note as Markdown…", None)?)
+        .item(&item(app, "click:exportJson", "Library as JSON…", None)?)
+        .build()?;
     let file = SubmenuBuilder::new(app, "File")
         .item(&item(app, "key:Mod+N", "New Note", Some("CmdOrCtrl+N"))?)
         .item(&item(app, "key:Mod+T", "New Todo", Some("CmdOrCtrl+T"))?)
@@ -35,13 +54,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item(app, "click:saveFile", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item(app, "key:Mod+Shift+S", "Save As…", Some("CmdOrCtrl+Shift+S"))?)
-        .item(&item(app, "click:exportFile", "Back Up Library…", None)?)
-        .separator()
-        .item(&item(app, "click:importMarkdownFolder", "Import Markdown Folder…", None)?)
-        .item(&item(app, "text:Import Outlook Calendar…", "Import Outlook Calendar…", None)?)
-        .item(&item(app, "text:Reimport Outlook Calendar…", "Reimport Outlook Calendar…", None)?)
         .separator()
         .item(&item(app, "click:archiveBrowser", "Archive…", None)?)
+        .item(&backups)
+        .item(&import)
+        .item(&export)
+        .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
         .build()?;
     let edit = SubmenuBuilder::new(app, "Edit")

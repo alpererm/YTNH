@@ -105,6 +105,7 @@ This links to ${link(target)}. Type \`[[\` anywhere and suggestions appear as yo
 
 - **Source** in the formatting menu shows the Markdown behind the page.
 - The **document outline** in the side panel (${key('Mod+Shift+2')}) lists this note's headings.
+- The **Files** tab (the paperclip, ${key('Alt+F')}) in the side panel lists the pictures and linked files in a note, with notes of your own beside each.
 - **Focus Mode** (${key('Ctrl+Mod+F','F11')}, or F11 on both) hides everything except your writing. Esc brings it back.
 
 \`\`\`
@@ -178,14 +179,14 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
    note('7 · Your data and next steps',
 `## Your library
 
-A library is one \`.ytnh\` file in a folder you choose, such as a OneDrive folder. Changes save automatically while you work; **Save** (${key('Mod+S')}) and closing the app update the file. Keep a copy with ☰ → Back Up Library….
+A library is one \`.ytnh\` file in a folder you choose, such as a OneDrive folder. Changes save automatically while you work; **Save** (${key('Mod+S')}) and closing the app update the file. Keep a copy with ☰ → Backups and Recovery → Back Up Library….
 
-YTNH has no account and sends nothing anywhere. While a library is open, YTNH works on a copy of it on this computer; once everything is saved, that copy is removed when you close the library or open another one. For a library in an encrypted or private folder, ☰ → Automatic Backups… keeps its backups next to the file or turns them off, and ☰ → Forget This Library on This Computer… removes everything YTNH kept of it here.
+YTNH has no account and sends nothing anywhere. While a library is open, YTNH works on a copy of it on this computer; once everything is saved, that copy is removed when you close the library or open another one. For a library in an encrypted or private folder, ☰ → Backups and Recovery → Automatic Backups… keeps its backups next to the file or turns them off, and ☰ → Backups and Recovery → Forget This Library on This Computer… removes everything YTNH kept of it here.
 
 ## Bring things in
 
-- **☰ → Import Markdown Folder…** turns a folder of Markdown files into Notes, keeping subfolders, tags, images and links.
-- **☰ → Import Outlook Calendar…** brings in meetings from an exported .ics file.
+- **☰ → Import → Import Markdown Folder…** turns a folder of Markdown files into Notes, keeping subfolders, tags, images and links.
+- **☰ → Import → Import Outlook Calendar…** brings in meetings from an exported .ics file.
 
 ## Make it yours
 
