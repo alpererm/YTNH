@@ -46,18 +46,44 @@ const BoardRouter = (() => {
     };
   }
 
-  function buildGrid(layout) {
-    const rects = [];
-    for (const [id, r] of layout.cards) rects.push({ id, ...L.solid(r) });
+  // Spatial index of card rectangles, so each arrow only looks at the cards near it.
+  const CELL = 400;
+  function buildIndex(layout) {
+    const rects = [], buckets = new Map();
+    for (const [id, r] of layout.cards) {
+      const s = { id, ...L.solid(r) };
+      rects.push(s);
+      for (let bx = Math.floor(s.x / CELL); bx <= Math.floor((s.x + s.w) / CELL); bx++)
+        for (let by = Math.floor(s.y / CELL); by <= Math.floor((s.y + s.h) / CELL); by++) {
+          const key = bx + ',' + by;
+          if (!buckets.has(key)) buckets.set(key, []);
+          buckets.get(key).push(s);
+        }
+    }
     const colEdges = uniqSorted(layout.cols.flatMap(c => [c.x, c.x + c.w]));
     const rowEdges = uniqSorted(layout.rows.flatMap(r => [r.y, r.y + r.h]));
-    const xs = [...colEdges, layout.left - 12, layout.width + 12];
-    const ys = [...rowEdges, layout.top - 12, layout.height + 12];
+    return { rects, buckets, colEdges, rowEdges, bounds: { x0: layout.left - 12, y0: layout.top - 12, x1: layout.width + 12, y1: layout.height + 12 } };
+  }
+  function rectsIn(index, reg) {
+    const out = new Set();
+    for (let bx = Math.floor(reg.x0 / CELL); bx <= Math.floor(reg.x1 / CELL); bx++)
+      for (let by = Math.floor(reg.y0 / CELL); by <= Math.floor(reg.y1 / CELL); by++)
+        for (const r of index.buckets.get(bx + ',' + by) || []) if (r.x < reg.x1 && r.x + r.w > reg.x0 && r.y < reg.y1 && r.y + r.h > reg.y0) out.add(r);
+    return [...out];
+  }
+
+  // The routing grid for one region of the board (the whole board when region is the board's bounds).
+  function buildGrid(layout, index, reg) {
+    const rects = rectsIn(index, reg);
+    const inReg = (v, a, b) => v >= a && v <= b;
+    const colEdges = index.colEdges, rowEdges = index.rowEdges;
+    const xs = [...colEdges.filter(x => inReg(x, reg.x0, reg.x1)), reg.x0, reg.x1];
+    const ys = [...rowEdges.filter(y => inReg(y, reg.y0, reg.y1)), reg.y0, reg.y1];
     for (const r of rects) {
       xs.push(r.x - MARGIN, r.x + r.w + MARGIN, r.x + r.w / 2);
       ys.push(r.y - MARGIN, r.y + r.h + MARGIN, r.y + r.h / 2);
     }
-    const X = uniqSorted(xs), Y = uniqSorted(ys), nx = X.length, ny = Y.length;
+    const X = uniqSorted(xs).filter(x => inReg(x, reg.x0, reg.x1)), Y = uniqSorted(ys).filter(y => inReg(y, reg.y0, reg.y1)), nx = X.length, ny = Y.length;
     // blocked[node] = 1 + index of the card whose clearance area contains the node (0 = free).
     const blocked = new Int32Array(nx * ny);
     rects.forEach((r, k) => {
@@ -138,9 +164,22 @@ const BoardRouter = (() => {
     return a.x > r.x && a.x < r.x + r.w && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.h;
   }
 
-  function routeOne(grid, layout, k) {
+  // Routes in a small region around the two cards first; widens the region when the only way through
+  // it would cross a card, and finally uses the whole board.
+  function routeOne(index, layout, k) {
     const from = L.solid(layout.cards.get(k.from)), to = L.solid(layout.cards.get(k.to));
-    const found = search(grid, from, to);
+    const b = index.bounds;
+    let found = null, grid = null;
+    for (const pad of [360, 1400, Infinity]) {
+      const reg = {
+        x0: Math.max(b.x0, Math.min(from.x, to.x) - pad), y0: Math.max(b.y0, Math.min(from.y, to.y) - pad),
+        x1: Math.min(b.x1, Math.max(from.x + from.w, to.x + to.w) + pad), y1: Math.min(b.y1, Math.max(from.y + from.h, to.y + to.h) + pad)
+      };
+      grid = buildGrid(layout, index, reg);
+      found = search(grid, from, to);
+      const whole = reg.x0 === b.x0 && reg.y0 === b.y0 && reg.x1 === b.x1 && reg.y1 === b.y1;
+      if ((found && grid.g[found.end] < CROSS) || whole) break;
+    }
     let points;
     if (found) {
       const { X, Y, nx, prev } = grid, nodes = [];
@@ -153,6 +192,47 @@ const BoardRouter = (() => {
       points = compress([a, { x: mx, y: a.y }, { x: mx, y: b.y }, b]);
     }
     return { id: k.id, type: k.type, from: k.from, to: k.to, points };
+  }
+
+  // Several arrows leaving or entering the same side of a card get their own points along that side,
+  // ordered by where they come from, instead of sharing the middle.
+  function spreadEnds(routes, layout) {
+    const SPACING = 12;
+    // Straight two-point routes get a middle bend so both ends can move independently.
+    for (const rt of routes) {
+      if (rt.points.length !== 2) continue;
+      const [a, b] = rt.points;
+      if (a.y === b.y) { const mx = rnd((a.x + b.x) / 2); rt.points = [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b]; }
+      else if (a.x === b.x) { const my = rnd((a.y + b.y) / 2); rt.points = [a, { x: a.x, y: my }, { x: b.x, y: my }, b]; }
+    }
+    const groups = new Map();
+    for (const rt of routes) {
+      for (const end of ['start', 'end']) {
+        const id = end === 'start' ? rt.from : rt.to;
+        const r = L.solid(layout.cards.get(id));
+        const pts = rt.points, p = end === 'start' ? pts[0] : pts[pts.length - 1];
+        const side = p.x === r.x + r.w ? 'r' : p.x === r.x ? 'l' : p.y === r.y + r.h ? 'b' : 't';
+        const key = id + side;
+        if (!groups.has(key)) groups.set(key, { r, side, members: [] });
+        // Sort key: where the arrow heads after leaving (or before reaching) this side.
+        const far = end === 'start' ? pts[Math.min(2, pts.length - 1)] : pts[Math.max(0, pts.length - 3)];
+        groups.get(key).members.push({ rt, end, sortBy: side === 'l' || side === 'r' ? far.y : far.x });
+      }
+    }
+    for (const { r, side, members } of groups.values()) {
+      if (members.length < 2) continue;
+      members.sort((a, b) => a.sortBy - b.sortBy);
+      const across = side === 'l' || side === 'r';
+      const room = (across ? r.h : r.w) - 16;
+      const step = Math.min(SPACING, room / (members.length - 1));
+      members.forEach((m, i) => {
+        const off = rnd((i - (members.length - 1) / 2) * step);
+        const pts = m.rt.points, axis = across ? 'y' : 'x';
+        const [i0, i1] = m.end === 'start' ? [0, 1] : [pts.length - 1, pts.length - 2];
+        pts[i0][axis] += off;
+        pts[i1][axis] += off;
+      });
+    }
   }
 
   // Parallel arrows on the same line get their own lanes, so overlapping runs stay apart.
@@ -210,15 +290,18 @@ const BoardRouter = (() => {
   function route(layout, connections) {
     const usable = connections.filter(k => layout.cards.has(k.from) && layout.cards.has(k.to) && k.from !== k.to);
     if (!usable.length) return { routes: [], crossing: 0 };
-    const grid = buildGrid(layout);
-    const routes = usable.map(k => routeOne(grid, layout, k));
+    const index = buildIndex(layout);
+    const routes = usable.map(k => routeOne(index, layout, k));
+    spreadEnds(routes, layout);
     separateLanes(routes);
     findHops(routes);
     let crossing = 0;
     for (const rt of routes) {
       rt.crossing = [];
       for (let s = 0; s < rt.points.length - 1; s++) {
-        if (grid.rects.some(r => r.id !== rt.from && r.id !== rt.to && segmentHitsRect(rt.points[s], rt.points[s + 1], r))) rt.crossing.push(s);
+        const a = rt.points[s], c = rt.points[s + 1];
+        const seg = { x0: Math.min(a.x, c.x) - 1, y0: Math.min(a.y, c.y) - 1, x1: Math.max(a.x, c.x) + 1, y1: Math.max(a.y, c.y) + 1 };
+        if (rectsIn(index, seg).some(r => r.id !== rt.from && r.id !== rt.to && segmentHitsRect(a, c, r))) rt.crossing.push(s);
       }
       if (rt.crossing.length) crossing++;
     }

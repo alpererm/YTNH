@@ -197,11 +197,23 @@
     return d;
   }
 
-  function renderArrows(v) {
+  // While cards are dragged, arrows are re-routed every frame around the cards' current positions.
+  let liveFrame = 0;
+  function liveArrows(ids, dx, dy) {
+    if (doc.connections.length > 60) { canvas.querySelector('.arrows')?.classList.add('moving'); return; }
+    cancelAnimationFrame(liveFrame);
+    liveFrame = requestAnimationFrame(() => {
+      const cards = new Map(layout.cards);
+      for (const id of ids) { const r = cards.get(id); if (r) cards.set(id, { ...r, x: r.x + dx, y: r.y + dy }); }
+      canvas.querySelector('.arrows')?.replaceWith(renderArrows(view(), { ...layout, cards }));
+    });
+  }
+
+  function renderArrows(v, lay = layout) {
     const conns = doc.connections.filter(k => arrowVis(v, k.type) !== 'hide');
-    const { routes, crossing } = R.route(layout, conns);
+    const { routes, crossing } = R.route(lay, conns);
     arrowCrossings = crossing;
-    const layer = svg('svg', { class: 'arrows', width: layout.width, height: layout.height });
+    const layer = svg('svg', { class: 'arrows', width: lay.width, height: lay.height });
     const defs = svg('defs');
     for (const t of doc.connectionTypes) {
       defs.append(svg('marker', { id: 'ah-' + t.id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, markerUnits: 'strokeWidth', orient: 'auto-start-reverse' },
@@ -482,7 +494,7 @@
         const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
         if (el) { el.classList.add('dragging'); el.style.transform = `translate(${dx}px,${dy}px)`; }
       }
-      canvas.querySelector('.arrows')?.classList.add('moving');
+      liveArrows(drag.ids, dx, dy);
       const box = L.boxAt(layout, p.x, p.y);
       if (box?.key !== drag.target?.key) {
         canvas.querySelector('.box.drop-target')?.classList.remove('drop-target');
@@ -517,6 +529,7 @@
     if (!drag) return;
     const d = drag;
     drag = null;
+    cancelAnimationFrame(liveFrame);
     if (d.kind === 'marquee') { d.el?.remove(); renderPane(); return; }
     if (d.kind === 'connect') { if (!d.moved || cancelled) { d.layer.remove(); return; } return finishConnect(d, toLayout(e)); }
     if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }

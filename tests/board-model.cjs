@@ -452,4 +452,29 @@ test('parallel arrows sharing a gutter get separate lanes', () => {
   }
 });
 
+test('arrows meeting the same side of a card get separate entry points', () => {
+  const doc = M.sample();
+  const lay = L.compute(doc, M.activeView(doc));
+  const { routes } = R.route(lay, doc.connections.filter(k => k.type === 'before')); // both point to Write tests
+  const ends = routes.map(rt => rt.points[rt.points.length - 1]);
+  assert.equal(routes.length, 2);
+  assert.ok(ends[0].x !== ends[1].x || ends[0].y !== ends[1].y, 'different entry points');
+  checkRoutes(lay, routes);
+});
+
+test('routing stays fast on a large board', () => {
+  const doc = M.sample();
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const cards = [];
+  for (let i = 0; i < 1500; i++) cards.push(M.addCard(doc, { title: 'c' + i, [status.id]: status.values[i % 4], [who.id]: who.values[i % 3] }));
+  for (let i = 0; i < 200; i++) M.addConnection(doc, cards[i * 7].id, cards[(i * 13 + 5) % 1500].id, 'before');
+  const lay = L.compute(doc, M.activeView(doc));
+  const t = Date.now();
+  const { routes } = R.route(lay, doc.connections);
+  const ms = Date.now() - t;
+  assert.equal(routes.length, doc.connections.length);
+  assert.ok(ms < 4000, 'routed ' + routes.length + ' arrows among 1500 cards in ' + ms + ' ms');
+  console.log('  (routing 200 arrows among 1500 cards: ' + ms + ' ms)');
+});
+
 console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));
