@@ -2,6 +2,14 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.11.0 — 2026-11-28
+
+- **Files tab:** the paperclip tab in the side panel lists an item's pictures and the files on your computer it links to, with the date each was added. Notes, From and any column you add are yours to fill in; click a file to show it in the note, double-click to open it. Alt+F opens the tab.
+- **☰ menu:** Backups and Recovery, Import and Export are now submenus, as in the macOS File menu. Restore Cold Archive moved into the Archive window.
+- **Image captions:** Enter in a caption, or with an image selected, continues right below the image, and Add/Edit caption shows the cursor in the caption.
+- **Editor fixes:** pasting several lines into a code block keeps the text after it out of the code; Backspace below a divider removes the divider instead of hiding the line; a divider under text is saved as `***` so other Markdown apps don't read the text as a heading; `a < b and c > d` stays text instead of becoming a Todo; spaces at the edge of bold or italic stay outside the markers; code blocks keep indentation on Enter and can be left with ↓ or → at the end of a note; pasting a list into an empty note starts on the first line; choosing an existing Todo with `!<` and Enter no longer adds a blank line.
+- **Long notes:** typing is about twice as fast in notes with thousands of paragraphs.
+
 ## 11.10.0 — 2026-11-28
 
 - **Plan as:** a dropdown (None, Milestone, Target) replaces the separate checkboxes; an item is never both. Notes under a finished parent leave the Outline with it, and Target titles are semi-bold.
