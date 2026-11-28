@@ -514,7 +514,9 @@
     if (target && target !== d.from) {
       // #76: the arrow leaves from the dot's side and enters at the target side nearest the drop point.
       const hit = [...layout.cards.values()].find(r => r.card === target && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
-      const toSide = hit ? [['l', p.x - hit.x], ['r', hit.x + hit.w - p.x], ['t', p.y - hit.y], ['b', hit.y + hit.h - p.y]].sort((a, b) => a[1] - b[1])[0][0] : undefined;
+      // A drop close to an edge picks that edge; a drop in the middle leaves the entry side automatic.
+      const nearest = hit ? [['l', p.x - hit.x, hit.w], ['r', hit.x + hit.w - p.x, hit.w], ['t', p.y - hit.y, hit.h], ['b', hit.y + hit.h - p.y, hit.h]].sort((a, b) => a[1] - b[1])[0] : null;
+      const toSide = nearest && nearest[1] <= Math.min(24, nearest[2] * 0.25) ? nearest[0] : undefined;
       let k;
       change(doc => { k = M.addConnection(doc, d.from, target, type, { fromSide: d.fromSide, toSide }); });
       if (k) { selectedArrow = k.id; selected.clear(); renderBoard(); renderPane(); }
@@ -848,7 +850,7 @@
   function finishHeaderResize(d) {
     if (JSON.stringify(doc) === d.before) return;
     history.record(JSON.parse(d.before));
-    afterChange(false);
+    afterChange();
   }
 
   function headerMenu(e, axis, key) {
