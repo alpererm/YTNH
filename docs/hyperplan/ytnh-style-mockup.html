@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board in YTNH style (mockup)</title>
+<style>
+/* Mockup only: the Board app's screens in YTNH's visual language. Tokens and icons are taken from YTNH. */
+body[data-theme="light"]{
+  --bg:#f8f8f7;--panel:#fff;--ink:#202124;--muted:#555b61;--accent:#355f78;--accent-ink:#fff;--line:#c5c8ca;--soft:#e7eaec;
+  --danger:#a04444;--changed:#8a631d;--arrow:#5d6670;--scheme:light;--shadow:#0000001f;
+}
+body[data-theme="dark"]{
+  --bg:#202123;--panel:#292a2d;--ink:#f0f0ee;--muted:#b7b9bd;--accent:#a0bbce;--accent-ink:#202123;--line:#55585d;--soft:#36393d;
+  --danger:#f08c8c;--changed:#e3b866;--arrow:#b9c2ca;--scheme:dark;--shadow:#00000066;
+}
+body{
+  --grid:color-mix(in srgb,var(--line) 42%,transparent);--divider:color-mix(in srgb,var(--line) 31%,transparent);
+  --hover:color-mix(in srgb,var(--ink) 5%,transparent);--tb:30px;--tb-icon:16px;--small:12px;
+  /* Cards keep their own colours in both themes, so their text stays dark. */
+  --card-ink:#202124;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:var(--scheme);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;transition:background-color 160ms,color 160ms}
+button,input,select,textarea{font:inherit;color:inherit}
+svg.i{width:var(--tb-icon);height:var(--tb-icon);display:block;flex:none}
+
+/* ---------- toolbars: YTNH's one scale ---------- */
+.tbar{height:46px;display:flex;align-items:center;gap:4px;padding:0 8px}
+.tbar .spacer{flex:1}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:var(--tb);height:var(--tb);padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;transition:background-color 120ms,color 120ms;position:relative;flex:none}
+.ib:hover{background:var(--hover);color:var(--ink)}
+.ib[aria-pressed=true]{background:var(--soft);color:var(--ink)}
+.ib:disabled{opacity:.4;cursor:default;background:transparent}
+.sep{width:1px;height:18px;background:var(--divider);margin:0 4px;flex:none}
+.viewname{display:flex;align-items:center;gap:6px;height:var(--tb);padding:0 8px;border-radius:8px;cursor:pointer;font-weight:600;white-space:nowrap}
+.viewname:hover{background:var(--hover)}
+.viewname .chev{color:var(--muted);font-weight:400}
+.viewname .changed{font-size:var(--small);font-weight:400;color:var(--changed)}
+.zoom{font-size:var(--small);color:var(--muted);min-width:38px;text-align:center}
+.dot{position:absolute;top:6px;right:6px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+
+/* Search: as in YTNH, the magnifier grows into a rounded field (and shrinks back into it). */
+.searchslot{position:relative;display:flex;align-items:center}
+.searchslot input{width:0;height:30px;padding:0;border:0 solid transparent;border-radius:15px;background:transparent;outline:none;opacity:0;visibility:hidden;
+  transition:width 240ms cubic-bezier(.2,.8,.2,1),padding 240ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease,visibility 0s linear 240ms}
+.searchslot.open input{width:240px;padding:0 30px 0 31px;border-width:1px;border-color:var(--line);background:var(--soft);opacity:1;visibility:visible;
+  transition:width 240ms cubic-bezier(.2,.8,.2,1),padding 240ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease 40ms,visibility 0s}
+.searchslot.open input:focus{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.searchslot.open .ib{display:none}
+.searchslot .glass{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--muted);display:none;pointer-events:none}
+.searchslot.open .glass{display:block}
+.searchslot .clear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:20px;height:20px;padding:0;border:0;border-radius:50%;display:none;place-items:center;background:color-mix(in srgb,var(--muted) 28%,transparent);color:var(--ink);cursor:pointer}
+.searchslot .clear:hover{background:color-mix(in srgb,var(--muted) 45%,transparent)}
+.searchslot.open.has-query .clear{display:grid}
+.searchslot .count{position:absolute;right:32px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--muted);display:none}
+.searchslot.open.has-query .count{display:block}
+
+/* ---------- workspace: canvas | divider | side panel ---------- */
+.ws{display:grid;grid-template-columns:1fr 7px 312px;height:100vh}
+.main{display:flex;flex-direction:column;min-width:0;position:relative}
+.splitter{position:relative;cursor:col-resize}
+.splitter::after{content:"";position:absolute;top:8px;bottom:8px;left:2px;width:3px;border-radius:3px;background:var(--divider)}
+.splitter:hover::after{background:var(--accent)}
+.canvaswrap{flex:1;overflow:auto;position:relative}
+.status{height:28px;display:flex;align-items:center;gap:14px;padding:0 14px;font-size:var(--small);color:var(--muted)}
+.status .right{margin-left:auto}
+
+/* ---------- board canvas (cards keep their colours) ---------- */
+.board{position:relative;margin:6px 14px 20px;width:980px;height:600px}
+.axisname{position:absolute;font-size:var(--small);color:var(--muted)}
+.colhead,.rowhead{position:absolute;display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.colhead{justify-content:center;border-bottom:1px solid var(--grid)}
+.rowhead{flex-direction:column;justify-content:center;align-items:flex-start;padding-left:10px;border-right:1px solid var(--grid)}
+.total{font-size:11px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.box{position:absolute;border-right:1px solid var(--grid);border-bottom:1px solid var(--grid)}
+.box .total{position:absolute;right:8px;bottom:5px}
+.card{position:absolute;border-radius:8px;padding:8px 10px;color:var(--card-ink);box-shadow:0 1px 2px #0000000f,0 0 0 1px #0000000d;font-size:13px;cursor:grab;transition:opacity 120ms}
+.card .t{font-weight:600;line-height:1.3;margin-bottom:5px}
+.card .f{display:flex;gap:5px;font-size:11px;line-height:17px;white-space:nowrap}
+.card .f .k{opacity:.6}
+.card.sel{box-shadow:0 0 0 2px var(--accent),0 4px 12px #0000001a}
+.card.miss{opacity:.25}
+.card.hit{box-shadow:0 0 0 2px var(--changed)}
+.card .conn{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--panel);border:1.5px solid var(--accent)}
+.arrows{position:absolute;inset:0;pointer-events:none;overflow:visible;color:var(--arrow)}
+
+/* ---------- side panel: YTNH's sidebar ---------- */
+.side{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.side .panel{min-height:0}
+.side[hidden]{display:none}
+.searchrow{display:flex;align-items:center;gap:2px;height:46px;margin-inline:14px;flex:none}
+.sfield{position:relative;flex:1;display:flex;align-items:center}
+.sfield input{width:100%;height:30px;padding:0 74px 0 31px;border:1px solid var(--grid);border-radius:15px;background:var(--soft);outline:none}
+.sfield input:focus{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.sfield input::placeholder{color:var(--muted)}
+.sfield .glass{position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none}
+.sfield .count{position:absolute;right:32px;font-size:11px;color:var(--muted)}
+.sfield .clear{position:absolute;right:6px;width:20px;height:20px;padding:0;border:0;border-radius:50%;display:none;place-items:center;background:color-mix(in srgb,var(--muted) 28%,transparent);color:var(--ink);cursor:pointer}
+.sfield.has-query .clear{display:grid}
+.searchrow .ib{display:none}
+.searchrow.has-query .ib{display:inline-flex}
+.viewrow{display:flex;align-items:center;gap:4px}
+.viewrow .fld{flex:1}
+.changedline{display:flex;align-items:center;gap:8px;font-size:var(--small);color:var(--changed)}
+.changedline .btn{height:26px}
+.panel{flex:1;overflow:auto;padding:4px 14px 24px;display:flex;flex-direction:column;gap:16px;scroll-behavior:smooth}
+.panel[hidden]{display:none}
+.label{font-size:var(--small);color:var(--muted);margin-bottom:5px}
+.section{display:flex;align-items:center;gap:10px;font-size:var(--small);color:var(--muted);margin:8px 0 -4px;scroll-margin-top:8px}
+.section::after{content:"";flex:1;height:1px;background:var(--grid)}
+.section.flash{color:var(--accent)}
+.fld{width:100%;height:30px;border:1px solid var(--grid);border-radius:8px;padding:5px 8px;background:transparent;outline:none}
+.fld:hover{border-color:var(--line)}
+.fld:focus{border-color:var(--accent)}
+.fld.quiet{border-color:transparent;padding-left:2px}
+.fld.quiet:hover,.fld.quiet:focus{border-color:var(--grid);padding-left:8px}
+.fld::placeholder{color:var(--muted)}
+select.fld{appearance:none;padding-right:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888c91' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E") right 6px center/14px no-repeat}
+select.fld option{background:var(--panel);color:var(--ink)}
+.row2{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:8px}
+.row2 .label{margin:0}
+.range{display:flex;align-items:center;gap:6px}
+.range .fld{flex:1;min-width:0}
+.titlebox{font-size:17px;font-weight:650;border:0;padding:0;background:transparent;width:100%;outline:none;resize:none;line-height:1.3}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{height:26px;padding:0 9px;border:1px solid var(--grid);border-radius:13px;background:transparent;color:var(--muted);font-size:var(--small);cursor:pointer}
+.chip:hover{color:var(--ink);border-color:var(--line)}
+.chip.on{background:var(--soft);border-color:transparent;color:var(--ink)}
+.swatches{display:grid;gap:2px}
+.sw{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 4px;border-radius:6px;min-height:28px}
+.sw:hover{background:var(--hover)}
+.sw i{width:16px;height:16px;border-radius:5px;box-shadow:inset 0 0 0 1px #0000001a;flex:none}
+.btn{height:30px;padding:0 12px;border:1px solid var(--grid);border-radius:8px;background:var(--panel);cursor:pointer}
+.btn:hover{border-color:var(--line)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--danger)}
+.btn.link{border:0;background:transparent;color:var(--accent);padding:0 4px}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.muted{color:var(--muted)}
+.small{font-size:var(--small)}
+.term{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;border-radius:8px;background:var(--soft);font-size:13px}
+.term .x{margin-left:auto;width:22px;height:22px}
+.linkrow{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0}
+.linkrow svg{color:var(--muted)}
+.linkrow a{color:var(--accent)}
+.mark{width:14px;height:3px;border-radius:2px;display:inline-block;flex:none}
+
+/* ---------- app menu (≡), as in YTNH ---------- */
+.menu{position:absolute;top:42px;left:8px;z-index:40;min-width:260px;padding:5px;border:1px solid var(--grid);border-radius:8px;background:var(--panel);box-shadow:0 10px 30px var(--shadow)}
+.menu[hidden]{display:none}
+.menu .sec{display:grid;gap:1px;padding:4px 0}
+.menu .sec+.sec{border-top:1px solid var(--grid)}
+.menu button{display:flex;align-items:center;gap:16px;width:100%;padding:6px 10px;border:0;border-radius:6px;background:transparent;text-align:left;cursor:pointer}
+.menu button:hover{background:var(--hover)}
+.menu .sc{margin-left:auto;font-size:12px;color:var(--muted)}
+.menu .st{display:block;margin-top:4px;padding:7px 10px 3px;border-top:1px solid var(--grid);font-size:12px;color:var(--muted)}
+
+
+/* One pane: what is selected on top, then the view's sections, each folding like YTNH's section labels. */
+.sel-area{display:flex;flex-direction:column;gap:14px;padding-bottom:6px}
+.sel-area[hidden]{display:none}
+.selhead{display:flex;align-items:center;gap:8px;font-size:var(--small);color:var(--muted)}
+.selhead .done{margin-left:auto}
+.sechead{display:flex;align-items:center;gap:6px;width:100%;margin:6px 0 -6px;padding:4px 0;border:0;background:transparent;color:var(--muted);font-size:var(--small);cursor:pointer;text-align:left}
+.sechead::after{content:"";flex:1;height:1px;background:var(--grid);order:2}
+.sechead .chev{width:14px;height:14px;transition:transform 160ms;flex:none}
+.sechead[aria-expanded=false] .chev{transform:rotate(-90deg)}
+.sechead .extra{order:3;color:var(--muted)}
+.sechead .badge{color:var(--accent)}
+.sechead:hover{color:var(--ink)}
+.secbody{display:flex;flex-direction:column;gap:14px}
+.secbody[hidden]{display:none}
+.notice{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;background:var(--soft);font-size:13px}
+.notice .btn{margin-left:auto;height:26px}
+.notice[hidden]{display:none}
+.ptype{margin-left:auto;font-size:var(--small);color:var(--muted)}
+.sw .ib.more{width:24px;height:24px;margin-left:2px}
+.sw input[type=color]{width:16px;height:16px;padding:0;border:0;border-radius:5px;background:none;cursor:pointer;flex:none}
+.sw input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.sw input[type=color]::-webkit-color-swatch{border:0;border-radius:5px;box-shadow:inset 0 0 0 1px #0000001a}
+.checkline{display:flex;align-items:center;gap:8px;font-size:13px}
+.nav{display:none;gap:0}
+.searchslot.open.has-query + .nav{display:flex}
+.card.current{box-shadow:0 0 0 2px var(--changed),0 4px 12px #0000001a}
+.mock-switch{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.mock-switch button{border:1px solid color-mix(in srgb,var(--bg) 40%,transparent);border-radius:6px;background:transparent;color:inherit;padding:2px 7px;cursor:pointer;text-decoration:none;margin:0}
+.mock-switch button.on{background:color-mix(in srgb,var(--bg) 25%,transparent)}
+.viewmenu{left:36px;min-width:280px}
+.viewmenu .vw{justify-content:flex-start}
+.viewmenu .ck{width:14px;color:var(--accent)}
+
+/* mockup notes */
+.note{position:fixed;left:14px;bottom:36px;z-index:50;max-width:400px;padding:9px 11px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.5}
+.note b{color:inherit}
+.note button{margin-left:6px;border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
+</style>
+</head>
+<body data-theme="light">
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- YTNH icons (24 grid, stroke 1.7) -->
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h18M6 12h12M10 18h4"/></symbol>
+    <symbol id="i-props" viewBox="0 0 24 24"><path d="M3 5h7m4 0h7M3 12h12m4 0h2M3 19h3m4 0h11M10 3v4m5 3v4M6 17v4"/></symbol>
+    <symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M15 4v16"/></symbol>
+    <!-- drawn in the same style for Board -->
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 18h6a4 4 0 0 0 4-4V8a2 2 0 0 1 2-2h4"/><path d="m17 3 3 3-3 3"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><rect x="8" y="9" width="8" height="6" rx="1.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  </defs>
+</svg>
+
+<div class="ws">
+  <!-- ======== canvas column ======== -->
+  <div class="main">
+    <div class="tbar">
+      <button class="ib" id="menuBtn" title="Menu" aria-label="Menu"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-menu"/></svg></button>
+      <button class="ib" title="Undo (⌘Z)" aria-label="Undo"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg></button>
+      <button class="ib" title="Redo (⇧⌘Z)" aria-label="Redo" disabled><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
+      <span class="spacer"></span>
+      
+      <button class="ib" title="New card (⌘I)" aria-label="New card"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg></button>
+      <span class="sep"></span>
+      <button class="ib" title="Zoom out (⌘−)" aria-label="Zoom out"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-minus"/></svg></button>
+      <span class="zoom">100%</span>
+      <button class="ib" title="Zoom in (⌘+)" aria-label="Zoom in"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg></button>
+      <button class="ib" title="Fit to window (⌘0)" aria-label="Fit"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-fit"/></svg></button>
+      <span class="sep"></span>
+      <button class="ib" id="sideBtn" title="Side panel (⌘.)" aria-label="Side panel" aria-pressed="true"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-side"/></svg></button>
+    </div>
+
+    <!-- ≡ menu: File, theme and settings move here, as in YTNH -->
+    <div class="menu" id="menu" hidden>
+      <div class="sec"><button>New board…</button><button>Open…<span class="sc">⌘O</span></button><button>Open Recent<span class="sc">›</span></button><button>Save<span class="sc">⌘S</span></button><button>Save As…<span class="sc">⇧⌘S</span></button></div>
+      <div class="sec"><button>Import<span class="sc">›</span></button><button>Export<span class="sc">›</span></button><button>Print…<span class="sc">⌘P</span></button></div>
+      <div class="sec"><button id="themeItem">Dark theme<span class="sc" id="themeState"></span></button><button>Settings…<span class="sc">⌘,</span></button><button>Keyboard shortcuts<span class="sc">?</span></button></div>
+      <span class="st">Saved in this browser</span>
+    </div>
+
+    <div class="canvaswrap">
+      <div class="board" id="board">
+        <div class="axisname" style="left:470px;top:0">Status</div>
+        <div class="axisname" style="left:0;top:330px;writing-mode:vertical-rl;transform:rotate(180deg)">Assigned to</div>
+
+        <div class="colhead" style="left:150px;top:20px;width:206px;height:40px">todo <span class="total">320</span></div>
+        <div class="colhead" style="left:356px;top:20px;width:206px;height:40px">doing <span class="total">540</span></div>
+        <div class="colhead" style="left:562px;top:20px;width:206px;height:40px">done <span class="total">180</span></div>
+        <div class="colhead" style="left:768px;top:20px;width:206px;height:40px">blocked <span class="total">60</span></div>
+
+        <div class="rowhead" style="left:24px;top:60px;width:126px;height:180px">Alice <span class="total">460</span></div>
+        <div class="rowhead" style="left:24px;top:240px;width:126px;height:180px">Bob <span class="total">380</span></div>
+        <div class="rowhead" style="left:24px;top:420px;width:126px;height:170px">Charlie <span class="total">260</span></div>
+
+        <div id="boxes"></div>
+
+        <!-- cards: unchanged colours, in both themes -->
+        <div class="card" style="left:166px;top:76px;width:380px;background:#f6c38b">
+          <div class="t">Design login page</div>
+          <div class="f"><span class="k">Due</span><span>Sep 7 – Oct 4</span></div>
+          <div class="f"><span class="k">Cost</span><span>240</span></div>
+        </div>
+        <div class="card" style="left:784px;top:76px;width:174px;background:#f4a7b9">
+          <div class="t">Fix sign-up bug</div>
+          <div class="f"><span class="k">Due</span><span>Nov 30</span></div>
+          <div class="f"><span class="k">Cost</span><span>60</span></div>
+        </div>
+        <div class="card" style="left:166px;top:256px;width:174px;background:#a8e0a1">
+          <div class="t">Review copy</div>
+          <div class="f"><span class="k">Due</span><span>Sep 19</span></div>
+          <div class="f"><span class="k">Cost</span><span>80</span></div>
+        </div>
+        <div class="card sel" id="selCard" style="left:372px;top:256px;width:174px;background:#ffe27a">
+          <div class="t">Build API</div>
+          <div class="f"><span class="k">Due</span><span>Oct 29 – Nov 12</span></div>
+          <div class="f"><span class="k">Cost</span><span>300</span></div>
+          <span class="conn" style="right:-5px;top:50%;margin-top:-5px"></span>
+          <span class="conn" style="left:-5px;top:50%;margin-top:-5px"></span>
+          <span class="conn" style="top:-5px;left:50%;margin-left:-5px"></span>
+          <span class="conn" style="bottom:-5px;left:50%;margin-left:-5px"></span>
+        </div>
+        <div class="card" style="left:372px;top:436px;width:174px;background:#ffe27a">
+          <div class="t">Set up CI</div>
+          <div class="f"><span class="k">Due</span><span>Sep 2</span></div>
+          <div class="f"><span class="k">Cost</span><span>120</span></div>
+        </div>
+        <div class="card" style="left:578px;top:436px;width:174px;background:#a8e0a1">
+          <div class="t">Write tests</div>
+          <div class="f"><span class="k">Due</span><span>Nov 27</span></div>
+          <div class="f"><span class="k">Cost</span><span>140</span></div>
+        </div>
+        <div class="card" style="left:578px;top:256px;width:174px;background:#9fd0f2">
+          <div class="t">Release notes</div>
+          <div class="f"><span class="k">Due</span><span>Dec 3</span></div>
+          <div class="f"><span class="k">Cost</span><span>40</span></div>
+        </div>
+
+        <svg class="arrows" width="980" height="600">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="currentColor"/></marker></defs>
+          <path d="M546 466 H578" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" marker-end="url(#ah)"/>
+          <path d="M459 436 V400 H353 V322 H340" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+          <path d="M546 286 H578" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5" stroke-linecap="round" marker-end="url(#ah)"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="status"><span>7 of 9 cards shown · <a href="#" id="statusFilter" style="color:var(--accent)">filtered</a></span><span>3 arrows</span><span>1 selected</span><span class="right">Drag cards anywhere inside a box · double-click a box to add a card</span></div>
+  </div>
+
+  <div class="splitter" title="Drag to resize"></div>
+
+  <!-- ======== one pane: the selection on top, then the view ======== -->
+  <aside class="side" id="side">
+    <div class="searchrow" id="searchRow">
+      <div class="sfield" id="sfield">
+        <svg class="glass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-search"/></svg>
+        <input id="search" placeholder="Search cards" aria-label="Search cards" title="Search cards (⌘F)">
+        <span class="count" id="searchCount"></span>
+        <button class="clear" id="searchClear" aria-label="Clear search"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-x"/></svg></button>
+      </div>
+      <button class="ib" id="prevHit" title="Previous match (⇧Enter)" aria-label="Previous match"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-up"/></svg></button>
+      <button class="ib" id="nextHit" title="Next match (Enter)" aria-label="Next match"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg></button>
+    </div>
+    <div class="panel">
+      <div class="sel-area" data-sel="card">
+        <div class="selhead">Card<button class="btn link done" title="Close (Esc)">Done</button></div>
+        <textarea class="titlebox" rows="1">Build API</textarea>
+        <div class="row2"><span class="label">Status</span><select class="fld quiet"><option>todo</option><option selected>doing</option><option>done</option></select></div>
+        <div class="row2"><span class="label">Assigned to</span><select class="fld quiet"><option>Alice</option><option selected>Bob</option></select></div>
+        <div><div class="label">Due</div><div class="range"><input class="fld" value="29 Oct 2026"><span class="muted">–</span><input class="fld" value="12 Nov 2026"><button class="ib" title="Make this a single date" aria-label="Single date"><svg class="i" style="width:13px;height:13px" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-x"/></svg></button></div></div>
+        <div class="row2"><span class="label">Cost</span><input class="fld quiet" value="300"></div>
+        <div class="row2"><span class="label">Tags</span><input class="fld quiet" placeholder="Add tag"></div>
+        <div><div class="label">Arrows</div>
+          <div class="linkrow"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg><a href="#">Release notes</a> <span class="muted small">· Before</span></div>
+          <div class="linkrow"><svg class="i" style="transform:scaleX(-1)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg><a href="#">Set up CI</a> <span class="muted small">· Before</span></div>
+        </div>
+        <div class="row2"><span class="label">Trace arrows</span><select class="fld quiet"><option>Off</option><option>1 step</option><option>2 steps</option><option>3 steps</option><option>All connected</option></select></div>
+        <div><div class="label">Notes</div><textarea class="fld" style="height:64px;resize:vertical" placeholder="Notes for this card"></textarea></div>
+        <div><div class="label">Links</div>
+          <div class="linkrow"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-link"/></svg><a href="#">API spec</a><button class="ib" style="width:22px;height:22px;margin-left:auto" aria-label="Remove link"><svg class="i" style="width:12px;height:12px" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-x"/></svg></button></div>
+          <input class="fld" placeholder="Paste a link and press Enter"></div>
+        <div><div class="label">Image</div><div class="actions"><button class="btn">Choose image…</button></div><div class="muted small" style="margin-top:5px">Or drop an image or a link onto a card, or paste an image.</div></div>
+        <div class="actions"><button class="btn">Duplicate</button><button class="btn">Reset position</button><button class="btn danger">Delete</button></div>
+      </div>
+      <div class="sel-area" data-sel="cards" hidden>
+        <div class="selhead">3 cards · Cost of selection 520<button class="btn link done">Done</button></div>
+        <div class="row2"><span class="label">Status</span><select class="fld quiet"><option>Mixed</option><option>todo</option><option>doing</option></select></div>
+        <div class="row2"><span class="label">Assigned to</span><select class="fld quiet"><option selected>Bob</option></select></div>
+        <div class="row2"><span class="label">Due</span><input class="fld quiet" placeholder="Mixed"></div>
+        <div class="row2"><span class="label">Cost</span><input class="fld quiet" placeholder="Mixed"></div>
+        <div class="actions"><button class="btn">Duplicate</button><button class="btn">Reset positions</button><button class="btn danger">Delete</button></div>
+      </div>
+      <div class="sel-area" data-sel="arrow" hidden>
+        <div class="selhead">Arrow<button class="btn link done">Done</button></div>
+        <div class="row2"><span class="label">From</span><a href="#" style="color:var(--accent)">Set up CI</a></div>
+        <div class="row2"><span class="label">To</span><a href="#" style="color:var(--accent)">Review copy</a></div>
+        <div class="row2"><span class="label">Type</span><select class="fld quiet"><option>Before</option><option>Relates to</option></select></div>
+        <div class="row2"><span class="label">Leaves from</span><select class="fld quiet"><option>Automatic</option><option>Right side</option><option>Left side</option><option>Top</option><option>Bottom</option></select></div>
+        <div class="row2"><span class="label">Enters at</span><select class="fld quiet"><option>Automatic</option><option>Right side</option></select></div>
+        <div class="muted small">Drag either end of the arrow to another card or side.</div>
+        <div class="actions"><button class="btn">Reverse</button><button class="btn danger">Delete</button></div>
+      </div>
+      <div class="notice" id="traceNotice" hidden>Tracing arrows from “Build API”<button class="btn">Stop</button></div>
+      <button class="sechead" data-sec="filter" aria-expanded="true"><svg class="i chev" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>Filter <span class="extra badge">· 1 condition</span></button>
+      <div class="secbody" data-body="filter">
+        <input class="fld" placeholder="Show cards containing…">
+        <div><div class="label">Show cards matching</div>
+          <div class="term">Status <span class="muted">is not</span> done<button class="ib x" aria-label="Remove condition"><svg class="i" style="width:12px;height:12px" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-x"/></svg></button></div></div>
+        <div class="row2"><span class="label">Match</span><select class="fld"><option>All conditions</option><option>Any condition</option></select></div>
+        <div class="actions"><button class="btn">Add condition</button><button class="btn link">Clear</button></div>
+      </div>
+      <button class="sechead" data-sec="view" aria-expanded="true"><svg class="i chev" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>View</button>
+      <div class="secbody" data-body="view">
+        <div class="viewrow"><select class="fld" title="Switch view"><option>Sprint board</option><option>By year</option><option>Roadmap</option></select>
+          <button class="ib" title="Save these settings as a new view" aria-label="Save as new view"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg></button>
+          <button class="ib" title="Rename or delete this view" aria-label="Rename or delete view"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-more"/></svg></button></div>
+        <div class="changedline">Changed since saved<button class="btn primary" style="margin-left:auto">Save</button><button class="btn">Revert</button></div>
+      </div>
+      <button class="sechead" data-sec="layout" aria-expanded="true"><svg class="i chev" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>Layout</button>
+      <div class="secbody" data-body="layout">
+        <div class="row2"><span class="label">Columns</span><div class="range"><select class="fld"><option>Status</option><option>Due</option><option>Steps along Before</option><option>None</option></select><button class="ib" title="Swap columns and rows" aria-label="Swap columns and rows"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-swap"/></svg></button></div></div>
+        <div class="row2"><span class="label">Rows</span><select class="fld"><option>Assigned to</option><option>None</option></select></div>
+        <div class="row2"><span class="label">Group dates</span><select class="fld"><option>by day</option><option>by week</option><option>by month</option><option>by quarter</option><option>by year</option></select></div>
+        <div><div class="label">Headers</div><div class="chips"><button class="chip on">Column name</button><button class="chip on">Column values</button><button class="chip on">Row name</button><button class="chip on">Row values</button></div></div>
+        <div class="row2"><span class="label">In boxes</span><div class="range"><select class="fld"><option>Manual</option><option>Sorted by Due</option><option>Sorted by Cost</option></select><button class="btn" title="Forget manual positions in this layout and pack the cards">Tidy</button></div></div>
+        <div class="row2"><span class="label">Totals of</span><select class="fld"><option>Cost</option><option>None</option></select></div>
+      </div>
+      <button class="sechead" data-sec="look" aria-expanded="false"><svg class="i chev" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>Colour and fields</button>
+      <div class="secbody" data-body="look" hidden>
+        <div class="row2"><span class="label">Colour by</span><select class="fld"><option>Status</option><option>None</option></select></div>
+        <div class="swatches">
+          <div class="sw"><input type="color" value="#f6c38b" title="Colour">todo</div>
+          <div class="sw"><input type="color" value="#ffe27a" title="Colour">doing</div>
+          <div class="sw"><input type="color" value="#a8e0a1" title="Colour">done</div>
+          <div class="sw"><input type="color" value="#f4a7b9" title="Colour">blocked</div>
+        </div>
+        <div class="actions"><button class="btn link">Reset colours</button></div>
+        <div><div class="label">Show on cards</div><div class="chips"><button class="chip">Status</button><button class="chip">Assigned to</button><button class="chip on">Due</button><button class="chip on">Cost</button><button class="chip">Tags</button></div></div>
+      </div>
+      <button class="sechead" data-sec="arrows" aria-expanded="false"><svg class="i chev" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>Arrows</button>
+      <div class="secbody" data-body="arrows" hidden>
+        <div class="swatches">
+          <div class="sw"><input type="color" value="#5d6670" title="Colour">Before<select class="fld quiet" style="margin-left:auto;width:84px;height:26px" title="Show, fade or hide in this view"><option>Show</option><option>Fade</option><option>Hide</option></select><button class="ib more" title="Rename, line style, arrowheads, delete" aria-label="More"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-more"/></svg></button></div>
+          <div class="sw"><input type="color" value="#355f78" title="Colour">Relates to<select class="fld quiet" style="margin-left:auto;width:84px;height:26px"><option>Show</option><option>Fade</option><option>Hide</option></select><button class="ib more" aria-label="More"><svg class="i" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-more"/></svg></button></div>
+        </div>
+        <div class="actions"><button class="btn link" style="padding:0">+ New arrow type</button></div>
+        <div class="row2"><span class="label">New arrows</span><select class="fld"><option>Before</option><option>Relates to</option></select></div>
+        <div class="muted small">Drag a dot on a card’s edge to another card. Drop on an empty spot to make a new card.</div>
+      </div>
+      <button class="sechead" data-sec="calc" aria-expanded="false"><svg class="i chev" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>Calculate along arrows</button>
+      <div class="secbody" data-body="calc" hidden>
+        <label class="checkline"><input type="checkbox" checked> On</label>
+        <div class="row2"><span class="label">Number</span><select class="fld"><option>Cost</option></select></div>
+        <div class="row2"><span class="label">Arrows</span><select class="fld"><option>Before</option></select></div>
+        <div class="row2"><span class="label">Method</span><select class="fld"><option>Longest path (PERT)</option><option>Roll-up sum</option><option>Shortest path</option></select></div>
+        <div class="row2"><span class="label">Flow</span><select class="fld"><option>Along the arrows</option><option>Against the arrows</option></select></div>
+        <div class="muted small">Largest result: 560</div>
+        <div class="actions"><button class="btn">Select critical path</button></div>
+      </div>
+      <button class="sechead" data-sec="props" aria-expanded="false"><svg class="i chev" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg>Properties</button>
+      <div class="secbody" data-body="props" hidden>
+        <div class="swatches">
+          <div class="sw">Title<span class="ptype">Text</span></div>
+          <div class="sw">Status<span class="ptype">Text</span></div>
+          <div class="sw">Assigned to<span class="ptype">Text</span></div>
+          <div class="sw">Due<span class="ptype">Date</span></div>
+          <div class="sw">Cost<span class="ptype">Number · per year of Due</span></div>
+          <div class="sw">Tags<span class="ptype">Tags</span></div>
+        </div>
+        <div class="actions"><button class="btn">New property…</button></div>
+      </div>
+
+
+
+
+
+    </div>
+  </aside>
+</div>
+
+<div class="note" id="note"><b>Mockup.</b> One pane, most used first: search, the selection, filter, view; the rest folds (click a label). ≡ → Dark theme.<button onclick="this.parentElement.remove()">Hide</button>
+  <div class="mock-switch">Selected:<button data-mock="card" class="on">a card</button><button data-mock="cards">3 cards</button><button data-mock="arrow">an arrow</button><button data-mock="none">nothing</button><button data-mock="trace">tracing</button></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+// Boxes of the grid (drawing only).
+const xs = [150, 356, 562, 768], ys = [[60, 180], [240, 180], [420, 170]];
+const tot = [[240, 0, 0, 60], [80, 300, 40, 0], [0, 120, 140, 0]];
+ys.forEach(([y, h], r) => xs.forEach((x, c) => {
+  const b = document.createElement('div');
+  b.className = 'box';
+  Object.assign(b.style, { left: x + 'px', top: y + 'px', width: '206px', height: h + 'px' });
+  if (tot[r][c]) b.innerHTML = '<span class="total">' + tot[r][c] + '</span>';
+  $('boxes').append(b);
+}));
+
+// One pane: the selection on top (or nothing), then the view's folding sections.
+function setSide(on) {
+  $('sideBtn').setAttribute('aria-pressed', String(on));
+  $('side').hidden = !on;
+  document.querySelector('.splitter').hidden = !on;
+  document.querySelector('.ws').style.gridTemplateColumns = on ? '' : '1fr';
+}
+$('sideBtn').onclick = () => setSide($('side').hidden);
+for (const h of document.querySelectorAll('.sechead')) h.onclick = () => {
+  const open = h.getAttribute('aria-expanded') !== 'true';
+  h.setAttribute('aria-expanded', String(open));
+  document.querySelector(`[data-body="${h.dataset.sec}"]`).hidden = !open;
+};
+function showSel(kind) {
+  for (const a of document.querySelectorAll('[data-sel]')) a.hidden = a.dataset.sel !== kind;
+  for (const b of document.querySelectorAll('[data-mock]')) b.classList.toggle('on', b.dataset.mock === kind || (kind === 'card' && b.dataset.mock === 'trace' && !$('traceNotice').hidden));
+  $('selCard').classList.toggle('sel', kind === 'card' || kind === 'cards');
+}
+for (const b of document.querySelectorAll('[data-mock]')) b.onclick = () => {
+  if (b.dataset.mock === 'trace') { $('traceNotice').hidden = !$('traceNotice').hidden; b.classList.toggle('on', !$('traceNotice').hidden); return; }
+  showSel(b.dataset.mock);
+};
+for (const d of document.querySelectorAll('.sel-area .done')) d.onclick = () => showSel('none');
+// The status line's "filtered" opens the Filter section.
+$('statusFilter').onclick = e => {
+  e.preventDefault(); setSide(true);
+  const h = document.querySelector('[data-sec=filter]');
+  if (h.getAttribute('aria-expanded') !== 'true') h.click();
+  const panel = h.closest('.panel');
+  panel.scrollTop = h.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 8;
+};
+
+// Search sits at the top of the pane; matching cards stay, the others fade. ⌘F focuses it.
+const input = $('search');
+const cards = [...document.querySelectorAll('.card')];
+let hits = [], at = 0;
+function runSearch() {
+  const q = input.value.trim().toLowerCase();
+  $('sfield').classList.toggle('has-query', !!q);
+  $('searchRow').classList.toggle('has-query', !!q);
+  for (const c of cards) {
+    const hit = q && c.querySelector('.t').textContent.toLowerCase().includes(q);
+    c.classList.toggle('hit', !!hit);
+    c.classList.remove('current');
+    c.classList.toggle('miss', !!q && !hit);
+  }
+  hits = cards.filter(c => c.classList.contains('hit'));
+  at = 0;
+  markCurrent();
+}
+function markCurrent() {
+  hits.forEach((c, i) => c.classList.toggle('current', i === at));
+  $('searchCount').textContent = input.value.trim() ? (hits.length ? (at + 1) + ' of ' + hits.length : 'No matches') : '';
+}
+const step = d => { if (hits.length) { at = (at + d + hits.length) % hits.length; markCurrent(); } };
+$('prevHit').onclick = () => step(-1);
+$('nextHit').onclick = () => step(1);
+input.oninput = runSearch;
+input.onkeydown = e => {
+  if (e.key === 'Escape') { input.value = ''; runSearch(); input.blur(); }
+  if (e.key === 'Enter') step(e.shiftKey ? -1 : 1);
+};
+$('searchClear').onclick = () => { input.value = ''; runSearch(); input.focus(); };
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'f') { e.preventDefault(); setSide(true); input.focus(); } });
+
+// ≡ menu and theme.
+const menu = $('menu');
+$('menuBtn').onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+document.addEventListener('click', e => { if (!menu.contains(e.target)) menu.hidden = true; });
+function syncTheme() { $('themeState').textContent = document.body.dataset.theme === 'dark' ? '✓' : ''; }
+$('themeItem').onclick = () => { document.body.dataset.theme = document.body.dataset.theme === 'dark' ? 'light' : 'dark'; syncTheme(); menu.hidden = true; };
+syncTheme();
+</script>
+</body>
+</html>

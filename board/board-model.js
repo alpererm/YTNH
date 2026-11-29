@@ -85,7 +85,8 @@ const BoardModel = (() => {
   const DASHES = ['solid', 'dashed', 'dotted'];
   const defaultArrowTypes = () => [
     { id: 'before', name: 'Before', color: '#3d5a80', dash: 'solid', heads: 'one' },
-    { id: 'relates', name: 'Relates to', color: '#8a8f86', dash: 'dashed', heads: 'one' }
+    { id: 'relates', name: 'Relates to', color: '#8a8f86', dash: 'dashed', heads: 'one' },
+    { id: 'both', name: 'Both ends', color: '#7a5c8e', dash: 'solid', heads: 'both' }
   ];
 
   function blank() {

@@ -405,11 +405,11 @@
     $('status').textContent = parts.join(' · ');
     $('hint').textContent = v.inBox === 'manual' ? 'Drag cards anywhere inside a box · double-click a box to add a card' : 'Cards are sorted by ' + (M.prop(doc, v.inBox)?.name || '') + ' inside boxes';
   }
+  const docTitle = () => S.fileName ? S.fileName.replace(/\.board\.json$|\.json$/, '') : 'Board';
   function renderToolbar() {
     $('undo').disabled = !history.canUndo;
     $('redo').disabled = !history.canRedo;
-    $('docName').textContent = S.fileName ? S.fileName.replace(/\.board\.json$|\.json$/, '') : 'Board';
-    document.title = $('docName').textContent + ' — Board';
+    document.title = docTitle() + ' — Board';
   }
 
   // ---------- zoom ----------
@@ -418,6 +418,7 @@
     canvas.style.transform = `scale(${zoom})`;
     sizer.style.width = px(layout.width * zoom + 48);
     sizer.style.height = px(layout.height * zoom + 48);
+    $('zoomLabel').textContent = Math.round(zoom * 100) + '%';
   }
   function setZoom(z, anchor) {
     z = Math.min(3, Math.max(0.2, z));
@@ -947,9 +948,9 @@
   // ---------- menus ----------
   const menu = $('menu');
   function showMenu(x, y, items) {
-    menu.replaceChildren(...items.map(it => it === '-' ? h('hr') : h('button', {
+    menu.replaceChildren(...items.map(it => it === '-' ? h('hr') : it.status !== undefined ? h('span', { class: 'menu-status' }, it.status) : h('button', {
       disabled: it.disabled, onclick: () => { closeMenu(); it.action(); }
-    }, it.label)));
+    }, it.label, it.sc ? h('span', { class: 'sc' }, it.sc) : null)));
     menu.hidden = false;
     const r = menu.getBoundingClientRect();
     menu.style.left = px(Math.min(x, innerWidth - r.width - 8));
@@ -1054,26 +1055,30 @@
       { label: 'Delete', action: deleteSelected }
     ]);
   }
-  function fileMenu() {
-    const r = $('fileBtn').getBoundingClientRect();
+  function appMenu() {
+    const r = $('menuBtn').getBoundingClientRect();
+    const dark = document.documentElement.dataset.theme === 'dark';
     showMenu(r.left, r.bottom + 4, [
       { label: 'New empty board', action: () => { S.forgetFile(); replaceDoc(M.blank()); toast('New board. Undo with ' + modKey('Z') + ' to get the previous one back.'); } },
       { label: 'New sample board', action: () => { S.forgetFile(); replaceDoc(M.sample()); } },
       '-',
-      { label: 'Open… (' + modKey('O') + ')', action: openFile },
-      { label: 'Save (' + modKey('S') + ')', action: () => saveFile(false) },
-      { label: 'Save as…', action: () => saveFile(true) },
+      { label: 'Open…', sc: modKey('O'), action: openFile },
+      { label: 'Save', sc: modKey('S'), action: () => saveFile(false) },
+      { label: 'Save as…', sc: (isMac ? '⇧⌘' : 'Ctrl+Shift+') + 'S', action: () => saveFile(true) },
       '-',
       { label: 'Import CSV…', action: importCSV },
       { label: 'Import Hyper Plan file (.hp)…', action: importHP },
-      { label: 'Export CSV', action: () => S.download(($('docName').textContent || 'board') + '.csv', IO.exportCSV(doc), 'text/csv') },
+      { label: 'Export CSV', action: () => S.download(docTitle() + '.csv', IO.exportCSV(doc), 'text/csv') },
       '-',
       { label: 'Export picture (SVG)', action: () => S.download(baseName() + '.svg', boardSVG(), 'image/svg+xml') },
       { label: 'Export picture (PNG)', action: exportPNG },
-      { label: 'Print or save as PDF…', action: printBoard }
+      { label: 'Print or save as PDF…', action: printBoard },
+      '-',
+      { label: 'Dark theme', sc: dark ? '✓' : '', action: () => setTheme(dark ? 'light' : 'dark') },
+      { status: docTitle() + (saveText ? ' · ' + saveText : '') }
     ]);
   }
-  const baseName = () => ($('docName').textContent || 'board') + ' - ' + view().name;
+  const baseName = () => docTitle() + ' - ' + view().name;
   let measureCtx;
   const measure = (s, font) => { measureCtx ||= document.createElement('canvas').getContext('2d'); measureCtx.font = font; return measureCtx.measureText(s).width; };
   const boardSVG = () => BoardExport.toSVG(doc, view(), { measure });
@@ -1189,6 +1194,12 @@
   }
 
 const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quarter', year: 'year' };
+  const svgIcon = d => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; return t.content.firstChild; };
+  const ICON = {
+    get plus() { return svgIcon('<path d="M12 5v14M5 12h14"/>'); },
+    get more() { return svgIcon('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'); },
+    get swap() { return svgIcon('<path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/>'); }
+  };
   const TYPE_NAMES = { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Checkbox', tags: 'Tags' };
   // Property editor: name, type, default and (text) the ordered value list with colours.
   function propertyDialog(propId) {
@@ -1281,7 +1292,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const sel = [...selected].map(id => M.card(doc, id)).filter(Boolean);
     const arrow = selectedArrow && doc.connections.find(k => k.id === selectedArrow);
     if (selectedArrow && !arrow) selectedArrow = null;
-    pane.replaceChildren(...(arrow ? arrowEditor(arrow) : sel.length ? cardEditor(sel) : settings()));
+    $('paneBody').replaceChildren(...(arrow ? arrowEditor(arrow) : sel.length ? cardEditor(sel) : []), ...settings());
+    updateSearchCount();
   }
 
   function arrowEditor(k) {
@@ -1321,28 +1333,46 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     scroller.scrollTop = (r.y + r.h / 2) * zoom + 24 - scroller.clientHeight / 2;
     if (culling()) paint();
   }
-  function searchSection() {
-    const hits = searchHits();
-    const label = now => now ? (now.order.length ? (now.order.indexOf(now.current) + 1) + ' of ' + now.order.length : 'No matches') : '';
-    const count = h('span', { class: 'muted small' }, label(hits));
-    const step = d => { search.index += d; paint(); const now = searchHits(); if (now?.current) revealCard(now.current); count.textContent = label(now); };
-    const input = h('input', { type: 'search', placeholder: 'Search cards', value: search.text, 'aria-label': 'Search cards',
-      oninput: e => {
-        search = { text: e.target.value, index: 0 };
-        paint();
-        const now = searchHits();
-        count.textContent = label(now);
-        if (now?.current) revealCard(now.current);
-      },
-      onkeydown: e => {
-        if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
-      } });
-    return h('section', {}, h('h3', {}, 'Search'),
-      h('div', { class: 'inline' }, input,
-        h('button', { title: 'Previous match (Shift+Enter)', onclick: () => step(-1) }, '↑'),
-        h('button', { title: 'Next match (Enter)', onclick: () => step(1) }, '↓')),
-      count);
+  const searchLabel = now => now ? (now.order.length ? (now.order.indexOf(now.current) + 1) + ' of ' + now.order.length : 'No matches') : '';
+  function updateSearchCount() {
+    $('searchCount').textContent = searchLabel(searchHits());
+    $('searchRow').classList.toggle('has-query', !!search.text.trim());
+  }
+  function searchStep(d) { search.index += d; paint(); const now = searchHits(); if (now?.current) revealCard(now.current); updateSearchCount(); }
+  function setSearch(text) {
+    search = { text, index: 0 };
+    paint();
+    const now = searchHits();
+    if (now?.current) revealCard(now.current);
+    updateSearchCount();
+  }
+  $('searchInput').addEventListener('input', e => setSearch(e.target.value));
+  $('searchInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); searchStep(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); searchStep(-1); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.value = ''; setSearch(''); e.target.blur(); }
+  });
+  $('searchPrev').onclick = () => searchStep(-1);
+  $('searchNext').onclick = () => searchStep(1);
+  $('searchClear').onclick = () => { $('searchInput').value = ''; setSearch(''); $('searchInput').focus(); };
+
+  // A folding section of the pane, like YTNH's section labels. Which ones are folded is remembered.
+  const FOLDED_DEFAULT = ['look', 'arrows', 'calc', 'props'];
+  const folded = new Set(JSON.parse(localStorage.getItem('board.folded') || 'null') || FOLDED_DEFAULT);
+  function fold(key, label, extra, ...body) {
+    const open = !folded.has(key);
+    const content = h('div', { class: 'secbody', hidden: !open }, ...body);
+    const head = h('button', { class: 'sechead', 'aria-expanded': String(open), onclick: () => {
+      const now = folded.has(key);
+      if (now) folded.delete(key); else folded.add(key);
+      localStorage.setItem('board.folded', JSON.stringify([...folded]));
+      head.setAttribute('aria-expanded', String(now));
+      content.hidden = !now;
+    } });
+    head.innerHTML = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    head.append(label);
+    if (extra) head.append(extra);
+    return h('section', {}, head, content);
   }
 
   function calcSection(v) {
@@ -1363,12 +1393,23 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         + (calcResult.cycles ? ' · ' + calcResult.cycles + ' card' + (calcResult.cycles > 1 ? 's are' : ' is') + ' in or after a cycle (∞)' : '')) : null,
       c.mode === 'max' && calcResult?.critical?.size ? h('button', { onclick: () => { selected = new Set(calcResult.critical); renderSelection(); renderPane(); } }, 'Select critical path') : null
     ] : [h('p', { class: 'small muted', style: { margin: 0 } }, numbers.length ? 'Add up or find the longest path of a number along arrows, e.g. durations for a PERT chart.' : 'Needs a number property.')];
-    return h('section', {}, h('h3', {}, 'Calculate along arrows', enable), body);
+    return fold('calc', 'Calculate along arrows', null, h('label', { class: 'inline small' }, enable, 'Calculate'), ...body);
   }
 
+  // How an arrow type looks: its colour, line style and arrowheads, drawn small.
+  function arrowSample(t) {
+    const id = 'sample-' + t.id;
+    const head = `<marker id="${id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="${t.color}"/></marker>`;
+    const el = document.createElement('span');
+    el.className = 'arrow-sample';
+    el.title = (t.dash === 'solid' ? 'Solid' : t.dash === 'dashed' ? 'Dashed' : 'Dotted') + ' line, ' + (t.heads === 'both' ? 'arrowheads at both ends' : 'arrowhead at one end');
+    el.innerHTML = `<svg viewBox="0 0 44 12" width="44" height="12" aria-hidden="true"><defs>${head}</defs><path d="M3 6 H40" stroke="${t.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="${DASH[t.dash] || ''}" fill="none" marker-end="url(#${id})"${t.heads === 'both' ? ` marker-start="url(#${id})"` : ''}/></svg>`;
+    return el;
+  }
   function arrowsSection(v) {
     const rows = doc.connectionTypes.map(t => h('div', { class: 'arrowtype' },
       h('input', { type: 'color', value: t.color, title: 'Colour', onchange: e => change(doc => M.updateConnectionType(doc, t.id, { color: e.target.value })) }),
+      arrowSample(t),
       h('button', { class: 'link', title: 'Rename or delete', onclick: e => showMenu(e.clientX, e.clientY, [
         { label: 'Rename…', action: async () => { const n = await ask('Rename arrow type', t.name); if (n) change(doc => M.updateConnectionType(doc, t.id, { name: n })); } },
         { label: 'Line: solid', action: () => change(doc => M.updateConnectionType(doc, t.id, { dash: 'solid' })) },
@@ -1382,14 +1423,15 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       ]) }, t.name),
       h('select', { title: 'Show, fade or hide ' + t.name + ' arrows in this view', onchange: e => setView(x => { x.arrows[t.id] = e.target.value; }) },
         ['show', 'fade', 'hide'].map(o => h('option', { value: o, selected: arrowVis(v, t.id) === o }, o[0].toUpperCase() + o.slice(1))))));
-    return h('section', {}, h('h3', {}, 'Arrows', h('button', { class: 'link small', onclick: async () => {
-      const n = await ask('Name for the new arrow type', '');
-      if (n) change(doc => { const t = M.addConnectionType(doc, n); view().arrowType = t.id; });
-    } }, '+ Type')),
-      rows,
-      h('div', { class: 'row', style: { marginTop: '8px' } }, h('label', {}, 'New'), h('select', { title: 'Type for new arrows', onchange: e => setView(x => { x.arrowType = e.target.value; }) },
+    return fold('arrows', 'Arrows', null,
+      h('div', { class: 'swatches' }, rows),
+      h('button', { class: 'link', style: { alignSelf: 'flex-start' }, onclick: async () => {
+        const n = await ask('Name for the new arrow type', '');
+        if (n) change(doc => { const t = M.addConnectionType(doc, n); view().arrowType = t.id; });
+      } }, '+ New arrow type'),
+      h('div', { class: 'row' }, h('label', {}, 'New arrows'), h('select', { title: 'Type for new arrows', onchange: e => setView(x => { x.arrowType = e.target.value; }) },
         doc.connectionTypes.map(t => h('option', { value: t.id, selected: t.id === v.arrowType }, t.name + ' arrows'))), h('span')),
-      h('p', { class: 'muted small', style: { margin: '6px 0 0' } }, 'Drag the dot on a card’s right edge to another card. Drop on an empty spot to make a new card.'),
+      h('p', { class: 'hint-text' }, 'Drag a dot on a card’s edge to another card. Drop on an empty spot to make a new card.'),
       arrowCrossings ? h('p', { class: 'small', style: { margin: '6px 0 0', color: 'var(--danger)' } }, '⚠ ' + arrowCrossings + ' arrow' + (arrowCrossings > 1 ? 's' : '') + ' cannot avoid a card and ' + (arrowCrossings > 1 ? 'are' : 'is') + ' drawn dashed there. Moving cards apart gives them a way around.') : null);
   }
 
@@ -1407,32 +1449,32 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     // #88: settings changes show as "modified" until saved; "+" saves them as a new view and puts this
     // view back to how it was saved.
     const modified = M.isModified(v);
-    const viewSection = h('section', {}, h('h3', {}, 'View'),
+    const viewSection = fold('view', 'View', null,
       h('div', { class: 'inline' }, viewSel,
-        h('button', { title: modified ? 'Save these settings as a new view (“' + v.name + '” goes back to how it was saved)' : 'Save these settings as a new view', onclick: async () => {
+        h('button', { class: 'ib', 'aria-label': 'Save these settings as a new view', title: modified ? 'Save these settings as a new view (“' + v.name + '” goes back to how it was saved)' : 'Save these settings as a new view', onclick: async () => {
           const name = await ask('Name for the new view', v.name + ' copy');
           if (name) change(doc => M.saveViewAs(doc, name));
-        } }, '+'),
-        h('button', { title: 'Rename or delete this view', onclick: e => showMenu(e.clientX, e.clientY, [
+        } }, ICON.plus),
+        h('button', { class: 'ib', 'aria-label': 'Rename or delete this view', title: 'Rename or delete this view', onclick: e => showMenu(e.clientX, e.clientY, [
           { label: 'Save changes to “' + v.name + '”', disabled: !modified, action: () => setView(x => M.markSaved(x)) },
           { label: 'Revert to saved', disabled: !modified, action: () => setView(x => M.revertView(x)) },
           '-',
           { label: 'Rename view…', action: async () => { const n = await ask('Rename view', v.name); if (n) setView(x => { x.name = n; }); } },
           { label: 'Delete view', disabled: doc.views.length < 2, action: () => change(doc => M.deleteView(doc, v.id)) }
-        ]) }, '⋯')),
-      modified ? h('div', { class: 'inline small view-modified' }, h('span', {}, 'Changed since saved'),
-        h('button', { class: 'link small', onclick: () => setView(x => M.markSaved(x)) }, 'Save'),
-        h('button', { class: 'link small', onclick: () => setView(x => M.revertView(x)) }, 'Revert')) : null);
+        ]) }, ICON.more)),
+      modified ? h('div', { class: 'inline view-modified' }, h('span', {}, 'Changed since saved'),
+        h('button', { class: 'primary', onclick: () => setView(x => M.markSaved(x)) }, 'Save'),
+        h('button', { onclick: () => setView(x => M.revertView(x)) }, 'Revert')) : null);
 
     // Layout
     const axisOk = () => true; // tags make linked copies when a card's tags are not next to each other
     // Columns/rows can also be the steps along an arrow type (flows, trees, PERT charts).
     const axisOptions = current => [...propOptions(current, axisOk),
       h('optgroup', { label: 'Steps along arrows' }, doc.connectionTypes.map(t => h('option', { value: Q.ARROW_AXIS + t.id, selected: current === Q.ARROW_AXIS + t.id }, t.name + ' arrows')))];
-    const layoutSection = h('section', {}, h('h3', {}, 'Layout'),
+    const layoutSection = fold('layout', 'Layout', null,
       h('div', { class: 'row' }, h('label', {}, 'Columns'), h('select', { onchange: e => setView(x => { x.x = e.target.value || null; }) }, axisOptions(v.x)), h('span')),
       h('div', { class: 'row' }, h('label', {}, 'Rows'), h('select', { onchange: e => setView(x => { x.y = e.target.value || null; }) }, axisOptions(v.y)),
-        h('button', { title: 'Swap columns and rows', onclick: swapAxes }, '⇅')),
+        h('button', { class: 'ib', 'aria-label': 'Swap columns and rows', title: 'Swap columns and rows (' + modKey('\\') + ')', onclick: swapAxes }, ICON.swap)),
       // Date axes can be grouped into weeks, months, quarters or years (a setting of the property).
       ...[M.prop(doc, v.x), M.prop(doc, v.y)].filter((p, i, all) => p && p.type === 'date' && all.indexOf(p) === i).map(p =>
         h('div', { class: 'row' }, h('label', { title: p.name }, 'Group'), h('select', { title: 'Group ' + p.name + ' by', onchange: e => change(doc => M.updateProperty(doc, p.id, { bin: e.target.value })) },
@@ -1444,9 +1486,10 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
           return h('button', { class: 'chip' + (shown ? ' on' : ''), 'aria-pressed': String(shown), title: (shown ? 'Hide ' : 'Show ') + n.toLowerCase(), onclick: () => setHeaderHidden(k, shown) }, n);
         })), h('span')),
       h('div', { class: 'row' }, h('label', {}, 'In box'), h('select', { onchange: e => setView(x => { x.inBox = e.target.value; }) },
-        h('option', { value: 'manual', selected: v.inBox === 'manual' }, 'Manual (drag to place)'),
+        h('option', { value: 'manual', selected: v.inBox === 'manual' }, 'Manual'),
         doc.properties.map(p => h('option', { value: p.id, selected: v.inBox === p.id }, 'Sort by ' + p.name))),
-        v.inBox === 'manual' ? h('button', { title: 'Forget manual positions in this layout and pack the cards', onclick: () => setView(x => { delete x.positions[M.positionKey(x)]; }) }, 'Tidy') : h('span')));
+        v.inBox === 'manual' ? h('button', { title: 'Forget manual positions in this layout and pack the cards', onclick: () => setView(x => { delete x.positions[M.positionKey(x)]; }) }, 'Tidy') : h('span')),
+      h('div', { class: 'row' }, h('label', {}, 'Totals of'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) }, propOptions(v.total, p => p.type === 'number')), h('span')));
 
     // Colour
     const cp = M.prop(doc, v.color);
@@ -1460,18 +1503,19 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       }
       if (Object.keys(cp.colors).length) swatches.append(h('button', { class: 'link small', style: { alignSelf: 'flex-start' }, onclick: () => change(doc => M.updateProperty(doc, cp.id, { colors: {} })) }, 'Reset colours'));
     }
-    const colorSection = h('section', {}, h('h3', {}, 'Colour'),
+    const colorRows = [
       h('div', { class: 'row' }, h('label', {}, 'Colour by'), h('select', { onchange: e => setView(x => { x.color = e.target.value || null; }) }, propOptions(v.color, p => p.type !== 'tags')), h('span')),
-      swatches);
+      swatches];
 
-    // Show on cards
-    const showSection = h('section', {}, h('h3', {}, 'Show on cards'),
+    // Colour and what is shown on cards
+    const lookSection = fold('look', 'Colour and fields', null, ...colorRows,
+      h('div', { class: 'label-above muted small' }, 'Show on cards'),
       h('div', { class: 'chips' }, doc.properties.slice(1).map(p => h('button', {
         class: 'chip' + (v.labels.includes(p.id) ? ' on' : ''), 'aria-pressed': String(v.labels.includes(p.id)),
         onclick: () => setView(x => { x.labels = x.labels.includes(p.id) ? x.labels.filter(i => i !== p.id) : doc.properties.filter(q => q.id === p.id || x.labels.includes(q.id)).map(q => q.id); })
       }, p.name))));
 
-    // Filter and totals
+    // Filter
     const search = h('input', { type: 'search', placeholder: 'Show cards containing…', value: v.filter.text, oninput: e => {
       v.filter.text = e.target.value; // live filtering; not an undo step
       scheduleSave(); renderBoard();
@@ -1482,23 +1526,25 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       return h('div', { class: 'term' }, h('span', {}, text), h('button', { title: 'Remove condition', onclick: () => setView(x => { x.filter.terms.splice(i, 1); }) }, '×'));
     });
     const formHost = h('div');
-    const addTerm = h('button', { class: 'link', onclick: () => { formHost.replaceChildren(termForm(() => formHost.replaceChildren())); addTerm.hidden = true; } }, '+ Add condition');
+    const addTerm = h('button', { class: 'link', style: { alignSelf: 'flex-start' }, onclick: () => { formHost.replaceChildren(termForm(() => formHost.replaceChildren())); addTerm.hidden = true; } }, '+ Add condition');
     // With two or more conditions, cards can match all of them or any of them.
     const match = v.filter.terms.length > 1 ? h('div', { class: 'inline small', style: { marginTop: '6px' } }, 'Show cards matching',
       h('select', { onchange: e => setView(x => { x.filter.match = e.target.value; }) },
         h('option', { value: 'all', selected: v.filter.match !== 'any' }, 'all conditions'),
         h('option', { value: 'any', selected: v.filter.match === 'any' }, 'any condition'))) : null;
-    const filterSection = h('section', {}, h('h3', {}, 'Filter', v.filter.text || v.filter.terms.length ? h('button', { class: 'link small', onclick: () => setView(x => { x.filter = { text: '', terms: [], match: 'all' }; }) }, 'Clear') : null),
-      search, match, terms, formHost, addTerm,
-      h('div', { class: 'row', style: { marginTop: '10px' } }, h('label', {}, 'Total of'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) }, propOptions(v.total, p => p.type === 'number')), h('span')));
+    const filtering = v.filter.text || v.filter.terms.length;
+    const filterSection = fold('filter', 'Filter', filtering ? h('button', { class: 'link small extra', onclick: e => { e.stopPropagation(); setView(x => { x.filter = { text: '', terms: [], match: 'all' }; }); } }, 'Clear') : null,
+      search, match, terms, formHost, addTerm);
 
-    const propsSection = h('section', {}, h('h3', {}, 'Properties'),
-      h('div', { class: 'chips' }, doc.properties.map(p => h('button', { class: 'chip', title: TYPE_NAMES[p.type] + ' · click to edit', onclick: () => propertyDialog(p.id) }, p.name)),
-        h('button', { class: 'chip', onclick: () => propertyDialog(null) }, '+ New')));
+    const propsSection = fold('props', 'Properties', null,
+      h('div', { class: 'swatches' }, doc.properties.map(p => h('button', { class: 'prop-row', title: 'Edit ' + p.name, onclick: () => propertyDialog(p.id) },
+        p.name, h('span', { class: 'ptype' }, TYPE_NAMES[p.type])))),
+      h('button', { style: { alignSelf: 'flex-start' }, onclick: () => propertyDialog(null) }, 'New property…'));
 
-    const traceSection = traced() ? h('section', { class: 'notice' }, h('span', {}, 'Tracing arrows from “' + cardTitle(trace.id) + '”'),
+    const traceSection = traced() ? h('div', { class: 'notice' }, h('span', {}, 'Tracing arrows from “' + cardTitle(trace.id) + '”'),
       h('button', { onclick: () => { trace = null; renderBoard(); renderPane(); } }, 'Stop')) : null;
-    return [traceSection, searchSection(), viewSection, layoutSection, colorSection, showSection, filterSection, arrowsSection(v), calcSection(v), propsSection].filter(Boolean);
+    // Most used first: filter, view and layout open; the rest folds.
+    return [traceSection, filterSection, viewSection, layoutSection, lookSection, arrowsSection(v), calcSection(v), propsSection].filter(Boolean);
   }
 
   function termForm(close) {
@@ -1712,13 +1758,10 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   $('zoomIn').onclick = () => setZoom(zoom * 1.2);
   $('zoomOut').onclick = () => setZoom(zoom / 1.2);
   $('zoomFit').onclick = zoomFit;
-  $('fileBtn').onclick = fileMenu;
-  $('themeBtn').onclick = () => {
-    const dark = document.documentElement.dataset.theme !== 'dark';
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    localStorage.setItem('board.theme', dark ? 'dark' : 'light');
-  };
-  const togglePane = () => { document.body.classList.toggle('no-pane'); localStorage.setItem('board.pane', document.body.classList.contains('no-pane') ? 'off' : 'on'); };
+  $('menuBtn').onclick = appMenu;
+  function setTheme(theme) { document.documentElement.dataset.theme = theme; localStorage.setItem('board.theme', theme); }
+  const syncPaneBtn = () => $('paneBtn').setAttribute('aria-pressed', String(!document.body.classList.contains('no-pane')));
+  const togglePane = () => { document.body.classList.toggle('no-pane'); syncPaneBtn(); localStorage.setItem('board.pane', document.body.classList.contains('no-pane') ? 'off' : 'on'); };
   $('paneBtn').onclick = togglePane;
 
   scroller.addEventListener('wheel', e => {
@@ -1759,6 +1802,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     if (mod && k === 's') { e.preventDefault(); saveFile(e.shiftKey); return; }
     if (mod && k === 'o') { e.preventDefault(); openFile(); return; }
     if (mod && k === '.') { e.preventDefault(); togglePane(); return; }
+    if (mod && k === 'f') { e.preventDefault(); if (document.body.classList.contains('no-pane')) togglePane(); $('searchInput').focus(); $('searchInput').select(); return; }
     if (typing) return;
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && k === 'y') { e.preventDefault(); redo(); }
@@ -1794,6 +1838,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   // ---------- start ----------
   document.documentElement.dataset.theme = localStorage.getItem('board.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   if (localStorage.getItem('board.pane') === 'off') document.body.classList.add('no-pane');
+  syncPaneBtn();
   const savedWidth = localStorage.getItem('board.paneWidth');
   if (savedWidth) document.documentElement.style.setProperty('--pane-w', savedWidth.trim());
 
