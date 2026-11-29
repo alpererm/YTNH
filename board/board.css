@@ -46,7 +46,10 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .axis { display: flex; align-items: center; justify-content: center; background: var(--head); border: 1px solid var(--grid); font-weight: 700; cursor: pointer; }
 .axis:hover { color: var(--accent); }
 /* Header text directions (#84) and resize handles (#83). Vertical text reads from bottom to top. */
-.axis span, .colhead .lbl, .rowhead .lbl { white-space: nowrap; }
+/* #92: header text wraps onto more lines; only what does not fit at all is cut off. */
+.axis span, .colhead .lbl, .rowhead .lbl { white-space: normal; overflow-wrap: anywhere; text-align: center; overflow: hidden; max-height: 100%; line-height: 1.25; }
+.colhead .lbl, .rowhead .lbl { text-overflow: clip; }
+.pane .headers-row { align-items: start; }
 .axis.vert span, .colhead.vert .lbl, .rowhead.vert .lbl { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 100%; overflow: hidden; text-overflow: ellipsis; }
 .colhead.vert { flex-direction: column-reverse; padding: 6px 0; }
 .rowhead.vert { flex-direction: row-reverse; }
@@ -63,7 +66,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .colhead.today, .rowhead.today { box-shadow: inset 0 -3px 0 var(--accent); color: var(--accent); }
 .rowhead.today { box-shadow: inset 3px 0 0 var(--accent); }
 .colhead.empty-key, .rowhead.empty-key { color: var(--muted); font-style: italic; font-weight: 400; }
-.colhead .lbl, .rowhead .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.colhead .lbl, .rowhead .lbl { max-width: 100%; }
 .total { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--soft); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
 .count { font-size: 10px; color: var(--muted); font-weight: 400; }
 .head-drop { position: absolute; background: var(--accent); z-index: 5; }

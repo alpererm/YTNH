@@ -579,6 +579,19 @@ test('#83 #84 header sizes and text directions are kept per view and checked on 
   assert.deepEqual(M.activeView(M.validate(bad)).headers, { colAxisH: 18, rot: { yValues: 'v' } });
 });
 
+test('#105 header parts can be hidden per view, and come back', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const full = L.compute(doc, view);
+  view.headers = { hidden: { xName: true, yValues: true } };
+  const lay = L.compute(doc, view);
+  assert.equal(lay.top, full.top - L.G.COL_AXIS_H, 'no column property bar');
+  assert.equal(lay.left, full.left - L.G.ROW_HEAD_W, 'no row value headers');
+  assert.deepEqual(M.validate(doc).views[0].headers.hidden, { xName: true, yValues: true });
+  view.headers = { hidden: {} };
+  assert.equal(L.compute(doc, view).top, full.top);
+});
+
 test('#88 saving a changed view as a new view leaves the original as it was saved', () => {
   const doc = M.sample();
   const original = M.activeView(doc);

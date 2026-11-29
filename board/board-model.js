@@ -188,6 +188,10 @@ const BoardModel = (() => {
           hd.rot = {};
           for (const k of ['xName', 'xValues', 'yName', 'yValues']) if (['h', 'v'].includes(v.headers.rot[k])) hd.rot[k] = v.headers.rot[k];
         }
+        if (record(v.headers.hidden)) {
+          hd.hidden = {};
+          for (const k of ['xName', 'xValues', 'yName', 'yValues']) if (v.headers.hidden[k] === true) hd.hidden[k] = true;
+        }
         v.headers = hd;
       } else delete v.headers;
     }

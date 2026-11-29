@@ -24,10 +24,14 @@ const BoardLayout = (() => {
   // Room for the title, one line per shown property, and a line for a calculation result.
   const cardHeight = view => 56 + 20 * view.labels.length + (view.calc ? 18 : 0);
   // Header sizes of a view: the property name bars and the value headers can be resized.
-  const headerSizes = view => ({
-    colAxisH: view.headers?.colAxisH ?? G.COL_AXIS_H, colHeadH: view.headers?.colHeadH ?? G.COL_HEAD_H,
-    rowAxisW: view.headers?.rowAxisW ?? G.ROW_AXIS_W, rowHeadW: view.headers?.rowHeadW ?? G.ROW_HEAD_W
-  });
+  // #105: any of the four can be hidden (size 0): headers.hidden = { xName, xValues, yName, yValues }.
+  const headerSizes = view => {
+    const hide = view.headers?.hidden || {};
+    return {
+      colAxisH: hide.xName ? 0 : view.headers?.colAxisH ?? G.COL_AXIS_H, colHeadH: hide.xValues ? 0 : view.headers?.colHeadH ?? G.COL_HEAD_H,
+      rowAxisW: hide.yName ? 0 : view.headers?.rowAxisW ?? G.ROW_AXIS_W, rowHeadW: hide.yValues ? 0 : view.headers?.rowHeadW ?? G.ROW_HEAD_W
+    };
+  };
   const boxKey = (xk, yk) => xk + '\u0001' + yk;
   const slotKey = (c, r) => c + ',' + r;
   const solid = r => r; // every card is a plain rectangle

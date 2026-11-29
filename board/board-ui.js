@@ -117,36 +117,40 @@
     const hd = layout.hdr, rot = textDirections(v);
     const resizer = (key, r, dir) => { const el = h('div', { class: 'hresize ' + dir, 'data-hdr': key, title: 'Drag to resize' }); place(el, r); return el; };
     if (xp) {
-      const ax = h('div', { class: 'axis axis-x' + (rot.xName === 'v' ? ' vert' : ''), title: 'Edit property “' + xp.name + '” (right-click for text direction)', 'data-prop': xp.id, 'data-rot': 'xName' }, h('span', {}, xp.name));
-      place(ax, { x: layout.left, y: 0, w: layout.width - layout.left, h: hd.colAxisH });
-      frag.append(ax);
+      if (hd.colAxisH) {
+        const ax = h('div', { class: 'axis axis-x' + (rot.xName === 'v' ? ' vert' : ''), title: 'Edit property “' + xp.name + '” (right-click for more)', 'data-prop': xp.id, 'data-rot': 'xName' }, h('span', {}, xp.name));
+        place(ax, { x: layout.left, y: 0, w: layout.width - layout.left, h: hd.colAxisH });
+        frag.append(ax);
+      }
       const today = Q.todayKey(xp);
       for (const col of layout.cols) {
-        if (!seen({ x: col.x, y: 0, w: col.w, h: 1 })) continue;
+        if (!hd.colHeadH || !seen({ x: col.x, y: 0, w: col.w, h: 1 })) continue;
         const el = h('div', { class: 'colhead' + ((xp.type === 'text' || xp.type === 'tags') && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : '') + (rot.xValues === 'v' ? ' vert' : ''), 'data-axis': 'x', 'data-key': col.key },
           h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
           totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: 'Total ' + M.prop(doc, v.total).name }, fmt(totals.cols[col.key])) : null);
         place(el, { x: col.x, y: hd.colAxisH, w: col.w, h: hd.colHeadH });
         frag.append(el);
       }
-      frag.append(resizer('colAxisH', { x: layout.left, y: hd.colAxisH - 3, w: layout.width - layout.left, h: 6 }, 'ns'),
-        resizer('colHeadH', { x: layout.left, y: hd.colAxisH + hd.colHeadH - 3, w: layout.width - layout.left, h: 6 }, 'ns'));
+      if (hd.colAxisH) frag.append(resizer('colAxisH', { x: layout.left, y: hd.colAxisH - 3, w: layout.width - layout.left, h: 6 }, 'ns'));
+      if (hd.colHeadH) frag.append(resizer('colHeadH', { x: layout.left, y: hd.colAxisH + hd.colHeadH - 3, w: layout.width - layout.left, h: 6 }, 'ns'));
     }
     if (yp) {
-      const ax = h('div', { class: 'axis axis-y' + (rot.yName === 'v' ? ' vert' : ''), title: 'Edit property “' + yp.name + '” (right-click for text direction)', 'data-prop': yp.id, 'data-rot': 'yName' }, h('span', {}, yp.name));
-      place(ax, { x: 0, y: layout.top, w: hd.rowAxisW, h: layout.height - layout.top });
-      frag.append(ax);
+      if (hd.rowAxisW) {
+        const ax = h('div', { class: 'axis axis-y' + (rot.yName === 'v' ? ' vert' : ''), title: 'Edit property “' + yp.name + '” (right-click for more)', 'data-prop': yp.id, 'data-rot': 'yName' }, h('span', {}, yp.name));
+        place(ax, { x: 0, y: layout.top, w: hd.rowAxisW, h: layout.height - layout.top });
+        frag.append(ax);
+      }
       const today = Q.todayKey(yp);
       for (const row of layout.rows) {
-        if (!seen({ x: 0, y: row.y, w: 1, h: row.h })) continue;
+        if (!hd.rowHeadW || !seen({ x: 0, y: row.y, w: 1, h: row.h })) continue;
         const el = h('div', { class: 'rowhead' + ((yp.type === 'text' || yp.type === 'tags') && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : '') + (rot.yValues === 'v' ? ' vert' : ''), 'data-axis': 'y', 'data-key': row.key },
           h('span', { class: 'lbl', title: Q.label(yp, row.key) }, Q.label(yp, row.key)),
           totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null);
         place(el, { x: hd.rowAxisW, y: row.y, w: hd.rowHeadW, h: row.h });
         frag.append(el);
       }
-      frag.append(resizer('rowAxisW', { x: hd.rowAxisW - 3, y: layout.top, w: 6, h: layout.height - layout.top }, 'ew'),
-        resizer('rowHeadW', { x: hd.rowAxisW + hd.rowHeadW - 3, y: layout.top, w: 6, h: layout.height - layout.top }, 'ew'));
+      if (hd.rowAxisW) frag.append(resizer('rowAxisW', { x: hd.rowAxisW - 3, y: layout.top, w: 6, h: layout.height - layout.top }, 'ew'));
+      if (hd.rowHeadW) frag.append(resizer('rowHeadW', { x: hd.rowAxisW + hd.rowHeadW - 3, y: layout.top, w: 6, h: layout.height - layout.top }, 'ew'));
     }
     if (xp && yp) {
       const c = h('div', { class: 'corner' }, h('button', { title: 'Swap columns and rows (Ctrl/⌘ \\)', 'data-act': 'swap' }, '⇄'));
@@ -908,9 +912,16 @@
     const what = which.endsWith('Name') ? 'property name' : 'values';
     return [
       { label: (cur === 'h' ? '✓ ' : '') + 'Text horizontal (' + what + ')', action: () => set('h') },
-      { label: (cur === 'v' ? '✓ ' : '') + 'Text vertical (' + what + ')', action: () => set('v') }
+      { label: (cur === 'v' ? '✓ ' : '') + 'Text vertical (' + what + ')', action: () => set('v') },
+      { label: 'Hide the ' + (which.endsWith('Name') ? 'property name' : 'value headers') + ' (show again in the pane, Layout)', action: () => setHeaderHidden(which, true) }
     ];
   }
+  // #105: hide or show one of the four header parts of the view.
+  const setHeaderHidden = (which, hidden) => setView(x => {
+    const hd = x.headers = { ...(x.headers || {}) }, map = { ...(hd.hidden || {}) };
+    if (hidden) map[which] = true; else delete map[which];
+    hd.hidden = map;
+  });
   function startHeaderResize(e, key) {
     drag = { kind: 'hdr', key, start: toLayout(e), from: L.headerSizes(view())[key], before: JSON.stringify(doc), moved: false };
     capture(e);
@@ -1355,6 +1366,12 @@
       ...[M.prop(doc, v.x), M.prop(doc, v.y)].filter((p, i, all) => p && p.type === 'date' && all.indexOf(p) === i).map(p =>
         h('div', { class: 'row' }, h('label', { title: p.name }, 'Group'), h('select', { title: 'Group ' + p.name + ' by', onchange: e => change(doc => M.updateProperty(doc, p.id, { bin: e.target.value })) },
           M.BINS.map(b => h('option', { value: b, selected: p.bin === b }, p.name + ' by ' + b))), h('span'))),
+      // #105: which header parts are shown.
+      h('div', { class: 'row headers-row' }, h('label', {}, 'Headers'), h('div', { class: 'chips' },
+        [['xName', 'Column name'], ['xValues', 'Column values'], ['yName', 'Row name'], ['yValues', 'Row values']].map(([k, n]) => {
+          const shown = !v.headers?.hidden?.[k];
+          return h('button', { class: 'chip' + (shown ? ' on' : ''), 'aria-pressed': String(shown), title: (shown ? 'Hide ' : 'Show ') + n.toLowerCase(), onclick: () => setHeaderHidden(k, shown) }, n);
+        })), h('span')),
       h('div', { class: 'row' }, h('label', {}, 'In box'), h('select', { onchange: e => setView(x => { x.inBox = e.target.value; }) },
         h('option', { value: 'manual', selected: v.inBox === 'manual' }, 'Manual (drag to place)'),
         doc.properties.map(p => h('option', { value: p.id, selected: v.inBox === p.id }, 'Sort by ' + p.name))),
