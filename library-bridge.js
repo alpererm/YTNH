@@ -379,6 +379,8 @@ function createDesktopLibraries(call) {
     imageEditing: /* image-preview-build */ false,
     importReference:(id,reference)=>action('import_reference',{id,reference}),
     importImage:(id,data,confirmed)=>action('import_image',{id,data,confirmed}),
+    importAttachment:(id,data,name,confirmed)=>action('import_attachment',{id,data,name,confirmed}),
+    openAttachment:(id,hash,meta)=>action('open_attachment',{id,hash,bytes:meta.bytes,extension:meta.extension,name:meta.name||''}),
     openImage:(id,hash,metadata)=>action('open_image',{id,hash,bytes:metadata.bytes,extension:metadata.extension}),
     readImage:(id,hash,metadata)=>action('read_image',{id,hash,bytes:metadata.bytes,extension:metadata.extension}),
     archive:(handle,text)=>action('archive',{id:handle.id,text}),

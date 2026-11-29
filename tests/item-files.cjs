@@ -70,6 +70,35 @@ const {webkit,chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.keyboard.press('Alt+KeyF');
   assert.equal(await page.evaluate(()=>editorIsOpen()&&sidebarState.tab),'files');
   assert.equal(await page.locator('#sidebarTab-files').getAttribute('data-shortcut'),'Alt+F');
+  // Long names wrap within the File column, which keeps its width.
+  await page.evaluate(()=>{selectSidebarTab('files');const i=itemById(db,ids.item);i.content+='\nAlso [A very long attachment name that does not fit on one line.pdf](file:///Users/me/Long.pdf)';syncRichFromModel(i);renderFilesPanel($('sidebar-files'),{force:true})});
+  const wrap=await page.evaluate(()=>{const cells=[...document.querySelectorAll('#sidebar-files td.fileName')],long=cells.at(-1).querySelector('.fileLink'),short=cells[0].querySelector('.fileLink');return {widths:[...new Set(cells.map(c=>Math.round(c.getBoundingClientRect().width)))],long:long.getBoundingClientRect().height,short:short.getBoundingClientRect().height,text:long.textContent}});
+  assert.equal(wrap.widths.length,1,'every File cell has the same width');
+  assert.ok(wrap.long>wrap.short*1.6,'the long name wraps onto more lines');
+  assert.equal(wrap.text,'A very long attachment name that does not fit on one line.pdf','the whole name is shown');
+  // Changes in the editor show straight away, before they're saved: a new file link and a changed link text.
+  await page.evaluate(()=>{const a=document.querySelector('#richEditor a[href="file:///Users/me/Report.pdf"]');a.textContent='Report v2';const b=document.createElement('a');b.href='file:///Users/me/New.txt';b.textContent='New notes';$('richEditor').lastElementChild.append(' ',b)});
+  await page.waitForFunction(()=>[...document.querySelectorAll('#sidebar-files .fileLink')].map(l=>l.textContent).join('|').includes('Report v2'));
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#sidebar-files .fileLink')].map(l=>l.textContent)),['Site map','Report v2','A very long attachment name that does not fit on one line.pdf','New notes']);
+  // One click jumps to the file even while the editor has focus (WebKit scrolled back to the old cursor before).
+  await page.evaluate(()=>{const i=itemById(db,ids.item);i.content=Array(60).fill('filler line').join('\n')+'\nSee [Report](file:///Users/me/Report.pdf) end';syncRichFromModel(i);document.querySelector('.documentScroll').scrollTop=0});
+  await page.locator('#richEditor > *').first().click();
+  await page.locator('#sidebar-files .fileLink',{hasText:'Report'}).click();
+  await page.waitForFunction(()=>document.querySelector('#richEditor a.fileRevealFlash'));await page.waitForTimeout(150);
+  assert.ok(await page.evaluate(()=>{const a=document.querySelector('#richEditor a[href="file:///Users/me/Report.pdf"]').getBoundingClientRect(),v=document.querySelector('.documentScroll').getBoundingClientRect();return a.top>=v.top&&a.bottom<=v.bottom}),'the link is in view after one click');
+  // The link button's tooltip names file links too.
+  assert.equal(await page.locator('#editURL').getAttribute('aria-label'),'File Link/URL');
+  // The side panel can be widened by dragging its left edge; the width is remembered; double-click resets it.
+  const width=()=>page.evaluate(()=>Math.round($('editorSidebar').getBoundingClientRect().width));
+  const w0=await width();
+  const edge=await page.locator('#sidebarResize').boundingBox();
+  await page.mouse.move(edge.x+edge.width/2,edge.y+100);await page.mouse.down();await page.mouse.move(edge.x+edge.width/2-160,edge.y+100,{steps:6});await page.mouse.up();
+  assert.ok(Math.abs(await width()-(w0+160))<=2,'dragged wider');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(SIDEBAR_KEY)).width),w0+160);
+  await page.locator('#sidebarResize').focus();await page.keyboard.press('ArrowRight');
+  assert.ok(Math.abs(await width()-(w0+144))<=2,'arrow keys resize');
+  await page.locator('#sidebarResize').dblclick();
+  assert.equal(await width(),w0,'double-click resets');
   // An item without files says so.
   await page.evaluate(()=>{const n=createItem(db,'Note');render();edit(n.id);selectSidebarTab('files')});
   assert.match(await page.locator('#sidebar-files').innerText(),/Pictures and files linked from your computer appear here/);

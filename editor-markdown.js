@@ -587,7 +587,7 @@ function updateEditorModel(content){
  const i=editorDocument();if(!i)return;
  const title=$("editorTitle").value,changed=title!==i.title||content!==i.content;
  if(!changed)return;
- const titleChanged=title!==i.title;if(content!==i.content&&typeof recordAddedFiles==='function')recordAddedFiles(i,i.content,content);i.title=title;i.content=content;touch(db,i);
+ const titleChanged=title!==i.title;const filesBefore=content!==i.content&&typeof recordAddedFiles==='function'?i.content:null;if(filesBefore!==null)recordAddedFiles(i,filesBefore,content);i.title=title;i.content=content;touch(db,i);if(filesBefore!==null)filesChanged();
  if(titleChanged)paintItemTitle(i);$("updated").textContent=new Date(i.updatedAt).toLocaleString('en-GB',{hourCycle:'h23'});
 }
 function syncModelFromSource({canonicalize=false}={}){

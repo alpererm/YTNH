@@ -413,6 +413,17 @@ impl Store {
                 }
             }
         }
+        if let Some(files) = model.get("fileAssets") {
+            let records = files.as_object().ok_or("Invalid attachment inventory")?;
+            let previous: Value = r.library_metadata("fileAssets")?.map(|t| serde_json::from_str(&t)).transpose()?.unwrap_or(Value::Null);
+            for (hash, meta) in records {
+                if previous.get(hash) == Some(meta) { continue; }
+                let len = meta["bytes"].as_u64().ok_or("Missing attachment size")?;
+                yutanohe_library::images::read_original(&self.vault(id), hash, len)?.ok_or("New attachment is unavailable")?;
+                let ext = meta["extension"].as_str().ok_or("Missing attachment type")?;
+                if yutanohe_library::images::attachment_extension(&format!("x.{ext}")) != ext { return Err("Invalid attachment type".into()); }
+            }
+        }
         let inv = self.resolve_inventory(id, model, &r)?;
         self.keep_backup(&r, id, false)?;
         let revision = r.save_with_files(model, Some(expected), &self.cat.device, &inv)?;
@@ -420,7 +431,7 @@ impl Store {
     }
     fn unused_images(&self, id: &str, undo: &Value) -> Result<Vec<(PathBuf, u64)>> {
         use std::collections::BTreeSet;
-        use yutanohe_library::images::{image_extension, required};
+        use yutanohe_library::images::{image_extension, required_all as required};
         let e = self.entry(id)?;
         if e.paused || !e.portable {
             return Err("Verify the active library before cleanup".into());
@@ -728,6 +739,45 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
             Ok(json!({"hash":original.hash,"extension":original.extension,"bytes":original.bytes}))
         }
         #[cfg(feature = "inline-images-preview")]
+        "import_attachment" => {
+            // Any file, copied into the library under its SHA-256 (Attach file).
+            use base64::Engine;
+            if store.entry(id)?.paused {
+                return Err("Sending copy is paused".into());
+            }
+            let bytes = base64::engine::general_purpose::STANDARD.decode(arg(&args, "data")?)?;
+            let name = arg(&args, "name")?;
+            let file = yutanohe_library::images::store_attachment(
+                &store.vault(id),
+                &bytes,
+                args["confirmed"].as_bool() == Some(true),
+                name,
+            )?;
+            runtime.staged_images.entry(id.into()).or_default().insert(file.hash.clone());
+            Ok(json!({"hash":file.hash,"extension":file.extension,"bytes":file.bytes,"name":name}))
+        }
+        #[cfg(feature = "inline-images-preview")]
+        "open_attachment" => {
+            // A copy in the app's cache, under its original name, opened in its default app.
+            use tauri_plugin_opener::OpenerExt;
+            store.entry(id)?;
+            let hash = arg(&args, "hash")?;
+            let len = args["bytes"].as_u64().ok_or("Missing attachment size")?;
+            let bytes = store.image_bytes(id, hash, len)?.ok_or("Attachment not yet available")?;
+            let ext = yutanohe_library::images::attachment_extension(&format!("x.{}", arg(&args, "extension")?));
+            let base: String = args["name"].as_str().unwrap_or("Attachment")
+                .rsplit_once('.').map(|(b, _)| b).unwrap_or(args["name"].as_str().unwrap_or("Attachment"))
+                .chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '(' | ')')).take(80).collect();
+            let base = if base.trim().is_empty() { "Attachment".to_string() } else { base.trim().to_string() };
+            let path = app.path().app_cache_dir()?.join("original-files").join(id).join(hash).join(format!("{base}.{ext}"));
+            if fs::metadata(&path).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
+                if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+                fs::write(&path, &bytes)?;
+            }
+            app.opener().open_path(path.to_string_lossy(), None::<&str>)?;
+            Ok(Value::Null)
+        }
+        #[cfg(feature = "inline-images-preview")]
         "read_image" | "open_image" => {
             use base64::Engine;
             store.entry(id)?;
@@ -826,13 +876,16 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
                 &model["imageAssets"],
                 &mut inventory,
             )?;
-            for (hash, (_, bytes)) in &inventory {
+            let mut attachments = yutanohe_library::images::Inventory::new();
+            yutanohe_library::images::collect_attachments(body, &model["fileAssets"], &mut attachments)?;
+            for (hash, (_, bytes)) in inventory.iter().chain(attachments.iter()) {
                 store
                     .image_bytes(id, hash, *bytes)?
-                    .ok_or("Required image not yet available")?;
+                    .ok_or("Required file not yet available")?;
             }
             let temp = tempfile::tempdir_in(&root)?;
             yutanohe_library::images::export_files(&inventory, &store.vault(id), temp.path())?;
+            yutanohe_library::images::export_attachments(&attachments, &store.vault(id), temp.path())?;
             transfer::immutable(
                 &temp.path().join("document.md"),
                 format!("# {title}\n\n{}", portable_markdown(body)).as_bytes(),
@@ -977,7 +1030,7 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
                     transfer::immutable(&store.vault(id).join(hash), &bytes)?;
                 }
             }
-            let images = yutanohe_library::images::required(&backup, &store.vault(id))?;
+            let images = yutanohe_library::images::required_all(&backup, &store.vault(id))?;
             yutanohe_library::images::copy_required(
                 &images,
                 &backup_folder.join("objects"),

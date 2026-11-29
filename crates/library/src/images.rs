@@ -175,6 +175,101 @@ pub fn collect_references(
     }
     Ok(())
 }
+// Attachments: any kind of file, copied into the library like images and kept under its SHA-256.
+// Notes refer to them as `attachments/<hash>.<ext>`; the library's `fileAssets` catalog records each one.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Attachment {
+    pub hash: String,
+    pub extension: String,
+    pub bytes: usize,
+}
+/// The extension kept for an attachment: from its file name, lowercase letters and digits only.
+pub fn attachment_extension(name: &str) -> String {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    if !ext.is_empty() && ext.len() <= 10 && ext.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
+        ext
+    } else {
+        "bin".into()
+    }
+}
+pub fn store_attachment(vault: &Path, bytes: &[u8], confirmed_large: bool, name: &str) -> Result<Attachment> {
+    if bytes.len() > CONFIRM_BYTES && !confirmed_large {
+        return Err("Confirm the file size before attaching".into());
+    }
+    let hash = digest(bytes);
+    immutable(&vault.join(&hash), bytes)?;
+    Ok(Attachment { hash, extension: attachment_extension(name), bytes: bytes.len() })
+}
+fn valid_extension(ext: &str) -> bool {
+    !ext.is_empty() && ext.len() <= 10 && ext.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+/// Attachments a text refers to. Only content addresses recorded in the catalog can name a file.
+pub fn collect_attachments(text: &str, catalog: &serde_json::Value, out: &mut Inventory) -> Result<()> {
+    for tail in text.match_indices("attachments/").map(|(i, m)| &text[i + m.len()..]) {
+        let Some(hash) = tail.get(..64) else { continue };
+        if !hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            continue;
+        }
+        let Some(rest) = tail[64..].strip_prefix('.') else { continue };
+        let suffix = rest.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("");
+        let Some(meta) = catalog.get(hash) else { continue };
+        let ext = meta["extension"].as_str().ok_or("Missing attachment type")?;
+        if !valid_extension(ext) || ext != suffix {
+            return Err("Attachment reference has an incorrect file extension".into());
+        }
+        out.insert(hash.to_string(), (ext.into(), meta["bytes"].as_u64().ok_or("Missing attachment size")?));
+    }
+    Ok(())
+}
+fn each_text(repo: &crate::Repository, vault: &Path, mut visit: impl FnMut(&str) -> Result<()>) -> Result<()> {
+    let model = repo.load()?;
+    for item in model["items"].as_array().ok_or("Missing items")? {
+        visit(item["content"].as_str().unwrap_or(""))?;
+    }
+    if let Some(meetings) = model["planner"]["meetings"].as_object() {
+        for meeting in meetings.values() {
+            visit(meeting["content"].as_str().unwrap_or(""))?;
+        }
+    }
+    for (id, (hash, len)) in repo.inventory()? {
+        let bytes = read_original(vault, &hash, len)?.ok_or("Cold archive missing during file verification")?;
+        crate::transfer::verify_archive(&model, &id, &bytes)?;
+        let archive: serde_json::Value = serde_json::from_slice(&bytes)?;
+        for item in archive["items"].as_array().ok_or("Missing archived items")? {
+            visit(item["content"].as_str().unwrap_or(""))?;
+        }
+    }
+    Ok(())
+}
+/// Attachments the library needs (in its notes, meetings and cold archives).
+pub fn required_attachments(repo: &crate::Repository, vault: &Path) -> Result<Inventory> {
+    let mut out = Inventory::new();
+    let Some(raw) = repo.library_metadata("fileAssets")? else { return Ok(out) };
+    let catalog: serde_json::Value = serde_json::from_str(&raw)?;
+    each_text(repo, vault, |text| collect_attachments(text, &catalog, &mut out))?;
+    Ok(out)
+}
+/// Every managed file the library needs: pictures and attachments. Packaging, backups and cleanup use this.
+pub fn required_all(repo: &crate::Repository, vault: &Path) -> Result<Inventory> {
+    let mut out = required(repo, vault)?;
+    for (hash, value) in required_attachments(repo, vault)? {
+        if let Some(old) = out.get(&hash) {
+            if old.1 != value.1 {
+                return Err("Conflicting managed file lengths".into());
+            }
+            continue;
+        }
+        out.insert(hash, value);
+    }
+    Ok(out)
+}
+pub fn export_attachments(files: &Inventory, vault: &Path, dest: &Path) -> Result<()> {
+    for (hash, (ext, len)) in files {
+        let bytes = read_original(vault, hash, *len)?.ok_or("Required attachment not available yet")?;
+        immutable(&dest.join("attachments").join(format!("{hash}.{ext}")), &bytes)?;
+    }
+    Ok(())
+}
 pub fn required(repo: &crate::Repository, vault: &Path) -> Result<Inventory> {
     let mut out = Inventory::new();
     let Some(raw) = repo.library_metadata("imageAssets")? else {

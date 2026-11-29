@@ -170,7 +170,7 @@ fn required(repo: &Repository, vault: &Path, limits: Limits) -> Result<BTreeMap<
         }
         add(hash, bytes)?;
     }
-    for (hash, (_, bytes)) in images::required(repo, vault)? {
+    for (hash, (_, bytes)) in images::required_all(repo, vault)? {
         add(hash, bytes)?;
     }
     if objects.len().saturating_add(2) > limits.entries {

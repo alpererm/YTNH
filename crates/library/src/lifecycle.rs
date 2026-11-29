@@ -29,6 +29,7 @@ pub fn export_recovery(repo: &Repository, vault: &Path, destination: &Path) -> R
     }
     let images = crate::images::required(repo, vault)?;
     crate::images::export_files(&images, vault, destination)?;
+    crate::images::export_attachments(&crate::images::required_attachments(repo, vault)?, vault, destination)?;
     let path = destination.join(filename);
     immutable(&path, &serde_json::to_vec_pretty(&model)?)?;
     Ok(path)
@@ -62,7 +63,7 @@ pub fn backup_retained(repo: &Repository, folder: &Path, vault: &Path, force: bo
     let snap = temp.path().join("copy");
     repo.snapshot(&snap)?;
     let snapshot = Repository::open(&snap)?;
-    let images = crate::images::required(&snapshot, vault)?;
+    let images = crate::images::required_all(&snapshot, vault)?;
     // The published database is the completion marker. Auto-backup can wait
     // for delayed originals while local edits continue to save.
     if !crate::images::copy_required(&images, vault, &folder.join("objects"), !force)? {
@@ -188,7 +189,7 @@ pub fn prune_backup_objects(folder: &Path, min_age: Duration) -> Result<usize> {
             continue;
         }
         let repo = Repository::open(&path)?;
-        needed.extend(crate::images::required(&repo, &objects)?.into_keys());
+        needed.extend(crate::images::required_all(&repo, &objects)?.into_keys());
         needed.extend(repo.inventory()?.into_values().map(|(hash, _)| hash));
     }
     let mut removed = 0;
