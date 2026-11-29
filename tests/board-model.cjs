@@ -469,6 +469,18 @@ test('#108 amounts per period: a card gets one amount per year its dates cover; 
   assert.equal(M.prop(doc, cost.id).per, null, 'deleting the date property turns it off');
 });
 
+test('boards made before the Both ends default get it once', () => {
+  const old = M.blank();
+  delete old.bothEnds;
+  old.connectionTypes = old.connectionTypes.filter(t => t.heads !== 'both');
+  const loaded = M.validate(JSON.parse(JSON.stringify(old)));
+  assert.equal(loaded.connectionTypes.filter(t => t.heads === 'both').length, 1, 'added on opening');
+  M.deleteConnectionType(loaded, loaded.connectionTypes.find(t => t.heads === 'both').id);
+  const again = M.validate(JSON.parse(JSON.stringify(loaded)));
+  assert.equal(again.connectionTypes.some(t => t.heads === 'both'), false, 'stays deleted');
+  assert.equal(M.validate(JSON.parse(JSON.stringify(M.blank()))).connectionTypes.length, 3, 'new boards are not given a second one');
+});
+
 test('arrows: model keeps them consistent', () => {
   const doc = M.sample();
   const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;

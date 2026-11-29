@@ -92,7 +92,7 @@ const BoardModel = (() => {
   function blank() {
     const title = createProperty('Title', 'text', { id: 'title' });
     const status = createProperty('Status', 'text', { values: ['todo', 'doing', 'done'], default: 'todo' });
-    const doc = { version: VERSION, properties: [title, status], cards: [], views: [], activeView: null, connectionTypes: defaultArrowTypes(), connections: [] };
+    const doc = { version: VERSION, properties: [title, status], cards: [], views: [], activeView: null, connectionTypes: defaultArrowTypes(), connections: [], bothEnds: true };
     const view = createView(doc, 'Board');
     view.y = null;
     doc.views.push(view);
@@ -102,7 +102,7 @@ const BoardModel = (() => {
   }
 
   function sample() {
-    const doc = { version: VERSION, properties: [], cards: [], views: [], activeView: null, connectionTypes: defaultArrowTypes(), connections: [] };
+    const doc = { version: VERSION, properties: [], cards: [], views: [], activeView: null, connectionTypes: defaultArrowTypes(), connections: [], bothEnds: true };
     const P = (n, t, e) => { const p = createProperty(n, t, e); doc.properties.push(p); return p; };
     const title = P('Title', 'text', { id: 'title' });
     const status = P('Status', 'text', { values: ['todo', 'doing', 'done', 'blocked'], default: 'todo' });
@@ -220,6 +220,16 @@ const BoardModel = (() => {
       t.heads = t.heads === 'both' ? 'both' : 'one';
     }
     if (!doc.connectionTypes.length) doc.connectionTypes = defaultArrowTypes();
+    // Boards made before "Both ends" was a default get it once (unless they already have a two-headed type);
+    // the flag keeps it from coming back after it is deleted.
+    if (!doc.bothEnds) {
+      if (!doc.connectionTypes.some(t => t.heads === 'both')) {
+        const t = defaultArrowTypes().find(x => x.heads === 'both');
+        if (doc.connectionTypes.some(x => x.id === t.id)) t.id = uid('t');
+        doc.connectionTypes.push(t);
+      }
+      doc.bothEnds = true;
+    }
     doc.connections = (Array.isArray(doc.connections) ? doc.connections : [])
       .filter(c => record(c) && typeof c.id === 'string' && cardIds.has(c.from) && cardIds.has(c.to) && c.from !== c.to && doc.connectionTypes.some(t => t.id === c.type));
     for (const k of doc.connections) setConnectionSides(k, { fromSide: k.fromSide ?? null, toSide: k.toSide ?? null });
