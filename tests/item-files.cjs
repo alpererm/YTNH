@@ -22,7 +22,7 @@ const {webkit,chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.deepEqual(icons.map(i=>i[0]),['properties','headings','files','details']);
   for(const i of icons)assert.deepEqual(i.slice(1),icons[0].slice(1),'same size, stroke and spacing: '+i[0]);
   // One card per picture, linked file and attached file (not web links), each with its own icon from the Formatting menu.
-  const cards=()=>page.evaluate(()=>[...document.querySelectorAll('#sidebar-files .fileCard')].map(c=>[c.querySelector('.fileLink').textContent,...[...c.querySelectorAll('.fileFieldRow')].map(r=>r.querySelector('.fileFieldLabel').textContent+'='+(r.querySelector('input:not([type=date])')?.value??''))]));
+  const cards=()=>page.evaluate(()=>[...document.querySelectorAll('#sidebar-files .fileCard')].map(c=>[c.querySelector('.fileLink').textContent,...[...c.querySelectorAll('.fileFieldRow')].map(r=>r.querySelector('.fileFieldLabel').textContent+'='+(r.querySelector('.fileField,.dayFirstText')?.value??''))]));
   assert.deepEqual(await cards(),[['Site map','Date='],['Report','Date='],['Lease.pdf','Date=23/11/2026']],'no fields but Date by default; the date is when it was attached');
   const iconOf=name=>page.evaluate(n=>[...document.querySelectorAll('#sidebar-files .fileCard')].find(c=>c.querySelector('.fileLink').textContent===n).querySelector('.fileKindIcon').innerHTML,name);
   assert.equal(await iconOf('Site map'),await page.evaluate(()=>$('insertImage').querySelector('svg').innerHTML),'picture icon as Insert image');
@@ -51,8 +51,23 @@ const {webkit,chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.locator('#sidebar-files .fileLink',{hasText:'Site map'}).click();
   await page.waitForFunction(()=>{const c=document.querySelector('#sidebar-files .fileCard.current');return c?.querySelector('.fileLink').textContent==='Site map'&&c.querySelector('.addFileField')});
   assert.deepEqual(await cards(),[['Site map','Date=','Owner='],['Report','Date=','Owner=Sam'],['Lease.pdf','Date=23/11/2026']],'filled fields stay visible on every card');
+  // A click anywhere on a card selects it (not only its name): its empty fields and "+ Add field" appear.
+  await page.locator('#sidebar-files .fileCard',{hasText:'Lease.pdf'}).locator('.fileFieldLabel').first().click();
+  await page.waitForFunction(()=>{const c=document.querySelector('#sidebar-files .fileCard.current');return c?.querySelector('.fileLink').textContent==='Lease.pdf'&&c.querySelector('.addFileField')});
+  assert.deepEqual((await cards())[2],['Lease.pdf','Date=23/11/2026','Owner=']);
+  // Clicking a field on another card selects that card and keeps the cursor in the field.
+  await page.locator('#sidebar-files .fileCard',{hasText:'Report'}).locator('.fileField').click();
+  await page.waitForFunction(()=>document.querySelector('#sidebar-files .fileCard.current .fileLink').textContent==='Report'&&document.activeElement.classList.contains('fileField'));
+  assert.equal(await page.evaluate(()=>document.activeElement.closest('.fileCard').querySelector('.fileLink').textContent),'Report');
+  // Long values wrap, so all of the text is visible.
+  await page.keyboard.press('End');await page.keyboard.type(' — signed by both parties at the notary on Friday');await page.keyboard.press('Enter');
+  const field=page.locator('#sidebar-files .fileCard',{hasText:'Report'}).locator('.fileField');
+  assert.equal(await field.inputValue(),'Sam — signed by both parties at the notary on Friday');
+  assert.ok(await field.evaluate(e=>e.scrollHeight<=e.clientHeight+1&&e.clientHeight>24),'grown to show every line');
+  await page.evaluate(()=>{undo();refreshFilesPanel()});
   // The × shows only when the pointer is over that field; removing a field warns, and Undo brings it back.
   const x=page.locator('#sidebar-files .fileCard',{hasText:'Report'}).locator('.fieldRemove');
+  await page.mouse.move(5,5);
   assert.equal(await x.evaluate(e=>getComputedStyle(e).visibility),'hidden');
   await page.locator('#sidebar-files .fileCard',{hasText:'Report'}).locator('.fileFieldRow').nth(1).hover();
   assert.equal(await x.evaluate(e=>getComputedStyle(e).visibility),'visible');
