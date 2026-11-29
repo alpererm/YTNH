@@ -127,9 +127,11 @@ function renderFilesPanel(host,{force=false}={}){
        const value=fieldValue(info,column.id);if(!value&&!current)continue;
        const row=document.createElement('div');row.className='fileFieldRow';
        const label=document.createElement('span');label.className='fileFieldLabel';label.textContent=column.name;label.title=column.name;
-       const field=document.createElement('input');field.className='fileField';field.value=value;field.placeholder='Add…';field.setAttribute('aria-label',column.name+' for '+entry.label);
-       field.onchange=()=>setFileField(item,entry.key,'extra:'+column.id,field.value);
-       field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();field.blur()}else if(e.key==='Escape'){e.stopPropagation();field.value=value;field.blur()}};
+       // Wraps onto more lines, so the whole value is visible.
+       const field=document.createElement('textarea');field.className='fileField';field.rows=1;field.value=value;field.placeholder='Add…';field.dataset.fieldId=column.id;field.setAttribute('aria-label',column.name+' for '+entry.label);
+       field.oninput=()=>fitFileField(field);
+       field.onchange=()=>setFileField(item,entry.key,'extra:'+column.id,field.value.replace(/\s*\n\s*/g,' ').trim());
+       field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();field.blur()}else if(e.key==='Escape'){e.stopPropagation();field.value=value;fitFileField(field);field.blur()}};
        const valueCell=document.createElement('span');valueCell.className='fileFieldValue';valueCell.append(field);
        const remove=document.createElement('button');remove.type='button';remove.className='fieldRemove';remove.textContent='×';remove.setAttribute('aria-label','Remove the field '+column.name);remove.title='Remove this field from every item';
        remove.onclick=()=>removeFileColumn(column,host);
@@ -142,10 +144,20 @@ function renderFilesPanel(host,{force=false}={}){
      card.append(fields);
    }
    card.addEventListener('focusin',()=>{if(filesCurrentKey!==entry.key){filesCurrentKey=entry.key;card.classList.add('current')}});
+   // A click anywhere on a card selects it: its empty fields and "+ Add field" appear. A field that was clicked keeps focus.
+   card.addEventListener('click',e=>{
+     if(card.dataset.rendered==='current'||e.target.closest('.fileChevron,.fieldRemove,.addFileField,.fileLink'))return;
+     const fieldId=e.target.closest('[data-field-id]')?.dataset.fieldId;
+     filesCurrentKey=entry.key;renderFilesPanel(host,{force:true});
+     if(fieldId){const again=host.querySelector('.fileCard[data-file-key="'+CSS.escape(entry.key)+'"] [data-field-id="'+CSS.escape(fieldId)+'"]');if(again){again.focus();again.setSelectionRange?.(again.value.length,again.value.length)}}
+   });
+   if(current)card.dataset.rendered='current';
    list.append(card);
  }
  host.append(bar,list);
+ for(const field of list.querySelectorAll('textarea.fileField'))fitFileField(field);
 }
+function fitFileField(field){field.style.height='auto';field.style.height=(field.scrollHeight+field.offsetHeight-field.clientHeight)+'px'}
 function setFileDate(item,fileKey,value){
  const info=item.fileInfo?.[fileKey]||{},added=fileDate({added:info.added});
  const next=!value||value===added?undefined:value;

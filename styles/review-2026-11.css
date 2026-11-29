@@ -534,10 +534,12 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 #sidebar-files .fileFieldValue{min-width:0}
 #sidebar-files .fileFieldValue .dayFirstField{max-width:132px}
 #sidebar-files .fileFieldValue .field,#sidebar-files .fileField{font-size:11px;padding:2px 5px;min-width:0;width:100%}
-#editorSidebar #sidebar-files input.fileField{border:1px solid transparent;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:11px}
+#editorSidebar #sidebar-files .fileField{display:block;border:1px solid transparent;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.35;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0}
 #sidebar-files .fileField::placeholder{color:var(--muted)}
-#editorSidebar #sidebar-files input.fileField:hover{border-color:var(--workspace-grid,var(--line))}
-#editorSidebar #sidebar-files input.fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
+#editorSidebar #sidebar-files .fileField:hover{border-color:var(--workspace-grid,var(--line))}
+#editorSidebar #sidebar-files .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
+#sidebar-files .fileFieldRow{align-items:start}
+#sidebar-files .fileFieldLabel,#sidebar-files .fieldRemove{margin-top:3px}
 /* A field's × shows only while the pointer is over that field (or it has keyboard focus). */
 #sidebar-files .fieldRemove{visibility:hidden;width:14px;height:16px;padding:0;border:0;background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer}
 #sidebar-files .fileFieldRow:hover .fieldRemove,#sidebar-files .fieldRemove:focus-visible{visibility:visible}
