@@ -415,6 +415,17 @@ const BoardModel = (() => {
     if (fromSide !== undefined) { if (SIDES.includes(fromSide)) k.fromSide = fromSide; else delete k.fromSide; }
     if (toSide !== undefined) { if (SIDES.includes(toSide)) k.toSide = toSide; else delete k.toSide; }
   }
+  // #102: moves one end of an arrow to another card (or to another side of the same card).
+  // `side` null leaves that end's side automatic. Refuses an arrow from a card to itself or a duplicate.
+  function moveConnectionEnd(doc, id, end, cardId, side = null) {
+    const k = doc.connections.find(x => x.id === id);
+    if (!k || (end !== 'from' && end !== 'to') || !card(doc, cardId)) return false;
+    const from = end === 'from' ? cardId : k.from, to = end === 'to' ? cardId : k.to;
+    if (from === to || doc.connections.some(x => x !== k && x.from === from && x.to === to && x.type === k.type)) return false;
+    k[end] = cardId;
+    setConnectionSides(k, { [end + 'Side']: side });
+    return true;
+  }
   function deleteConnections(doc, ids) { const gone = new Set(ids); doc.connections = doc.connections.filter(k => !gone.has(k.id)); }
   function reverseConnection(doc, id) {
     const k = doc.connections.find(x => x.id === id);
@@ -476,7 +487,7 @@ const BoardModel = (() => {
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,
     markSaved, isModified, revertView, saveViewAs,
     linkName, normalizeUrl, addLink, removeLink, setImage,
-    DASHES, SIDES, setConnectionSides, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
+    DASHES, SIDES, setConnectionSides, moveConnectionEnd, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
     addConnectionType, updateConnectionType, deleteConnectionType
   };
 })();

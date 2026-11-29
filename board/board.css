@@ -122,6 +122,9 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .arrow-line.crossing { stroke-width: 2.2; }
 .arrow:hover .arrow-line { stroke-width: 3; }
 .arrow.selected .arrow-line { stroke-width: 3.5; filter: drop-shadow(0 0 2px var(--accent)); }
+.arrow-grip { fill: var(--box); stroke: var(--accent); stroke-width: 2; pointer-events: all; cursor: grab; }
+.arrow-grip:hover, .arrow-grip.dragging { fill: var(--accent); }
+.arrow.rewiring { opacity: .25; }
 .arrow-draft { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
 /* Connector dots on all four edges (#76), above the arrows so an existing arrow never hides them (#77). */
 .connector { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); border: 2px solid var(--accent); cursor: crosshair; opacity: 0; z-index: 8; pointer-events: auto; }

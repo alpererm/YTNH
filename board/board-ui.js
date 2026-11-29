@@ -344,6 +344,11 @@
       });
       g.append(svg('title', {}, `${t.name}: ${cardTitle(rt.from)} → ${cardTitle(rt.to)}` + (rt.crossing.length ? ' (passes over a card: there is no free way around it)' : '')));
       layer.append(g);
+      // #102: the selected arrow's two ends can be dragged to another card or side.
+      if (sel && !provisional) for (const [end, p] of [['from', rt.points[0]], ['to', rt.points[rt.points.length - 1]]]) {
+        layer.append(svg('circle', { class: 'arrow-grip', 'data-grip': end, cx: p.x, cy: p.y, r: 5.5 },
+          svg('title', {}, end === 'from' ? 'Drag to move the start of the arrow to another card or side' : 'Drag to move the end of the arrow to another card or side')));
+      }
     }
     return layer;
   }
@@ -413,6 +418,8 @@
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     closeMenu();
+    const grip = e.target.closest('.arrow-grip');
+    if (grip && selectedArrow) { startRewire(e, selectedArrow, grip.dataset.grip, grip); return; }
     const arrowEl = e.target.closest('[data-arrow]');
     if (arrowEl) { selectArrow(arrowEl.dataset.arrow); return; }
     const tab = e.target.closest('[data-select]');
@@ -555,10 +562,7 @@
     const target = cardAt(p);
     if (target && target !== d.from) {
       // #76: the arrow leaves from the dot's side and enters at the target side nearest the drop point.
-      const hit = [...layout.cards.values()].find(r => r.card === target && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
-      // A drop close to an edge picks that edge; a drop in the middle leaves the entry side automatic.
-      const nearest = hit ? [['l', p.x - hit.x, hit.w], ['r', hit.x + hit.w - p.x, hit.w], ['t', p.y - hit.y, hit.h], ['b', hit.y + hit.h - p.y, hit.h]].sort((a, b) => a[1] - b[1])[0] : null;
-      const toSide = nearest && nearest[1] <= Math.min(24, nearest[2] * 0.25) ? nearest[0] : undefined;
+      const toSide = dropSide(target, p) ?? undefined;
       let k;
       change(doc => { k = M.addConnection(doc, d.from, target, type, { fromSide: d.fromSide, toSide }); });
       if (k) { selectedArrow = k.id; selected.clear(); renderBoard(); renderPane(); }
@@ -578,6 +582,36 @@
     selected = new Set([created.id]);
     renderSelection(); renderPane();
     editTitleInline(created.id, { isNew: true });
+  }
+  // The side of a card a drop lands on: a drop close to an edge picks that edge; a drop in the middle
+  // gives null (the side stays automatic).
+  function dropSide(target, p) {
+    const hit = [...layout.cards.entries()].map(([id, r]) => ({ r, id })).find(({ r, id }) => (r.card || id) === target && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h)?.r;
+    const nearest = hit ? [['l', p.x - hit.x, hit.w], ['r', hit.x + hit.w - p.x, hit.w], ['t', p.y - hit.y, hit.h], ['b', hit.y + hit.h - p.y, hit.h]].sort((a, b) => a[1] - b[1])[0] : null;
+    return nearest && nearest[1] <= Math.min(24, nearest[2] * 0.25) ? nearest[0] : null;
+  }
+  // #102: dragging an end of the selected arrow. The other end stays; a draft line follows the pointer.
+  function startRewire(e, id, end, grip) {
+    const k = doc.connections.find(x => x.id === id);
+    if (!k) return;
+    const other = canvas.querySelector(`.arrow-grip[data-grip="${end === 'from' ? 'to' : 'from'}"]`);
+    const fixed = { x: +other.getAttribute('cx'), y: +other.getAttribute('cy') };
+    const line = svg('line', { class: 'arrow-draft', x1: fixed.x, y1: fixed.y, x2: +grip.getAttribute('cx'), y2: +grip.getAttribute('cy') });
+    const layer = svg('svg', { class: 'arrows draft', width: layout.width, height: layout.height }, line);
+    canvas.append(layer);
+    canvas.querySelector(`.arrow[data-arrow="${CSS.escape(id)}"]`)?.classList.add('rewiring');
+    grip.classList.add('dragging');
+    drag = { kind: 'rewire', id, end, from: end === 'from' ? k.to : k.from, start: toLayout(e), moved: false, line, layer, target: null };
+    capture(e);
+  }
+  function finishRewire(d, p) {
+    d.layer.remove();
+    canvas.querySelector('.card.connect-target')?.classList.remove('connect-target');
+    const target = cardAt(p);
+    if (!target || target === d.from) { renderBoard(); return; }
+    let ok = false;
+    change(doc => { ok = M.moveConnectionEnd(doc, d.id, d.end, target, dropSide(target, p)); });
+    if (!ok) { renderBoard(); toast('There is already such an arrow between these cards'); }
   }
   function arrowMenu(e, id) {
     const k = doc.connections.find(x => x.id === id);
@@ -683,7 +717,7 @@
     drag.moved = true;
     if (drag.kind === 'hdr') { moveHeaderResize(p); return; }
     if (drag.kind === 'resize') { moveResize(p); autoScroll(e); return; }
-    if (drag.kind === 'connect') { moveConnect(p); autoScroll(e); return; }
+    if (drag.kind === 'connect' || drag.kind === 'rewire') { moveConnect(p); autoScroll(e); return; }
     if (drag.kind === 'card') {
       for (const piece of drag.pieces.values()) {
         const el = canvas.querySelector(`.card[data-piece="${CSS.escape(piece)}"]`);
@@ -731,6 +765,7 @@
     if (d.kind === 'hdr') { finishHeaderResize(d); return; }
     if (d.kind === 'marquee') { d.el?.remove(); renderPane(); return; }
     if (d.kind === 'connect') { if (!d.moved || cancelled) { d.layer.remove(); return; } return finishConnect(d, toLayout(e)); }
+    if (d.kind === 'rewire') { if (!d.moved || cancelled) { d.layer.remove(); renderBoard(); return; } return finishRewire(d, toLayout(e)); }
     if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }
     const p = toLayout(e);
     if (d.kind === 'head') return dropHeader(d);

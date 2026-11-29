@@ -417,6 +417,20 @@ function checkRoutes(lay, routes) {
   }
 }
 
+test('#102 moving an end of an arrow to another card or side', () => {
+  const doc = M.sample();
+  const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id, c = doc.cards.find(x => x.id !== a && x.id !== b).id;
+  const k = M.addConnection(doc, a, b, 'before', { fromSide: 'r', toSide: 'l' });
+  assert.ok(M.moveConnectionEnd(doc, k.id, 'to', c, 't'), 'moves the end to another card');
+  assert.deepEqual([k.from, k.to, k.fromSide, k.toSide], [a, c, 'r', 't']);
+  assert.ok(M.moveConnectionEnd(doc, k.id, 'from', a, null), 'the same card with an automatic side');
+  assert.equal(k.fromSide, undefined);
+  assert.equal(M.moveConnectionEnd(doc, k.id, 'from', c), false, 'no arrow from a card to itself');
+  M.addConnection(doc, a, b, 'before');
+  assert.equal(M.moveConnectionEnd(doc, k.id, 'to', b), false, 'no duplicate arrow');
+  assert.equal(k.to, c);
+});
+
 test('arrows: model keeps them consistent', () => {
   const doc = M.sample();
   const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;
