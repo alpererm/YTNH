@@ -362,7 +362,8 @@ const BoardQuery = (() => {
 
   // Sums of a number property per column, row, box and overall.
   function totals(doc, view, cards) {
-    const tp = M.prop(doc, view.total);
+    // "Number of cards" counts each card once in every column, row and box it covers.
+    const tp = view.total === M.COUNT ? { id: M.COUNT, type: 'number', count: true } : M.prop(doc, view.total);
     if (!tp || tp.type !== 'number') return null;
     const xp = axisProp(doc, view.x), yp = axisProp(doc, view.y);
     const xKeys = axisKeys(xp, doc.cards), yKeys = axisKeys(yp, doc.cards);
@@ -389,7 +390,7 @@ const BoardQuery = (() => {
         out.all += sum;
         continue;
       }
-      const n = M.startOf(c.values[tp.id]);
+      const n = tp.count ? 1 : M.startOf(c.values[tp.id]);
       if (typeof n !== 'number') continue;
       // A spanning card counts fully in every box it covers, or is split evenly when the property says so.
       const xs = cardKeys(xp, c, xKeys), ys = cardKeys(yp, c, yKeys);
@@ -400,6 +401,40 @@ const BoardQuery = (() => {
       out.all += n;
     }
     return out;
+  }
+  // ---- Deadlines: late cards and arrows that go against the dates ----
+  const endOf = v => M.isRange(v) ? v.to : v;
+  const isDone = (doc, card, d) => {
+    const p = d.done && M.prop(doc, d.done);
+    if (!p) return false;
+    const v = card.values[p.id];
+    return p.type === 'checkbox' ? !!v : p.type === 'tags' ? (v || []).includes(d.value) : M.startOf(v) === d.value || (M.isRange(v) && v.to === d.value);
+  };
+  // The deadline properties of a board (date properties marked as deadlines).
+  const deadlines = doc => doc.properties.filter(p => p.type === 'date' && p.deadline);
+  // The deadline properties whose date has passed on a card that is not done, or [].
+  function lateBy(doc, card, today = todayISO()) {
+    return deadlines(doc).filter(p => { const v = card.values[p.id]; return !M.isEmpty(v) && endOf(v) < today && !isDone(doc, card, p.deadline); });
+  }
+  // Arrows of an ordered type ("comes before") whose first card is due after the second one.
+  function dateConflicts(doc, connections = doc.connections) {
+    const d = deadlines(doc)[0];
+    if (!d) return new Set();
+    const ordered = new Set(doc.connectionTypes.filter(t => t.ordered).map(t => t.id));
+    const out = new Set();
+    for (const k of connections) {
+      if (!ordered.has(k.type)) continue;
+      const a = M.card(doc, k.from)?.values[d.id], b = M.card(doc, k.to)?.values[d.id];
+      if (!M.isEmpty(a) && !M.isEmpty(b) && endOf(a) > endOf(b)) out.add(k.id);
+    }
+    return out;
+  }
+  // The axis keys some of these cards cover (to hide empty columns or rows).
+  function usedKeys(prop, keys, cards) {
+    if (!prop) return keys;
+    const used = new Set(cards.flatMap(c => cardKeys(prop, c, keys)));
+    const kept = keys.filter(k => used.has(k));
+    return kept.length ? kept : keys.slice(0, 1);
   }
   const formatNumber = n => Number.isInteger(n) ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -465,6 +500,6 @@ const BoardQuery = (() => {
   }
 
   return { EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, cardRuns, retag, display, keyToValue, spanValue, shiftValue,
-    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber, perProp, periodKeys, periodAmounts };
+    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber, lateBy, dateConflicts, deadlines, usedKeys, perProp, periodKeys, periodAmounts };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;

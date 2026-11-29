@@ -11,7 +11,7 @@
   let doc, layout, zoom = 1;
   let fitting = true; // Fit was the last zoom choice: the board fits again when the pane or window changes size
   let selected = new Set();
-  let selectedArrow = null, arrowCrossings = 0;
+  let selectedArrow = null, arrowCrossings = 0, arrowConflicts = 0;
   let trace = null; // { id, depth }: highlight cards connected to one card by arrows
   let calcResult = null; // result of the view's calculation along arrows
   let search = { text: '', index: 0 }; // #81: highlight and step through matching cards
@@ -63,10 +63,17 @@
   function redo() { const next = history.redo(doc); if (next) { doc = next; afterChange(); } }
 
   let saveTimer = null, fileTimer = null, saveText = '';
+  // Writes a pending autosave now (before switching to another board).
+  async function flushSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer); saveTimer = null;
+    try { await S.saveLocal(doc); } catch { /* the next save tries again */ }
+  }
   function scheduleSave() {
     setSaveState('Saving…');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
+      saveTimer = null;
       try { await S.saveLocal(doc); setSaveState(S.hasFile ? 'Saving to file…' : 'Saved in this browser'); }
       catch (e) { setSaveState('Could not save: ' + e.message); }
       if (S.hasFile) {
@@ -104,6 +111,28 @@
     paintFrame = requestAnimationFrame(paint);
   });
 
+  const totalName = v => v.total === M.COUNT ? 'Number of cards' : 'Total ' + (M.prop(doc, v.total)?.name || '');
+  // A column's limit (a view setting): shows "cards / limit", in red when there are more cards.
+  const limitKey = (prop, key) => prop.id + '\u0001' + key;
+  function columnCount(key) { return layout.visible.filter(c => Q.cardKeys(layout.xp, c, layout.xKeys).includes(key)).length; }
+  function limitBadge(v, prop, key) {
+    const max = v.limits?.[limitKey(prop, key)];
+    if (!max) return null;
+    const n = columnCount(key);
+    return h('span', { class: 'limit' + (n > max ? ' over' : ''), title: n + ' cards, limit ' + max + (n > max ? ': too many' : '') }, n + '/' + max);
+  }
+  async function setLimit(prop, key) {
+    const cur = view().limits?.[limitKey(prop, key)];
+    const raw = await ask('Most cards in “' + Q.label(prop, key) + '” (empty: no limit)', cur ? String(cur) : '');
+    if (raw === null) return;
+    const n = parseInt(raw, 10);
+    setView(x => {
+      const lim = { ...(x.limits || {}) };
+      if (n > 0) lim[limitKey(prop, key)] = n; else delete lim[limitKey(prop, key)];
+      if (Object.keys(lim).length) x.limits = lim; else delete x.limits;
+    });
+  }
+
   function paint() {
     const v = view();
     const { G } = L, { xp, yp } = layout;
@@ -128,7 +157,8 @@
         if (!hd.colHeadH || !seen({ x: col.x, y: 0, w: col.w, h: 1 })) continue;
         const el = h('div', { class: 'colhead' + ((xp.type === 'text' || xp.type === 'tags') && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : '') + (rot.xValues === 'v' ? ' vert' : ''), 'data-axis': 'x', 'data-key': col.key },
           h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
-          totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: 'Total ' + M.prop(doc, v.total).name }, fmt(totals.cols[col.key])) : null);
+          totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: totalName(v) }, fmt(totals.cols[col.key])) : null,
+          limitBadge(v, xp, col.key));
         place(el, { x: col.x, y: hd.colAxisH, w: col.w, h: hd.colHeadH });
         frag.append(el);
       }
@@ -172,6 +202,7 @@
       frag.append(el);
     }
     const labels = v.labels.map(id => M.prop(doc, id)).filter(Boolean);
+    const compact = v.cardSize === 'compact';
     const title = doc.properties[0];
     const stretchable = (prop, keys, a, b) => prop && (M.rangeTypes.includes(prop.type) || prop.type === 'tags') && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
     const reached = traced();
@@ -208,14 +239,16 @@
       const handles = [];
       if (stretchable(xp, layout.xKeys, s.x0, s.x1)) handles.push('l', 'r');
       if (stretchable(yp, layout.yKeys, s.y0, s.y1)) handles.push('t', 'b');
+      const late = Q.lateBy(doc, c);
       const content = [
         c.image ? h('img', { class: 'thumb', src: c.image, alt: '', draggable: false }) : null,
         h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')),
-        labels.map(p => h('div', { class: 'field' }, h('span', { class: 'k' }, p.name), periodsText(p, c, r) || h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
+        compact ? null : labels.map(p => h('div', { class: 'field' + (late.includes(p) ? ' late' : '') }, h('span', { class: 'k' }, p.name), periodsText(p, c, r) || h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
+        late.length ? h('span', { class: 'late-badge', title: late.map(p => p.name).join(', ') + ' has passed and the card is not done' }, 'Late') : null,
         c.notes || c.links?.length ? h('span', { class: 'notes-dot', title: [c.notes ? 'Has notes' : '', c.links?.length ? c.links.length + ' link' + (c.links.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') },
           (c.notes ? '✎' : '') + (c.links?.length ? ' 🔗' + (c.links.length > 1 ? c.links.length : '') : '')) : null,
         calcBadge(c.id)];
-      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '')
+      const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (compact ? ' compact' : '') + (late.length ? ' late' : '') + (color ? ' colored' : '') + (color && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
         + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (r.framed ? ' framed' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : '')
         + (hits ? (hits.has(c.id) ? ' search-hit' + (c.id === hits.current ? ' search-current' : '') : ' search-miss') : ''), 'data-id': c.id, 'data-piece': piece },
@@ -354,6 +387,8 @@
     }
     layer.append(defs);
     const reached = traced();
+    const conflicts = Q.dateConflicts(doc);
+    arrowConflicts = routes.filter(rt => conflicts.has(rt.id)).length;
     for (const rt of routes) {
       const t = M.arrowType(doc, rt.type), sel = rt.id === selectedArrow;
       const off = reached && !(reached.has(rt.from) && reached.has(rt.to));
@@ -366,14 +401,15 @@
         const d = pathD(pts, i => rt.hops[run.from + i]);
         const last = ri === runs.length - 1;
         if (run.crossing) g.append(svg('path', { class: 'arrow-halo', d }));
-        const crit = calcResult?.criticalArrows?.has(rt.id);
+        const crit = calcResult?.criticalArrows?.has(rt.id), against = conflicts.has(rt.id);
         g.append(svg('path', {
-          class: 'arrow-line' + (run.crossing ? ' crossing' : '') + (crit ? ' critical' : ''), d, stroke: crit ? 'var(--danger)' : t.color,
+          class: 'arrow-line' + (run.crossing ? ' crossing' : '') + (crit ? ' critical' : '') + (against ? ' against' : ''), d, stroke: crit || against ? 'var(--danger)' : t.color,
           'stroke-dasharray': run.crossing ? '5 4' : DASH[t.dash], 'marker-end': last ? `url(#ah-${t.id})` : null,
           'marker-start': ri === 0 && t.heads === 'both' ? `url(#ah-${t.id})` : null // #78
         }));
       });
-      g.append(svg('title', {}, `${t.name}: ${cardTitle(rt.from)} → ${cardTitle(rt.to)}` + (rt.crossing.length ? ' (passes over a card: there is no free way around it)' : '')));
+      g.append(svg('title', {}, `${t.name}: ${cardTitle(rt.from)} → ${cardTitle(rt.to)}` + (rt.crossing.length ? ' (passes over a card: there is no free way around it)' : '')
+        + (conflicts.has(rt.id) ? ' (goes against the dates: “' + cardTitle(rt.from) + '” is due after “' + cardTitle(rt.to) + '”)' : '')));
       layer.append(g);
       // #102: the selected arrow's two ends can be dragged to another card or side.
       if (sel && !provisional) for (const [end, p] of [['from', rt.points[0]], ['to', rt.points[rt.points.length - 1]]]) {
@@ -397,6 +433,9 @@
     if (doc.connections.length) parts.push(doc.connections.length + ' arrow' + (doc.connections.length > 1 ? 's' : '') + (arrowsLayer?.classList.contains('provisional') ? ' (routing…)' : ''));
     const reached = traced();
     if (reached) parts.push('Tracing ' + (reached.size - 1) + ' card' + (reached.size === 2 ? '' : 's') + ' connected to “' + cardTitle(trace.id) + '”');
+    const lateCount = layout.visible.filter(c => Q.lateBy(doc, c).length).length;
+    if (lateCount) parts.push(lateCount + ' late');
+    if (arrowConflicts) parts.push('⚠ ' + arrowConflicts + ' arrow' + (arrowConflicts > 1 ? 's go' : ' goes') + ' against the dates (red)');
     if (arrowCrossings) parts.push('⚠ ' + arrowCrossings + ' arrow' + (arrowCrossings > 1 ? 's pass' : ' passes') + ' over a card (drawn dashed)');
     const tp = M.prop(doc, v.total);
     if (tp && selected.size > 1) {
@@ -406,7 +445,8 @@
     $('status').textContent = parts.join(' · ');
     $('hint').textContent = v.inBox === 'manual' ? 'Drag cards anywhere inside a box · double-click a box to add a card' : 'Cards are sorted by ' + (M.prop(doc, v.inBox)?.name || '') + ' inside boxes';
   }
-  const docTitle = () => S.fileName ? S.fileName.replace(/\.board\.json$|\.json$/, '') : 'Board';
+  let boardMeta = { name: 'Board', tutorial: false }; // the open board's name in the browser's list
+  const docTitle = () => boardMeta.name || (S.fileName ? S.fileName.replace(/\.board\.json$|\.json$/, '') : 'Board');
   function renderToolbar() {
     $('undo').disabled = !history.canUndo;
     $('redo').disabled = !history.canRedo;
@@ -552,7 +592,7 @@
     const start = toLayout(e);
     const pieces = new Map([...selected].filter(i => layout.cards.has(i)).map(i => [i, i]));
     if (layout.cards.has(piece)) pieces.set(id, piece);
-    drag = { kind: 'card', grab: id, ids: [...pieces.keys()], pieces, start, moved: false, target: null,
+    drag = { kind: 'card', grab: id, ids: [...pieces.keys()], pieces, start, moved: false, target: null, thumb: !!e.target.closest?.('.thumb'),
       col: L.colIndexAt(layout, start.x), row: L.rowIndexAt(layout, start.y) };
     capture(e);
   }
@@ -801,6 +841,7 @@
     if (d.kind === 'marquee') { d.el?.remove(); renderPane(); return; }
     if (d.kind === 'connect') { if (!d.moved || cancelled) { d.layer.remove(); return; } return finishConnect(d, toLayout(e)); }
     if (d.kind === 'rewire') { if (!d.moved || cancelled) { d.layer.remove(); renderBoard(); return; } return finishRewire(d, toLayout(e)); }
+    if (d.kind === 'card' && d.thumb && !d.moved && !cancelled) { const c = M.card(doc, d.grab); if (c?.image) showImage(c.image, cardTitle(c.id)); return; }
     if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }
     const p = toLayout(e);
     if (d.kind === 'head') return dropHeader(d);
@@ -945,6 +986,63 @@
     });
     el.addEventListener('blur', () => finish(true), { once: true });
   }
+  // ---------- keyboard: arrows move the selection; Alt+arrows move the selected cards to the next box ----------
+  const ARROW_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const pieceOf = id => [...layout.cards.entries()].find(([k, r]) => (r.card || k) === id)?.[1];
+  function stepSelection(dx, dy) {
+    const pieces = [...layout.cards.entries()].map(([k, r]) => ({ id: r.card || k, r, cx: r.x + r.w / 2, cy: r.y + r.h / 2 }));
+    if (!pieces.length) return;
+    const cur = selected.size ? pieceOf([...selected].pop()) : null;
+    let next;
+    if (!cur) next = pieces.sort((a, b) => a.r.y - b.r.y || a.r.x - b.r.x)[0];
+    else {
+      const cx = cur.x + cur.w / 2, cy = cur.y + cur.h / 2;
+      // The nearest card in that direction, preferring ones straight ahead.
+      const curId = [...selected].pop();
+      next = pieces.filter(p => p.id !== curId && (dx ? (p.cx - cx) * dx > 4 : (p.cy - cy) * dy > 4))
+        .map(p => ({ p, d: dx ? Math.abs(p.cx - cx) + 3 * Math.abs(p.cy - cy) : Math.abs(p.cy - cy) + 3 * Math.abs(p.cx - cx) }))
+        .sort((a, b) => a.d - b.d)[0]?.p;
+    }
+    if (!next) return;
+    selected = new Set([next.id]); selectedArrow = null;
+    renderSelection(); renderPane(); revealCard(next.id);
+  }
+  function moveSelected(dx, dy) {
+    const axis = dx ? 'x' : 'y', n = dx || dy;
+    const prop = axis === 'x' ? layout.xp : layout.yp, keys = axis === 'x' ? layout.xKeys : layout.yKeys;
+    if (!prop || prop.type === 'level' || !selected.size) return;
+    let moved = 0;
+    change(doc => {
+      for (const id of selected) {
+        const r = pieceOf(id), c = M.card(doc, id);
+        if (!r || !c) continue;
+        const a = axis === 'x' ? r.span.x0 : r.span.y0, b = axis === 'x' ? r.span.x1 : r.span.y1;
+        if (a + n < 0 || b + n >= keys.length) continue;
+        const cur = c.values[prop.id];
+        M.setValue(doc, id, prop.id, prop.type === 'tags' ? Q.retag(prop, keys, cur, a, b, a + n, b + n) : Q.shiftValue(prop, keys, cur, a, b, n));
+        M.setPosition(view(), id, null);
+        moved++;
+      }
+    });
+    if (moved) revealCard([...selected][0]);
+  }
+
+  // ---------- keyboard shortcuts ----------
+  function shortcutsDialog() {
+    const m = k => modKey(k);
+    const groups = [
+      ['Cards', [[m('I'), 'New card'], ['Double-click a box', 'New card there'], ['Enter or F2', 'Rename the selected card'], [m('D'), 'Duplicate'], ['Delete', 'Delete the selection'], [m('A'), 'Select all cards'], ['Esc', 'Clear the selection']]],
+      ['Moving', [['← → ↑ ↓', 'Select the next card'], ['Alt + ← → ↑ ↓', 'Move the selected cards to the next box'], ['Paste a list', 'One new card per line']]],
+      ['Board', [[m('F'), 'Search'], ['Enter / Shift+Enter', 'Next / previous match'], [m('\\'), 'Swap columns and rows'], [m('+') + ' / ' + m('−'), 'Zoom in / out'], [m('0'), 'Fit to the window'], [m('.'), 'Show or hide the side panel']]],
+      ['History and files', [[m('Z'), 'Undo'], [(isMac ? '⇧⌘' : 'Ctrl+Shift+') + 'Z', 'Redo'], [m('S'), 'Save to a file'], [m('O'), 'Open a file']]],
+      ['Dates', [['Alt + ↓', 'Open the calendar'], ['← → ↑ ↓', 'Day / week'], ['Page Up / Down', 'Month'], ['Enter', 'Pick the day']]]
+    ];
+    openDialog([h('h2', {}, 'Keyboard shortcuts'),
+      h('div', { class: 'shortcuts' }, groups.map(([name, rows]) => h('section', {}, h('h3', {}, name),
+        h('table', {}, rows.map(([key, what]) => h('tr', {}, h('td', {}, h('kbd', {}, key)), h('td', {}, what))))))),
+      h('div', { class: 'buttons' }, h('div', { class: 'right' }, h('button', { class: 'primary', onclick: () => dialog.close('') }, 'Done')))]);
+  }
+
   function selectAll() { selected = new Set(layout.visible.map(c => c.id)); renderSelection(); renderPane(); }
 
   function swapAxes() { change(doc => { const v = view(); [v.x, v.y] = [v.y, v.x]; }); }
@@ -1025,6 +1123,7 @@
       change(doc => M.setValueOrder(doc, prop.id, next));
     };
     showMenu(e.clientX, e.clientY, [
+      ...(axis === 'x' ? [{ label: v.limits?.[limitKey(prop, key)] ? 'Change the card limit…' : 'Set a card limit…', action: () => setLimit(prop, key) }, '-'] : []),
       { label: 'Rename value…', disabled: !isText || isEmptyKey, action: async () => {
         const name = await ask('Rename “' + key + '”', key);
         if (name && name !== key) change(doc => M.renameValue(doc, prop.id, key, name));
@@ -1063,8 +1162,9 @@
     const r = $('menuBtn').getBoundingClientRect();
     const dark = document.documentElement.dataset.theme === 'dark';
     showMenu(r.left, r.bottom + 4, [
-      { label: 'New empty board', action: () => { S.forgetFile(); replaceDoc(M.blank()); toast('New board. Undo with ' + modKey('Z') + ' to get the previous one back.'); } },
-      { label: 'New sample board', action: () => { S.forgetFile(); replaceDoc(M.sample()); } },
+      { label: 'Boards', sc: '›', action: () => boardsMenu(r) },
+      { label: 'New empty board', action: () => newBoard(M.blank(), 'New board') },
+      { label: 'New sample board', action: () => newBoard(M.sample(), 'Sample board') },
       '-',
       { label: 'Open…', sc: modKey('O'), action: openFile },
       { label: 'Save', sc: modKey('S'), action: () => saveFile(false) },
@@ -1078,10 +1178,98 @@
       { label: 'Export picture (PNG)', action: exportPNG },
       { label: 'Print or save as PDF…', action: printBoard },
       '-',
+      boardMeta.tutorial ? { label: 'Start the tutorial over', action: restartTutorial } : { label: 'Open the tutorial', action: openTutorial },
+      { label: 'Keyboard shortcuts', sc: '?', action: shortcutsDialog },
       { label: 'Dark theme', sc: dark ? '✓' : '', action: () => setTheme(dark ? 'light' : 'dark') },
       { status: docTitle() + (saveText ? ' · ' + saveText : '') }
     ]);
   }
+  // ---------- boards in the browser ----------
+  const when = t => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  async function boardsMenu(r) {
+    const list = await S.listBoards();
+    showMenu(r.left, r.bottom + 4, [
+      ...list.map(b => ({ label: (b.id === S.current ? '✓ ' : '\u2003') + b.name, sc: b.cards + ' cards', action: () => b.id !== S.current && switchBoard(b.id) })),
+      '-',
+      { label: 'Rename this board…', action: renameBoard },
+      { label: 'Restore an earlier version…', action: restoreDialog },
+      { label: 'Remove this board from the browser…', action: removeBoard }
+    ]);
+  }
+  // Shows another board: the current one is saved first; undo history starts afresh.
+  function showBoard(rec) {
+    doc = M.validate(rec.doc);
+    boardMeta = { name: rec.name, tutorial: !!rec.tutorial };
+    history.clear();
+    selected.clear(); selectedArrow = null; trace = null;
+    search = { text: '', index: 0 }; $('searchInput').value = '';
+    renderBoard(); renderPane(); renderToolbar();
+    setSaveState('Saved in this browser');
+    requestAnimationFrame(rec.tutorial ? startTutorialView : zoomFit);
+  }
+  async function switchBoard(id) {
+    await flushSave();
+    const rec = await S.loadBoard(id);
+    if (!rec) return toast('That board could not be opened.');
+    showBoard(rec);
+  }
+  async function newBoard(next, name, opts = {}) {
+    await flushSave();
+    const valid = M.validate(next);
+    await S.createBoard(valid, name, opts);
+    showBoard({ doc: valid, name, tutorial: !!opts.tutorial });
+  }
+  async function renameBoard() {
+    const name = await ask('Rename this board', docTitle());
+    if (!name) return;
+    boardMeta.name = name;
+    await S.renameBoard(S.current, name);
+    renderToolbar();
+  }
+  async function removeBoard() {
+    const ok = await choose('Remove “' + docTitle() + '” from this browser?', 'Its cards and earlier versions are deleted from the browser. Files you saved are not touched. This cannot be undone.', ['Remove']);
+    if (!ok) return;
+    saveTimer && clearTimeout(saveTimer); saveTimer = null;
+    await S.deleteBoard(S.current);
+    const rest = await S.listBoards();
+    if (rest.length) await switchBoard(rest[0].id); else await newBoard(M.blank(), 'New board');
+  }
+  async function restoreDialog() {
+    await flushSave();
+    const list = await S.backups();
+    if (!list.length) return alertBox('No earlier versions yet', 'The browser keeps up to 10 earlier versions of each board, one every 10 minutes while you work and one each time it is opened.');
+    const pickEl = h('select', { size: Math.min(10, list.length), style: { width: '100%' } },
+      list.map((b, i) => h('option', { value: i, selected: i === 0 }, when(b.savedAt) + ' · ' + b.doc.cards.length + ' cards')));
+    const form = h('form', { method: 'dialog', class: 'form', onsubmit: () => { dialog.returnValue = 'ok'; } },
+      h('h2', {}, 'Restore an earlier version'),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'The board goes back to the version you pick. Undo brings the current one back.'),
+      pickEl,
+      h('div', { class: 'buttons' }, h('div', { class: 'right' }, h('button', { type: 'button', onclick: () => dialog.close('') }, 'Cancel'), h('button', { class: 'primary', value: 'ok' }, 'Restore'))));
+    openDialog([form], rv => {
+      if (rv !== 'ok') return;
+      const b = list[Number(pickEl.value)];
+      if (b) { replaceDoc(b.doc); toast('Restored the version of ' + when(b.savedAt) + '. Undo brings the current one back.'); }
+    });
+  }
+
+  // ---------- the tutorial: a board of lessons in the browser's board list ----------
+  async function openTutorial() {
+    const t = (await S.listBoards()).find(b => b.tutorial);
+    if (t) return switchBoard(t.id);
+    await newBoard(BoardTutorial.create(), 'Tutorial', { tutorial: true });
+  }
+  async function restartTutorial() {
+    const ok = await choose('Start the tutorial over?', 'The tutorial board goes back to its first state. Undo brings your progress back.', ['Start over']);
+    if (ok) { replaceDoc(BoardTutorial.create()); requestAnimationFrame(startTutorialView); }
+  }
+  // The tutorial opens at full size at its top-left, with its first lesson selected.
+  function startTutorialView() {
+    setZoom(1);
+    scroller.scrollLeft = 0; scroller.scrollTop = 0;
+    const first = doc.cards.find(c => /^Start here/.test(c.values[doc.properties[0].id] || ''));
+    if (first) { selected = new Set([first.id]); renderSelection(); renderPane(); }
+  }
+
   const baseName = () => docTitle() + ' - ' + view().name;
   let measureCtx;
   const measure = (s, font) => { measureCtx ||= document.createElement('canvas').getContext('2d'); measureCtx.font = font; return measureCtx.measureText(s).width; };
@@ -1124,7 +1312,7 @@
     try {
       const file = await S.openBoard();
       if (!file) return;
-      replaceDoc(IO.fromJSON(file.text));
+      await newBoard(IO.fromJSON(file.text), file.name.replace(/\.board\.json$|\.json$/, ''), { keepFile: true });
       setSaveState('Opened ' + file.name);
     } catch (e) { alertBox('Could not open the file', e.message); }
   }
@@ -1142,10 +1330,9 @@
     if (!file) return;
     try {
       const { doc: next, skipped } = IO.importHP(file.text);
-      S.forgetFile();
-      replaceDoc(next);
+      await newBoard(next, file.name.replace(/\.hp$/i, ''));
       toast('Imported “' + file.name + '”: ' + next.cards.length + ' cards, ' + next.connections.length + ' arrows, ' + next.views.length + ' views'
-        + (skipped.length ? '. Not imported: ' + skipped.join(', ') + '.' : '.') + ' Undo brings back your previous board.');
+        + (skipped.length ? '. Not imported: ' + skipped.join(', ') + '.' : '.') + ' Your other boards are under ≡ → Boards.');
     } catch (e) { alertBox('Could not import the Hyper Plan file', e.message); }
   }
   async function importCSV() {
@@ -1154,7 +1341,7 @@
     const choice = await choose('Import “' + file.name + '”', 'Add its rows to this board as cards (columns are matched to properties by name), or start a new board from it?', ['Add to this board', 'New board']);
     if (!choice) return;
     try {
-      if (choice === 'New board') { S.forgetFile(); replaceDoc(IO.importCSV(file.text)); }
+      if (choice === 'New board') await newBoard(IO.importCSV(file.text), file.name.replace(/\.csv$/i, ''));
       else {
         const n = doc.cards.length;
         change(doc => IO.importCSV(file.text, doc));
@@ -1244,8 +1431,24 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const dates = doc.properties.filter(d => d.type === 'date');
     const per = h('select', {}, h('option', { value: '' }, 'One amount for the whole card'),
       dates.map(d => h('option', { value: d.id, selected: p.per === d.id }, 'One amount per ' + PERIOD_NAMES[d.bin || 'day'] + ' of “' + d.name + '”')));
+    // A date can be a deadline: cards are late once it has passed, unless they are done.
+    const doneProps = doc.properties.filter(q => q.id !== p.id && (q.type === 'text' || q.type === 'checkbox' || q.type === 'tags'));
+    const isDeadline = h('input', { type: 'checkbox', checked: !!p.deadline });
+    const doneProp = h('select', {}, h('option', { value: '' }, 'Nothing: late whenever it has passed'),
+      doneProps.map(q => h('option', { value: q.id, selected: p.deadline?.done === q.id }, q.type === 'checkbox' ? '“' + q.name + '” is ticked' : '“' + q.name + '” is…')));
+    const doneValue = h('input', { value: p.deadline?.value && p.deadline.value !== true ? p.deadline.value : '', placeholder: 'e.g. done', list: 'done-values' });
+    const doneList = h('datalist', { id: 'done-values' });
+    const syncDone = () => {
+      const q = M.prop(doc, doneProp.value);
+      doneValue.hidden = !q || q.type === 'checkbox';
+      doneList.replaceChildren(...(q ? Q.axisKeys(q, doc.cards).filter(k => k && k !== Q.EMPTY) : []).map(k => h('option', { value: k })));
+      doneBox.hidden = !isDeadline.checked;
+    };
+    const doneBox = h('label', {}, 'Not late when', h('div', { class: 'inline' }, doneProp, doneValue), doneList);
+    const deadlineBox = h('div', { class: 'form' }, h('label', { class: 'checkline' }, isDeadline, 'This is a deadline: show cards as late once it has passed, and check arrows that mean “before”'), doneBox);
+    isDeadline.addEventListener('change', syncDone); doneProp.addEventListener('change', syncDone);
     const perBox = h('label', {}, 'Amounts', per, h('span', { class: 'muted small' }, 'Per period: a card whose dates cover several periods gets an amount for each, and the boxes of that date’s columns or rows count the amount of their period. Change the period length in the date property’s grouping.'));
-    const syncType = () => { valuesBox.hidden = type.value !== 'text' && type.value !== 'tags'; splitBox.hidden = type.value !== 'number'; def.hidden = type.value === 'date'; defDate.hidden = type.value !== 'date'; perBox.hidden = type.value !== 'number' || !dates.length; };
+    const syncType = () => { valuesBox.hidden = type.value !== 'text' && type.value !== 'tags'; splitBox.hidden = type.value !== 'number'; def.hidden = type.value === 'date'; defDate.hidden = type.value !== 'date'; perBox.hidden = type.value !== 'number' || !dates.length; deadlineBox.hidden = type.value !== 'date'; syncDone(); };
     type.addEventListener('change', syncType);
     if (!isNew && (p.type === 'text' || p.type === 'tags')) {
       const used = [...new Set(doc.cards.flatMap(c => Q.endKeys(p, c.values[p.id])).filter(k => k && k !== Q.EMPTY))].filter(x => !values.includes(x));
@@ -1257,7 +1460,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       h('label', {}, 'Name', name),
       h('label', {}, 'Type', type),
       h('label', {}, 'Default for new cards', def, defDate),
-      valuesBox, perBox, splitBox,
+      valuesBox, perBox, splitBox, deadlineBox,
       h('div', { class: 'buttons' },
         !isNew && !isTitle ? h('button', { type: 'button', class: 'danger', onclick: async () => {
           const ok = await choose('Delete “' + p.name + '”?', 'Its values are removed from every card. You can undo this.', ['Delete']);
@@ -1272,7 +1475,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         for (const [from, to] of renames) M.renameValue(doc, id, from, to);
         M.updateProperty(doc, id, { name: name.value.trim(), type: type.value });
         const cur = M.prop(doc, id);
-        M.updateProperty(doc, id, { default: cur.type === 'date' ? defDate.value : def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked, per: cur.type === 'number' ? per.value || null : null });
+        M.updateProperty(doc, id, { default: cur.type === 'date' ? defDate.value : def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked, per: cur.type === 'number' ? per.value || null : null,
+          deadline: cur.type === 'date' && isDeadline.checked ? { done: doneProp.value || null, value: doneValue.value.trim() } : null });
         if (isNew) for (const c of doc.cards) c.values[id] = M.clone(cur.default);
       });
     });
@@ -1424,6 +1628,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         { label: (t.heads === 'both' ? '' : '✓ ') + 'Arrowhead at one end', action: () => change(doc => M.updateConnectionType(doc, t.id, { heads: 'one' })) },
         { label: (t.heads === 'both' ? '✓ ' : '') + 'Arrowheads at both ends', action: () => change(doc => M.updateConnectionType(doc, t.id, { heads: 'both' })) },
         '-',
+        { label: (t.ordered ? '✓ ' : '') + 'Means “before”: check it against the deadline', action: () => change(doc => M.updateConnectionType(doc, t.id, { ordered: !t.ordered })) },
+        '-',
         { label: 'Delete type and its arrows', disabled: doc.connectionTypes.length < 2, action: () => change(doc => M.deleteConnectionType(doc, t.id)) }
       ]) }, t.name),
       h('select', { title: 'Show, fade or hide ' + t.name + ' arrows in this view', onchange: e => setView(x => { x.arrows[t.id] = e.target.value; }) },
@@ -1494,7 +1700,17 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         h('option', { value: 'manual', selected: v.inBox === 'manual' }, 'Manual'),
         doc.properties.map(p => h('option', { value: p.id, selected: v.inBox === p.id }, 'Sort by ' + p.name))),
         v.inBox === 'manual' ? h('button', { title: 'Forget manual positions in this layout and pack the cards', onclick: () => setView(x => { delete x.positions[M.positionKey(x)]; }) }, 'Tidy') : h('span')),
-      h('div', { class: 'row' }, h('label', {}, 'Totals of'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) }, propOptions(v.total, p => p.type === 'number')), h('span')));
+      // Columns or rows with no shown card can be hidden.
+      h('div', { class: 'row headers-row' }, h('label', {}, 'Hide empty'), h('div', { class: 'chips' },
+        [['x', 'Columns'], ['y', 'Rows']].map(([k, n]) => {
+          const on = !!v.hideEmpty?.[k];
+          return h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), title: (on ? 'Show' : 'Hide') + ' ' + n.toLowerCase() + ' that have no cards', onclick: () => setView(x => {
+            const next = { x: !!x.hideEmpty?.x, y: !!x.hideEmpty?.y, [k]: !on };
+            if (next.x || next.y) x.hideEmpty = next; else delete x.hideEmpty;
+          }) }, n);
+        })), h('span')),
+      h('div', { class: 'row' }, h('label', {}, 'Totals of'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) },
+        propOptions(v.total, p => p.type === 'number').map((o, i) => i === 0 ? [o, h('option', { value: M.COUNT, selected: v.total === M.COUNT }, 'Number of cards')] : o)), h('span')));
 
     // Colour
     const cp = M.prop(doc, v.color);
@@ -1514,6 +1730,9 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
 
     // Colour and what is shown on cards
     const lookSection = fold('look', 'Colour and fields', null, ...colorRows,
+      h('div', { class: 'row' }, h('label', {}, 'Card size'), h('select', { onchange: e => setView(x => { if (e.target.value === 'compact') x.cardSize = 'compact'; else delete x.cardSize; }) },
+        h('option', { value: 'normal', selected: v.cardSize !== 'compact' }, 'Normal'),
+        h('option', { value: 'compact', selected: v.cardSize === 'compact' }, 'Compact: titles only')), h('span')),
       h('div', { class: 'label-above muted small' }, 'Show on cards'),
       h('div', { class: 'chips' }, doc.properties.slice(1).map(p => h('button', {
         class: 'chip' + (v.labels.includes(p.id) ? ' on' : ''), 'aria-pressed': String(v.labels.includes(p.id)),
@@ -1736,6 +1955,40 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       list.length > 1 || stray.length ? (totalEl = h('span', { class: 'muted small' }, 'Total ' + Q.formatNumber(sum ?? 0))) : null);
   }
 
+  // Notes show web and mail addresses as links; a click anywhere else (or Enter) edits the text.
+  const URL_RE = /\b(?:https?:\/\/|mailto:|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]]/gi;
+  function linkified(text) {
+    const out = [];
+    let last = 0;
+    for (const m of text.matchAll(URL_RE)) {
+      out.push(text.slice(last, m.index));
+      const href = M.normalizeUrl(m[0].startsWith('www.') ? 'https://' + m[0] : m[0]);
+      out.push(href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, m[0]) : m[0]);
+      last = m.index + m[0].length;
+    }
+    out.push(text.slice(last));
+    return out;
+  }
+  function notesField(c) {
+    const host = h('div', { class: 'notes-host' });
+    let text = c.notes || '';
+    const edit = () => {
+      const ta = h('textarea', { value: text, placeholder: 'Notes for this card' });
+      ta.addEventListener('change', () => { text = ta.value; change(doc => { M.card(doc, c.id).notes = text; }, { pane: false }); });
+      ta.addEventListener('blur', () => { text = ta.value; show(); });
+      host.replaceChildren(ta);
+      ta.focus();
+    };
+    const show = () => {
+      const keys = e => { if (e.key === 'Enter') { e.preventDefault(); edit(); } };
+      host.replaceChildren(text
+        ? h('div', { class: 'notes-view', tabIndex: 0, title: 'Click to edit', onclick: e => { if (!e.target.closest('a')) edit(); }, onkeydown: keys }, linkified(text))
+        : h('div', { class: 'notes-view empty', tabIndex: 0, onclick: edit, onkeydown: keys }, 'Notes for this card'));
+    };
+    show();
+    return host;
+  }
+
   function cardEditor(cards) {
     const one = cards.length === 1;
     const ids = cards.map(c => c.id);
@@ -1813,13 +2066,13 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         h('button', { title: 'Remove link', onclick: () => change(doc => M.removeLink(doc, ids[0], l.url)) }, '×'))),
       linkInput) : null;
     const imageField = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Image'),
-      cards[0].image ? h('img', { class: 'editor-image', src: cards[0].image, alt: '' }) : null,
+      cards[0].image ? h('img', { class: 'editor-image', src: cards[0].image, alt: '', title: 'Click to enlarge', onclick: () => showImage(cards[0].image, cardTitle(cards[0].id)) }) : null,
       h('div', { class: 'actions' },
         h('button', { onclick: async () => { const url = await pickImage(); if (url) change(doc => M.setImage(doc, ids[0], url)); } }, cards[0].image ? 'Replace…' : 'Choose image…'),
         cards[0].image ? h('button', { class: 'danger', onclick: () => change(doc => M.setImage(doc, ids[0], '')) }, 'Remove') : null),
       h('span', { class: 'muted small' }, 'You can also drop an image or a link onto a card, or paste an image while a card is selected.')) : null;
     const notes = one ? h('div', { class: 'field' }, h('span', { class: 'name' }, 'Notes'),
-      h('textarea', { value: cards[0].notes, placeholder: 'Notes for this card', onchange: e => change(doc => { M.card(doc, ids[0]).notes = e.target.value; }, { pane: false }) })) : null;
+      notesField(cards[0])) : null;
     return [h('section', { class: 'editor' },
       h('h3', {}, one ? 'Card' : cards.length + ' cards', h('button', { class: 'link', title: 'Close (Esc)', onclick: () => { selected.clear(); renderSelection(); renderPane(); } }, 'Done')),
       fields, notes, linksField, imageField, arrows, traceField,
@@ -1827,6 +2080,18 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         h('button', { onclick: duplicateSelected }, 'Duplicate'),
         view().inBox === 'manual' ? h('button', { title: 'Let the box place this card again', onclick: () => change(doc => { for (const id of ids) M.setPosition(view(), id, null); }) }, 'Reset position') : null,
         h('button', { class: 'danger', onclick: deleteSelected }, 'Delete')))];
+  }
+
+  // An image shown large over the board; a click anywhere or Esc closes it.
+  function showImage(src, label) {
+    const box = h('div', { class: 'lightbox', role: 'dialog', 'aria-label': label || 'Image', tabIndex: -1 },
+      h('img', { src, alt: label || '' }), label ? h('div', { class: 'lightbox-label' }, label) : null);
+    const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
+    const esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    box.addEventListener('click', close);
+    document.addEventListener('keydown', esc, true);
+    document.body.append(box);
+    box.focus();
   }
 
   // ---------- images and links on cards ----------
@@ -1877,10 +2142,37 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     if (M.normalizeUrl(text)) change(doc => M.addLink(doc, id, text));
     else toast('Drop an image file or a link onto a card.');
   });
+  // Pasting text on the board makes one card per line (bullets and numbers are dropped), in the box of
+  // the selected card or the box last under the pointer.
+  let lastPoint = null;
+  canvas.addEventListener('pointermove', e => { lastPoint = toLayout(e); });
+  function pasteLines(text) {
+    const lines = text.split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•‣◦]|\d+[.)]|\[[ xX]?\])\s+/, '').trim()).filter(Boolean).slice(0, 500);
+    if (!lines.length) return false;
+    const ref = M.card(doc, [...selected][0]);
+    const box = (ref && layout.boxes.get(pieceOf(ref.id)?.box)) || (lastPoint && L.boxAt(layout, lastPoint.x, lastPoint.y)) || null;
+    const titleId = doc.properties[0].id, made = [];
+    change(doc => {
+      for (const line of lines) {
+        const values = { [titleId]: line };
+        if (layout.xp && box && layout.xp.type !== 'level') values[layout.xp.id] = Q.keyToValue(layout.xp, box.xk);
+        if (layout.yp && box && layout.yp.type !== 'level') values[layout.yp.id] = Q.keyToValue(layout.yp, box.yk);
+        made.push(M.addCard(doc, values).id);
+      }
+    });
+    selected = new Set(made); renderSelection(); renderPane();
+    toast(made.length + ' card' + (made.length > 1 ? 's' : '') + ' added from the pasted text. Undo removes them.');
+    return true;
+  }
   document.addEventListener('paste', async e => {
-    if (selected.size !== 1 || e.target.closest?.('input,textarea,[contenteditable=true]')) return;
+    if (e.target.closest?.('input,textarea,select,[contenteditable=true]') || dialog.open) return;
     const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
-    if (!file) return;
+    if (!file) {
+      const text = e.clipboardData?.getData('text/plain') || '';
+      if (text.trim() && pasteLines(text)) e.preventDefault();
+      return;
+    }
+    if (selected.size !== 1) return;
     e.preventDefault();
     const id = [...selected][0];
     try { const url = await imageToDataUrl(file); change(doc => M.setImage(doc, id, url)); }
@@ -1961,6 +2253,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       if (selected.size) { selected.clear(); renderSelection(); renderPane(); }
     }
     else if ((k === 'enter' || k === 'f2') && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
+    else if (ARROW_KEYS[e.key] && !mod) { e.preventDefault(); const [dx, dy] = ARROW_KEYS[e.key]; if (e.altKey) moveSelected(dx, dy); else stepSelection(dx, dy); }
+    else if (e.key === '?' && !mod) { e.preventDefault(); shortcutsDialog(); }
   });
   addEventListener('resize', () => { if (fitting) zoomFit(); else applyZoom(); });
   const refit = () => { if (fitting) requestAnimationFrame(zoomFit); };
@@ -1984,13 +2278,14 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   // For tests and debugging in the console.
   window.boardApp = { get doc() { return doc; }, get layout() { return layout; }, get selected() { return [...selected]; }, replaceDoc, undo, redo };
 
-  S.loadLocal().then(saved => {
-    try { doc = saved?.doc ? M.validate(saved.doc) : M.sample(); S.fileName = saved?.fileName; }
-    catch (e) { doc = M.sample(); setTimeout(() => alertBox('Your last board could not be loaded', e.message + ' A sample board was opened instead.'), 0); }
-    renderBoard();
-    renderPane();
-    renderToolbar();
-    setSaveState(saved ? 'Saved in this browser' : 'Sample board');
-    requestAnimationFrame(zoomFit);
-  });
+  // Opens the board this tab showed last. The very first time, there is no board yet: the tutorial opens.
+  doc = M.blank();
+  S.loadLocal().then(async saved => {
+    if (!saved) return newBoard(BoardTutorial.create(), 'Tutorial', { tutorial: true });
+    try { showBoard(saved); }
+    catch (e) {
+      await newBoard(M.sample(), 'Sample board');
+      alertBox('Your last board could not be loaded', e.message + ' A sample board was opened instead; the other boards are under ≡ → Boards.');
+    }
+  }).catch(e => alertBox('The browser storage could not be read', e.message));
 })();

@@ -481,6 +481,60 @@ test('boards made before the Both ends default get it once', () => {
   assert.equal(M.validate(JSON.parse(JSON.stringify(M.blank()))).connectionTypes.length, 3, 'new boards are not given a second one');
 });
 
+test('the tutorial board is valid, lays out cleanly and every lesson has steps', () => {
+  const T = require('../board/board-tutorial.js');
+  const doc = T.create(new Date(2026, 10, 29));
+  assert.deepEqual(M.validate(JSON.parse(JSON.stringify(doc))).cards.length, doc.cards.length, 'round-trips');
+  for (const v of doc.views) {
+    const lay = L.compute(doc, v);
+    assert.deepEqual(L.check(lay), [], 'view ' + v.name + ' lays out cleanly');
+    R.route(lay, doc.connections);
+  }
+  const titleId = doc.properties[0].id;
+  assert.ok(doc.cards.every(c => c.notes.trim()), 'every card has steps');
+  const chapter = doc.properties.find(p => p.name === 'Chapter');
+  assert.equal(new Set(doc.cards.map(c => M.startOf(c.values[chapter.id]))).size, T.CHAPTERS.length, 'every chapter has cards');
+  assert.deepEqual(doc.cards.filter(c => Q.lateBy(doc, c, '2026-11-29').length).map(c => c.values[titleId]), ['I am late']);
+  assert.equal(Q.dateConflicts(doc).size, 1, 'the arrow from A to B goes against the dates');
+});
+
+test('counting cards, hiding empty columns, compact cards, column limits', () => {
+  const doc = M.sample(), v = M.activeView(doc);
+  v.total = M.COUNT;
+  const t = Q.totals(doc, v, doc.cards);
+  assert.equal(t.all, doc.cards.length, 'each card counts once overall');
+  const status = doc.properties.find(p => p.name === 'Status');
+  doc.cards.filter(c => c.values[status.id] === 'blocked').forEach(c => { c.values[status.id] = 'todo'; });
+  v.x = status.id;
+  assert.ok(L.compute(doc, v).xKeys.includes('blocked'), 'empty column shown by default');
+  v.hideEmpty = { x: true, y: false };
+  assert.ok(!L.compute(doc, v).xKeys.includes('blocked'), 'empty column hidden');
+  v.cardSize = 'compact';
+  assert.ok(L.cardHeight(v) < L.cardHeight({ ...v, cardSize: undefined }), 'compact cards are shorter');
+  v.limits = { [status.id + '\u0001todo']: 2, bad: -1 };
+  const back = M.validate(JSON.parse(JSON.stringify(doc)));
+  assert.deepEqual(M.activeView(back).limits, { [status.id + '\u0001todo']: 2 }, 'limits keep positive whole numbers');
+  assert.equal(M.activeView(back).total, M.COUNT, 'count total survives loading');
+});
+
+test('deadlines: late cards and arrows against the dates', () => {
+  const doc = M.sample();
+  const due = doc.properties.find(p => p.name === 'Due'), status = doc.properties.find(p => p.name === 'Status');
+  assert.equal(Q.lateBy(doc, doc.cards[0], '2030-01-01').length, 0, 'no deadline, never late');
+  M.updateProperty(doc, due.id, { deadline: { done: status.id, value: 'done' } });
+  const late = doc.cards.filter(c => Q.lateBy(doc, c, '2030-01-01').length);
+  assert.ok(late.length && late.every(c => c.values[status.id] !== 'done'), 'past and not done is late');
+  const before = doc.connections.filter(k => k.type === 'before');
+  const [k] = before;
+  M.card(doc, k.from).values[due.id] = '2031-01-01';
+  M.card(doc, k.to).values[due.id] = '2030-06-01';
+  assert.ok(Q.dateConflicts(doc).has(k.id), 'a "before" arrow to an earlier deadline is flagged');
+  M.updateConnectionType(doc, 'before', { ordered: false });
+  assert.equal(Q.dateConflicts(doc).has(k.id), false, 'not checked when the type does not mean before');
+  M.deleteProperty(doc, status.id);
+  assert.deepEqual(M.prop(doc, due.id).deadline, { done: null, value: null }, 'deleting the done property keeps the deadline');
+});
+
 test('arrows: model keeps them consistent', () => {
   const doc = M.sample();
   const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;

@@ -121,7 +121,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .amount .k { font-size: 12px; }
 .amount.stray { grid-template-columns: 1fr 1fr auto; opacity: .7; }
 .card .tag { background: #0000000f; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
-.card .thumb { position: absolute; right: 8px; top: 8px; width: 38px; height: 38px; object-fit: cover; border-radius: 5px; box-shadow: 0 0 0 1px #0000001a; pointer-events: none; }
+.card .thumb { position: absolute; right: 8px; top: 8px; width: 38px; height: 38px; object-fit: cover; border-radius: 5px; box-shadow: 0 0 0 1px #0000001a; cursor: zoom-in; }
 .card:has(.thumb) .title { padding-right: 42px; }
 .card:has(.thumb) .notes-dot { right: 52px; }
 .editor-image { max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 6px; border: 1px solid var(--line); align-self: flex-start; }
@@ -247,8 +247,8 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .editor .field > input:not([type=checkbox]):is(:hover, :focus), .editor .field > select:is(:hover, :focus), .editor .field > .inline > :is(input, select):is(:hover, :focus), .editor .field .datetext:is(:hover, :focus) { border-color: var(--grid); }
 .editor .field > input[type=checkbox] { justify-self: start; width: 16px; height: 16px; }
 /* Long content (notes, links, image, amounts, arrows) takes the full width under its label. */
-.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .inline > .muted:not([hidden]))) { grid-template-columns: 1fr; }
-.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .inline > .muted:not([hidden]))) > :not(.name) { grid-column: 1; }
+.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .notes-host), :has(> .inline > .muted:not([hidden]))) { grid-template-columns: 1fr; }
+.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .notes-host), :has(> .inline > .muted:not([hidden]))) > :not(.name) { grid-column: 1; }
 .editor textarea { min-height: 70px; resize: vertical; }
 .editor .titlebox { font-size: 17px; font-weight: 650; min-height: 0; height: auto; border-color: transparent; padding: 2px 6px; margin: 0 -6px; resize: none; line-height: 1.3; }
 .editor .titlebox:is(:hover, :focus) { border-color: var(--grid); }
@@ -306,3 +306,36 @@ dialog .form label.checkline input { margin-top: 2px; }
 .datepopup .calgrid button.active { background: var(--accent); color: var(--accent-ink); }
 .datepopup button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .pane .secbody > button.link { padding-left: 0; padding-right: 0; }
+
+/* Column limits: cards / limit, red when over */
+.limit { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; border: 1px solid var(--grid); border-radius: 8px; padding: 0 5px; line-height: 16px; }
+.limit.over { color: #fff; background: var(--danger); border-color: var(--danger); }
+/* Compact cards: the title on one line */
+.card.compact { padding: 6px 10px; justify-content: center; }
+.card.compact .title { -webkit-line-clamp: 1; min-height: 0; }
+/* Late cards: past their deadline and not done */
+.card.late { box-shadow: 0 0 0 2px var(--danger), var(--shadow); }
+.card .field.late .v { color: var(--danger); font-weight: 600; }
+.card.colored .field.late .v { color: #a02828; }
+.card .late-badge { position: absolute; right: 6px; bottom: 5px; font-size: 10px; font-weight: 700; line-height: 15px; padding: 0 5px; border-radius: 5px; background: var(--danger); color: #fff; }
+.card:has(.calc) .late-badge { bottom: 22px; }
+.arrow-line.against { stroke-width: 2.6; }
+/* An image shown large */
+.lightbox { position: fixed; inset: 0; z-index: 1200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #000b; cursor: zoom-out; outline: none; }
+.lightbox img { max-width: 90vw; max-height: 84vh; min-width: min(480px, 90vw); object-fit: contain; border-radius: 8px; box-shadow: 0 10px 40px #0008; background: #fff; }
+.lightbox-label { color: #fff; font-size: 13px; }
+.editor-image { cursor: zoom-in; }
+/* Notes with clickable links */
+.notes-view { min-height: 54px; padding: 6px 8px; border: 1px solid var(--grid); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; cursor: text; }
+.notes-view:hover { border-color: var(--line); }
+.notes-view.empty { color: var(--muted); }
+.notes-view a { color: var(--accent); }
+.notes-host textarea { width: 100%; min-height: 90px; }
+/* Keyboard shortcuts */
+.shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; max-height: 64vh; overflow: auto; }
+.shortcuts h3 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.shortcuts table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.shortcuts td { padding: 3px 0; vertical-align: top; }
+.shortcuts td:first-child { padding-right: 10px; white-space: nowrap; }
+kbd { font: 12px/1.4 system-ui, sans-serif; padding: 1px 6px; border: 1px solid var(--grid); border-bottom-width: 2px; border-radius: 5px; background: var(--panel); }
+dialog:has(.shortcuts) { width: min(640px, 94vw); }

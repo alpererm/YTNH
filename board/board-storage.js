@@ -25,19 +25,80 @@ const BoardStorage = (() => {
       tx.onerror = tx.onabort = () => reject(tx.error || req.error);
     });
   }
+  const get = async key => { try { const v = await idb('readonly', s => s.get(key)); if (v !== undefined) return v; } catch { /* fall back */ }
+    try { const t = localStorage.getItem(key); return t ? JSON.parse(t) : undefined; } catch { return undefined; } };
+  const put = async (key, value) => { try { await idb('readwrite', s => s.put(value, key)); } catch { localStorage.setItem(key, JSON.stringify(value)); } };
+  const del = async key => { try { await idb('readwrite', s => s.delete(key)); } catch { /* ignore */ } try { localStorage.removeItem(key); } catch { /* ignore */ } };
+
+  // Several boards live in the browser: an index { id, name, savedAt, cards, tutorial }, one record per
+  // board and up to BACKUPS earlier versions of each (one at most every BACKUP_EVERY ms, plus one on opening).
+  const INDEX = 'board.index', DOC = id => 'board.doc.' + id, BAK = id => 'board.backups.' + id;
+  const BACKUPS = 10, BACKUP_EVERY = 10 * 60 * 1000;
+  let current = null;
+  const newId = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  async function listBoards() { return ((await get(INDEX)) || []).slice().sort((a, b) => b.savedAt - a.savedAt); }
+  async function updateIndex(id, patch) {
+    const list = (await get(INDEX)) || [];
+    const at = list.findIndex(b => b.id === id);
+    if (patch === null) { if (at >= 0) list.splice(at, 1); }
+    else if (at >= 0) Object.assign(list[at], patch);
+    else list.push({ id, name: 'Board', savedAt: Date.now(), ...patch });
+    await put(INDEX, list);
+  }
+  const remember = id => { current = id; try { sessionStorage.setItem('board.current', id); localStorage.setItem('board.last', id); } catch { /* ignore */ } };
+  // The board this tab shows: the one it showed before a reload, else the last one used. Older single-board
+  // autosaves become the first board. Returns { id, doc, fileName, name, tutorial } or null when there is none.
   async function loadLocal() {
-    try { const rec = await idb('readonly', s => s.get(KEY)); if (rec) return rec; } catch { /* fall back */ }
-    try { const text = localStorage.getItem(KEY); return text ? JSON.parse(text) : null; } catch { return null; }
+    let list = (await get(INDEX)) || [];
+    if (!list.length) {
+      const old = await get(KEY);
+      if (old?.doc) {
+        const id = newId();
+        await put(DOC(id), old);
+        list = [{ id, name: old.fileName ? old.fileName.replace(/\.board\.json$|\.json$/, '') : 'My board', savedAt: old.savedAt || Date.now(), cards: old.doc.cards?.length || 0 }];
+        await put(INDEX, list);
+        await del(KEY);
+      }
+    }
+    if (!list.length) return null;
+    let id = null;
+    try { id = sessionStorage.getItem('board.current') || localStorage.getItem('board.last'); } catch { /* ignore */ }
+    if (!list.some(b => b.id === id)) id = list.slice().sort((a, b) => b.savedAt - a.savedAt)[0].id;
+    return loadBoard(id);
+  }
+  async function loadBoard(id) {
+    const rec = await get(DOC(id)), meta = ((await get(INDEX)) || []).find(b => b.id === id);
+    if (!rec?.doc || !meta) return null;
+    remember(id);
+    handle = null; fileName = rec.fileName || '';
+    await backup(id, rec.doc, true);
+    return { id, doc: rec.doc, fileName, name: meta.name, tutorial: !!meta.tutorial };
+  }
+  async function createBoard(doc, name, { tutorial = false, keepFile = false } = {}) {
+    const id = newId();
+    if (!keepFile) { handle = null; fileName = ''; }
+    remember(id);
+    await updateIndex(id, { name, savedAt: Date.now(), cards: doc.cards.length, tutorial });
+    await saveLocal(doc);
+    return id;
   }
   async function saveLocal(doc, meta = {}) {
-    const rec = { doc, fileName, ...meta, savedAt: Date.now() };
-    try {
-      await idb('readwrite', s => s.put(rec, KEY));
-      try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-    } catch {
-      localStorage.setItem(KEY, JSON.stringify(rec));
-    }
+    if (!current) return;
+    await put(DOC(current), { doc, fileName, ...meta, savedAt: Date.now() });
+    await updateIndex(current, { savedAt: Date.now(), cards: doc.cards.length });
+    await backup(current, doc);
   }
+  async function backup(id, doc, force = false) {
+    const list = (await get(BAK(id))) || [];
+    if (!force && list.length && Date.now() - list[0].savedAt < BACKUP_EVERY) return;
+    const text = JSON.stringify(doc);
+    if (list.length && JSON.stringify(list[0].doc) === text) return; // nothing changed since the last one
+    list.unshift({ savedAt: Date.now(), doc: JSON.parse(text) });
+    await put(BAK(id), list.slice(0, BACKUPS));
+  }
+  const backups = async id => (await get(BAK(id || current))) || [];
+  const renameBoard = (id, name) => updateIndex(id || current, { name });
+  async function deleteBoard(id) { await updateIndex(id, null); await del(DOC(id)); await del(BAK(id)); if (id === current) current = null; }
 
   function pickFile(accept) {
     return new Promise(resolve => {
@@ -104,7 +165,8 @@ const BoardStorage = (() => {
   function forgetFile() { handle = null; fileName = ''; }
 
   return {
-    loadLocal, saveLocal, openBoard, readText, saveBoard, writeOpenFile, download, forgetFile,
+    loadLocal, saveLocal, loadBoard, createBoard, listBoards, renameBoard, deleteBoard, backups,
+    openBoard, readText, saveBoard, writeOpenFile, download, forgetFile, get current() { return current; },
     get fileName() { return fileName; }, set fileName(v) { fileName = v || ''; }, get hasFile() { return !!handle; }
   };
 })();

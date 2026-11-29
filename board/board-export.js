@@ -90,7 +90,7 @@ const BoardExport = (() => {
     }
 
     const colorProp = M.prop(doc, view.color);
-    const labels = view.labels.map(id => M.prop(doc, id)).filter(Boolean);
+    const labels = view.cardSize === 'compact' ? [] : view.labels.map(id => M.prop(doc, id)).filter(Boolean);
     const title = doc.properties[0];
     // Frames around the boxes of stretched cards shown once.
     for (const f of layout.frames || []) {
@@ -109,7 +109,7 @@ const BoardExport = (() => {
       const inner = r.w - 20 - (c.image ? 44 : 0);
       if (c.image) out.push(`<image x="${r.x + r.w - 46}" y="${r.y + 8}" width="38" height="38" href="${esc(c.image)}" preserveAspectRatio="xMidYMid slice"/>`);
       let y = r.y + 22;
-      for (const line of fit(c.values[title.id] || 'Untitled', inner, 13, 600, 2, measure)) { text(r.x + 10, y, line, { size: 13, weight: 600 }); y += 17; }
+      for (const line of fit(c.values[title.id] || 'Untitled', inner, 13, 600, view.cardSize === 'compact' ? 1 : 2, measure)) { text(r.x + 10, y, line, { size: 13, weight: 600 }); y += 17; }
       y = r.y + 56;
       for (const p of labels) {
         const v = c.values[p.id];

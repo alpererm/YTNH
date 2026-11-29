@@ -63,6 +63,7 @@ const BoardModel = (() => {
       colors: { ...(extra.colors || {}) }, // value key -> colour, any type
       totalSplit: !!extra.totalSplit, // number properties: split a spanning card's value across its boxes
       per: type === 'number' && typeof extra.per === 'string' ? extra.per : null, // #108: number properties: one amount per period of this date property
+      deadline: type === 'date' && extra.deadline ? extra.deadline : null, // date properties: a deadline { done: propId, value } (late when past and not done)
       bin: BINS.includes(extra.bin) ? extra.bin : 'day' // date properties: group into day/week/month/quarter/year
     };
   }
@@ -84,9 +85,9 @@ const BoardModel = (() => {
 
   const DASHES = ['solid', 'dashed', 'dotted'];
   const defaultArrowTypes = () => [
-    { id: 'before', name: 'Before', color: '#3d5a80', dash: 'solid', heads: 'one' },
-    { id: 'relates', name: 'Relates to', color: '#8a8f86', dash: 'dashed', heads: 'one' },
-    { id: 'both', name: 'Both ends', color: '#7a5c8e', dash: 'solid', heads: 'both' }
+    { id: 'before', name: 'Before', color: '#3d5a80', dash: 'solid', heads: 'one', ordered: true },
+    { id: 'relates', name: 'Relates to', color: '#8a8f86', dash: 'dashed', heads: 'one', ordered: false },
+    { id: 'both', name: 'Both ends', color: '#7a5c8e', dash: 'solid', heads: 'both', ordered: false }
   ];
 
   function blank() {
@@ -161,6 +162,7 @@ const BoardModel = (() => {
       if (!BINS.includes(p.bin)) p.bin = 'day';
     }
     for (const p of doc.properties) p.per = p.type === 'number' && doc.properties.some(d => d.id === p.per && d.type === 'date') ? p.per : null;
+    for (const p of doc.properties) p.deadline = validDeadline(doc, p, p.deadline);
     const perProps = new Set(doc.properties.filter(p => p.per).map(p => p.id));
     const cardIds = new Set();
     for (const c of doc.cards) {
@@ -184,7 +186,15 @@ const BoardModel = (() => {
     if (!Array.isArray(doc.views)) doc.views = [];
     for (const v of doc.views) {
       if (!record(v) || typeof v.id !== 'string') fail('bad view');
-      for (const k of ['x', 'y', 'color', 'total']) if (v[k] && !ids.has(v[k]) && !(k !== 'color' && k !== 'total' && String(v[k]).startsWith('arrows:'))) v[k] = null;
+      for (const k of ['x', 'y', 'color', 'total']) if (v[k] && !ids.has(v[k]) && !(k !== 'color' && k !== 'total' && String(v[k]).startsWith('arrows:')) && !(k === 'total' && v[k] === COUNT)) v[k] = null;
+      // Optional settings, left out while they have their default value (so older saved views stay unchanged).
+      if (record(v.hideEmpty) && (v.hideEmpty.x === true || v.hideEmpty.y === true)) v.hideEmpty = { x: v.hideEmpty.x === true, y: v.hideEmpty.y === true }; else delete v.hideEmpty;
+      if (v.cardSize !== 'compact') delete v.cardSize;
+      if (record(v.limits)) {
+        const lim = {};
+        for (const [k, n] of Object.entries(v.limits)) if (Number.isInteger(n) && n > 0) lim[k] = n;
+        if (Object.keys(lim).length) v.limits = lim; else delete v.limits;
+      } else delete v.limits;
       if (v.inBox !== 'manual' && !ids.has(v.inBox)) v.inBox = 'manual';
       v.labels = Array.isArray(v.labels) ? v.labels.filter(id => ids.has(id)) : [];
       v.filter = record(v.filter) ? v.filter : { text: '', terms: [] };
@@ -218,6 +228,8 @@ const BoardModel = (() => {
       t.color = /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#3d5a80';
       if (!DASHES.includes(t.dash)) t.dash = 'solid';
       t.heads = t.heads === 'both' ? 'both' : 'one';
+      // An ordered type means "comes before": its arrows are checked against the deadline dates.
+      t.ordered = typeof t.ordered === 'boolean' ? t.ordered : t.id === 'before';
     }
     if (!doc.connectionTypes.length) doc.connectionTypes = defaultArrowTypes();
     // Boards made before "Both ends" was a default get it once (unless they already have a two-headed type);
@@ -310,8 +322,17 @@ const BoardModel = (() => {
     if (patch.values !== undefined) p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
     if (patch.colors !== undefined) p.colors = { ...patch.colors };
     if (patch.totalSplit !== undefined) p.totalSplit = !!patch.totalSplit;
+    if (patch.deadline !== undefined) p.deadline = validDeadline(doc, p, patch.deadline);
     if (patch.per !== undefined) setPer(doc, p, p.type === 'number' && prop(doc, patch.per)?.type === 'date' ? patch.per : null);
     if (patch.bin !== undefined && BINS.includes(patch.bin)) { p.bin = patch.bin; p.colors = {}; }
+  }
+  // A deadline date: cards are late when it has passed, unless their `done` property has the done value
+  // (a text value, or ticked for a checkbox). { done: null } marks it a deadline with no done check.
+  const COUNT = '#count'; // "Totals of": the number of cards
+  function validDeadline(doc, p, d) {
+    if (p.type !== 'date' || !d || typeof d !== 'object') return null;
+    const done = doc.properties.find(q => q.id === d.done && q.id !== p.id && (q.type === 'text' || q.type === 'checkbox' || q.type === 'tags'));
+    return done ? { done: done.id, value: done.type === 'checkbox' ? true : String(d.value ?? '') } : { done: null, value: null };
   }
   // #108: counts a number property per period of a date property (or not, with null). Amounts entered
   // for another date property no longer fit, so they go; each card keeps their sum as its value.
@@ -334,6 +355,7 @@ const BoardModel = (() => {
   }
   function deleteProperty(doc, propId) {
     for (const q of doc.properties) if (q.per === propId) setPer(doc, q, null);
+    for (const q of doc.properties) if (q.deadline?.done === propId) q.deadline = { done: null, value: null };
     for (const c of doc.cards) if (c.amounts?.[propId]) { delete c.amounts[propId]; if (!Object.keys(c.amounts).length) delete c.amounts; }
     if (doc.properties[0].id === propId) throw Error('The title property cannot be deleted.');
     doc.properties = doc.properties.filter(p => p.id !== propId);
@@ -484,7 +506,7 @@ const BoardModel = (() => {
   }
   function setConnectionType(doc, id, type) { const k = doc.connections.find(x => x.id === id); if (k && arrowType(doc, type)) k.type = type; }
   function addConnectionType(doc, name) {
-    const t = { id: uid('t'), name, color: PALETTE_ARROWS[doc.connectionTypes.length % PALETTE_ARROWS.length], dash: 'solid', heads: 'one' };
+    const t = { id: uid('t'), name, color: PALETTE_ARROWS[doc.connectionTypes.length % PALETTE_ARROWS.length], dash: 'solid', heads: 'one', ordered: false };
     doc.connectionTypes.push(t);
     return t;
   }
@@ -495,6 +517,7 @@ const BoardModel = (() => {
     if (patch.color !== undefined && /^#[0-9a-f]{6}$/i.test(patch.color)) t.color = patch.color;
     if (patch.dash !== undefined && DASHES.includes(patch.dash)) t.dash = patch.dash;
     if (patch.heads !== undefined) t.heads = patch.heads === 'both' ? 'both' : 'one'; // #78
+    if (patch.ordered !== undefined) t.ordered = !!patch.ordered;
   }
   function deleteConnectionType(doc, id) {
     if (doc.connectionTypes.length < 2) return;
@@ -529,7 +552,7 @@ const BoardModel = (() => {
   }
 
   return {
-    VERSION, TYPES, BINS, PALETTE, uid, clone, emptyValue, isEmpty, isRange, rangeTypes, startOf, normalize, parseDate,
+    VERSION, TYPES, BINS, COUNT, PALETTE, uid, clone, emptyValue, isEmpty, isRange, rangeTypes, startOf, normalize, parseDate,
     createProperty, createView, blank, sample, validate, prop, card, activeView,
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,

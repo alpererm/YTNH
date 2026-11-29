@@ -22,7 +22,8 @@ const BoardLayout = (() => {
   const G = { PAD: 24, GAP: 44, CARD_W: 168, COL_AXIS_H: 28, COL_HEAD_H: 38, ROW_AXIS_W: 28, ROW_HEAD_W: 132, MAX_PER_ROW: 4 };
 
   // Room for the title, one line per shown property, and a line for a calculation result.
-  const cardHeight = view => 56 + 20 * view.labels.length + (view.calc ? 18 : 0);
+  // Compact cards show their title on one line only.
+  const cardHeight = view => view.cardSize === 'compact' ? 34 + (view.calc ? 18 : 0) : 56 + 20 * view.labels.length + (view.calc ? 18 : 0);
   // Header sizes of a view: the property name bars and the value headers can be resized.
   // #105: any of the four can be hidden (size 0): headers.hidden = { xName, xValues, yName, yValues }.
   const headerSizes = view => {
@@ -47,9 +48,12 @@ const BoardLayout = (() => {
 
   function compute(doc, view, extraCols = new Map(), depth = 0, forceFrame = new Set()) {
     const xp = Q.axisProp(doc, view.x), yp = Q.axisProp(doc, view.y);
-    const xKeys = Q.axisKeys(xp, doc.cards), yKeys = Q.axisKeys(yp, doc.cards);
-    const NX = xKeys.length, NY = yKeys.length;
     const visible = Q.visibleCards(doc, view);
+    // Columns or rows without a shown card can be hidden (a view setting).
+    let xKeys = Q.axisKeys(xp, doc.cards), yKeys = Q.axisKeys(yp, doc.cards);
+    if (view.hideEmpty?.x) xKeys = Q.usedKeys(xp, xKeys, visible);
+    if (view.hideEmpty?.y) yKeys = Q.usedKeys(yp, yKeys, visible);
+    const NX = xKeys.length, NY = yKeys.length;
     const stepAxis = [xp, yp].find(p => p && p.type === 'level');
     const CW = G.CARD_W, CH = cardHeight(view), { PAD, GAP } = G, SW = CW + GAP, SH = CH + GAP;
     const manual = view.inBox === 'manual';
