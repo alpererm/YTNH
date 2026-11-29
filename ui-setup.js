@@ -149,14 +149,14 @@ function toolbarDatePicker(input,text){
  popup.onkeydown=e=>{e.stopPropagation();const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(delta){e.preventDefault();move(delta)}else if(e.key==='Escape'){close();text.focus()}else if(e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();move(e.key==='PageUp'?-1:1,true)}};
  popup.addEventListener('focusout',()=>queueMicrotask(()=>{if(!popup.contains(document.activeElement))close()}));document.body.append(popup);document.addEventListener('pointerdown',outside,true);paint();
 }
-function dayFirstField(input){
+function dayFirstField(input,options={}){
  if(input.closest('.dayFirstField'))return;
  const wrap=document.createElement('span'),text=document.createElement('input'),icon=document.createElement('span');
  wrap.className='dayFirstField';input.before(wrap);wrap.append(input,text,icon);
  text.type='text';text.className=input.className+' dayFirstText';text.placeholder='DD/MM/YYYY';text.maxLength=10;
  text.setAttribute('aria-label',(input.getAttribute('aria-label')||input.labels?.[0]?.textContent?.trim()||'Date')+' (DD/MM/YYYY)');
  icon.className='dayPickerGlyph';icon.innerHTML=sidebarIcon(ITEM_ICON_PATHS.calendar);
- const toolbar=input.id==='jumpDate'||input.closest('#dailyPlanner header');
+ const toolbar=input.id==='jumpDate'||input.closest('#dailyPlanner header')||options.popup;
  if(toolbar){input.style.pointerEvents='none';icon.style.pointerEvents='auto';icon.setAttribute('role','button');icon.tabIndex=0;icon.setAttribute('aria-label','Choose date');icon.onclick=()=>toolbarDatePicker(input,text);icon.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();icon.click()}}}
  input.tabIndex=-1;input.lang='en-GB';
  const native=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');

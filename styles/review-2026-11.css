@@ -514,3 +514,33 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 #richEditor .mdref.attachmentRef{display:inline-flex;align-items:center;gap:3px;padding:0 5px 0 3px;border:1px solid var(--line);border-radius:5px;background:var(--soft);color:var(--ink);cursor:default;white-space:nowrap;vertical-align:baseline}
 #richEditor .mdref.attachmentRef svg{width:13px;height:13px;flex:none;color:var(--muted)}
 #richEditor .mdref.attachmentRef .refTitle{color:var(--ink)}
+
+/* Files pane as cards: icon and name, then Date and the library's fields; compact, with room to breathe. */
+#sidebar-files .filesBar{display:flex;justify-content:flex-end;gap:2px;padding:0 0 4px;margin-bottom:2px;border-bottom:1px solid var(--line)}
+#sidebar-files .filesBarButton{display:grid;place-items:center;width:24px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
+#sidebar-files .filesBarButton:hover{background:var(--soft);color:var(--ink)}
+#sidebar-files .filesBarButton svg{width:15px;height:15px}
+#sidebar-files .fileCard{padding:6px 2px 7px;border-bottom:1px solid var(--line);font-size:12px}
+#sidebar-files .fileCard:last-child{border-bottom:0}
+#sidebar-files .fileCardHead{display:flex;align-items:flex-start;gap:4px}
+#sidebar-files .fileChevron{display:grid;place-items:center;width:16px;height:18px;padding:0;border:0;background:transparent;color:var(--muted);flex:none;cursor:pointer}
+#sidebar-files .fileChevron svg{width:13px;height:13px}
+#sidebar-files .fileKindIcon{width:15px;height:15px;flex:none;margin-top:1px;color:var(--muted)}
+#sidebar-files .fileCard .fileLink{flex:1;min-width:0;border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;font:inherit;font-weight:500;line-height:1.35}
+#sidebar-files .fileCard .fileLink:hover{text-decoration:underline}
+#sidebar-files .fileFields{display:grid;gap:3px;margin:5px 0 0 39px}
+#sidebar-files .fileFieldRow{display:grid;grid-template-columns:minmax(44px,max-content) 1fr 14px;gap:6px;align-items:center;font-size:11px}
+#sidebar-files .fileFieldLabel{color:var(--muted);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sidebar-files .fileFieldValue{min-width:0}
+#sidebar-files .fileFieldValue .dayFirstField{max-width:132px}
+#sidebar-files .fileFieldValue .field,#sidebar-files .fileField{font-size:11px;padding:2px 5px;min-width:0;width:100%}
+#editorSidebar #sidebar-files input.fileField{border:1px solid transparent;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:11px}
+#sidebar-files .fileField::placeholder{color:var(--muted)}
+#editorSidebar #sidebar-files input.fileField:hover{border-color:var(--workspace-grid,var(--line))}
+#editorSidebar #sidebar-files input.fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
+/* A field's × shows only while the pointer is over that field (or it has keyboard focus). */
+#sidebar-files .fieldRemove{visibility:hidden;width:14px;height:16px;padding:0;border:0;background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer}
+#sidebar-files .fileFieldRow:hover .fieldRemove,#sidebar-files .fieldRemove:focus-visible{visibility:visible}
+#sidebar-files .fieldRemove:hover{color:var(--danger)}
+#sidebar-files .addFileField{justify-self:start;margin-top:2px;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;cursor:pointer}
+#sidebar-files .addFileField:hover{text-decoration:underline}
