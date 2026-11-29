@@ -433,7 +433,8 @@
   // #79: a click outside the board (the empty area around it) clears the selection, and the pane, if
   // it is open, goes back to the general settings.
   scroller.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || canvas.contains(e.target)) return;
+    // #101: the board may have redrawn the clicked element already (it is then detached): not outside.
+    if (e.button !== 0 || !e.target.isConnected || canvas.contains(e.target)) return;
     closeMenu();
     if (!selected.size && !selectedArrow) return;
     selected.clear(); selectedArrow = null;
@@ -454,11 +455,14 @@
     const axis = e.target.closest('.axis');
     if (axis) propertyDialog(axis.dataset.prop);
   });
+  // #96: while a pointer is captured for dragging, the browser sends the double-click to the board itself,
+  // so the card and box are found by position.
   canvas.addEventListener('dblclick', e => {
-    const cardEl = e.target.closest('.card');
-    if (cardEl) return editTitleInline(cardEl.dataset.id);
-    const boxEl = e.target.closest('.box');
-    if (boxEl) addCardInBox(layout.boxes.get(boxEl.dataset.box), toLayout(e));
+    if (e.target.closest('[contenteditable=true],.colhead,.rowhead,.axis,[data-arrow]')) return;
+    const p = toLayout(e), id = cardAt(p);
+    if (id) return editTitleInline(id);
+    const box = L.boxAt(layout, p.x, p.y);
+    if (box) addCardInBox(box, p);
   });
   canvas.addEventListener('contextmenu', e => {
     const arrowEl = e.target.closest('[data-arrow]');
@@ -472,6 +476,21 @@
       e.preventDefault();
       if (!selected.has(cardEl.dataset.id)) { selected = new Set([cardEl.dataset.id]); renderSelection(); renderPane(); }
       cardMenu(e);
+    } else {
+      // #95: right-clicking an empty part of a box shows the board's own menu.
+      const p = toLayout(e), box = L.boxAt(layout, p.x, p.y);
+      if (!box) return;
+      e.preventDefault();
+      showMenu(e.clientX, e.clientY, [
+        { label: 'Add card here', action: () => addCardInBox(box, p) },
+        { label: 'Select the cards in this box', disabled: !box.count && ![...layout.cards.values()].some(r => r.box === box.key), action: () => {
+          selected = new Set([...layout.cards.values()].filter(r => r.box === box.key).map(r => r.card)); renderSelection(); renderPane();
+        } },
+        { label: 'Tidy this box', disabled: view().inBox !== 'manual', action: () => setView(x => {
+          const map = x.positions[M.positionKey(x)] || {};
+          for (const r of layout.cards.values()) if (r.box === box.key) { delete map[r.card]; delete map[r.card + '@' + box.key]; }
+        }) }
+      ]);
     }
   });
 
@@ -554,7 +573,7 @@
     });
     selected = new Set([created.id]);
     renderSelection(); renderPane();
-    editTitleInline(created.id);
+    editTitleInline(created.id, { isNew: true });
   }
   function arrowMenu(e, id) {
     const k = doc.connections.find(x => x.id === id);
@@ -796,7 +815,7 @@
     renderSelection();
     renderPane();
     if (!layout.cards.has(created.id)) toast('The new card is hidden by the filter.');
-    else editTitleInline(created.id);
+    else editTitleInline(created.id, { isNew: true });
   }
   function addCard() {
     // New cards go into the box of the selected card, or get property defaults.
@@ -817,7 +836,9 @@
     selected = new Set(copies.map(c => c.id));
     renderSelection(); renderPane();
   }
-  function editTitleInline(id) {
+  // Renames a card on the board. Enter (or clicking elsewhere) keeps the new title; Esc cancels (#99).
+  // For a card that was just created, Esc removes it again (#98), unless its title was already confirmed.
+  function editTitleInline(id, { isNew = false } = {}) {
     const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"] .title`);
     if (!el) return;
     const card = M.card(doc, id), titleId = doc.properties[0].id;
@@ -830,6 +851,7 @@
       if (done) return;
       done = true;
       el.contentEditable = 'false';
+      if (!commit && isNew) { undo(); return; } // take the new card back out
       const text = el.textContent.replace(/\s+/g, ' ').trim();
       if (commit && text !== card.values[titleId]) change(doc => M.setValue(doc, id, titleId, text));
       else renderBoard();
@@ -1053,7 +1075,9 @@
   function openDialog(content, onClose) {
     if (dialog.open) { dialog.onclose = null; dialog.close(); }
     dialog.replaceChildren(...content);
-    dialog.onclose = () => onClose?.(dialog.returnValue);
+    // #107: closing one dialog to open another fires its 'close' event later, while the new one is open;
+    // that event must not count as the new dialog being cancelled.
+    dialog.onclose = () => { if (!dialog.open) onClose?.(dialog.returnValue); };
     dialog.returnValue = '';
     dialog.showModal();
   }
@@ -1603,6 +1627,14 @@
     const mod = isMac ? e.metaKey : e.ctrlKey;
     const typing = e.target.closest?.('input,textarea,select,[contenteditable=true]') || dialog.open;
     const k = e.key.toLowerCase();
+    // #97: duplicating works while a field in the pane has focus (the field's edit is kept first);
+    // only renaming on the board itself or an open dialog stops it.
+    if (mod && k === 'd' && selected.size && !dialog.open && !e.target.closest?.('[contenteditable=true]')) {
+      e.preventDefault();
+      if (typing) document.activeElement.blur();
+      duplicateSelected();
+      return;
+    }
     if (mod && k === 's') { e.preventDefault(); saveFile(e.shiftKey); return; }
     if (mod && k === 'o') { e.preventDefault(); openFile(); return; }
     if (mod && k === '.') { e.preventDefault(); togglePane(); return; }
@@ -1628,6 +1660,15 @@
     else if ((k === 'enter' || k === 'f2') && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
   });
   addEventListener('resize', () => applyZoom());
+  // #99: in the pane, Esc puts a text field back to what it held before editing started.
+  pane.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]):not([type=color]),textarea')) e.target.dataset.orig = e.target.value; });
+  pane.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.target.dataset.orig === undefined || e.target.type === 'search') return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.target.value = e.target.dataset.orig;
+    e.target.blur();
+  });
 
   // ---------- start ----------
   document.documentElement.dataset.theme = localStorage.getItem('board.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
