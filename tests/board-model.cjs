@@ -125,6 +125,25 @@ test('#75 dropping onto a taken slot uses the nearest free one', () => {
   assert.notDeepEqual(first, second, 'two cards dropped together get two slots');
 });
 
+test('#93 a card dropped onto another card in its own box swaps places with it', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const a = M.addCard(doc, { title: 'a', [status.id]: 'todo', [who.id]: 'Bob' });
+  const lay = L.compute(doc, view);
+  const review = titled(doc, 'Review copy').id, ra = lay.cards.get(a.id), rr = lay.cards.get(review);
+  const box = lay.boxes.get(ra.box);
+  const swap = L.swapTarget(lay, box, a.id, rr.x + 5, rr.y + 5);
+  assert.deepEqual(swap, { owner: review, cell: rr.slot, back: ra.slot });
+  assert.equal(L.swapTarget(lay, box, a.id, ra.x, ra.y), null, 'onto its own cell: no swap');
+  const other = lay.boxes.get(lay.cards.get(titled(doc, 'Build API').id).box);
+  assert.equal(L.swapTarget(lay, other, a.id, other.x + 20, other.y + 20), null, 'another box: no swap');
+  M.setPosition(view, a.id, swap.cell);
+  M.setPosition(view, swap.owner, swap.back);
+  const after = L.compute(doc, view);
+  assert.deepEqual([after.cards.get(a.id).slot, after.cards.get(review).slot], [rr.slot, ra.slot]);
+});
+
 test('sorting inside boxes ignores manual slots without deleting them', () => {
   const doc = M.sample();
   const view = M.activeView(doc);

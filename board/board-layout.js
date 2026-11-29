@@ -339,6 +339,22 @@ const BoardLayout = (() => {
     return col && row ? layout.boxes.get(boxKey(col.key, row.key)) : null;
   }
 
+  // The cell a card's top-left corner at (x, y) points at in a box.
+  function cellAt(layout, box, x, y) {
+    const SW = layout.cardW + G.GAP, SH = layout.cardH + G.GAP;
+    return { c: Math.max(0, Math.min(box.cols - 1, Math.round((x - box.x - box.ox) / SW))), r: Math.max(0, Math.round((y - box.y - box.oy) / SH)) };
+  }
+  // #93: a card dropped onto another single card in its own box swaps places with it. Returns the card
+  // to swap with (its piece key), or null.
+  function swapTarget(layout, box, piece, x, y) {
+    const r = layout.cards.get(piece);
+    if (!r || r.kind !== 'single' || r.box !== box.key) return null;
+    const want = cellAt(layout, box, x, y), owner = box.slots.get(slotKey(want.c, want.r));
+    if (!owner || owner === piece) return null;
+    const o = layout.cards.get(owner);
+    return o && o.kind === 'single' && o.box === box.key ? { owner, cell: want, back: r.slot } : null;
+  }
+
   // The cell for a card whose top-left corner is dropped at (x, y): the nearest free cell of the box,
   // not counting the pieces being moved and counting cells already given out in the same drop.
   function slotFor(layout, box, x, y, moving = new Set(), taken = new Set()) {
@@ -373,6 +389,6 @@ const BoardLayout = (() => {
     return problems;
   }
 
-  return { G, cardHeight, headerSizes, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, slotFor, check };
+  return { G, cardHeight, headerSizes, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
 })();
 if (typeof module !== 'undefined') module.exports = BoardLayout;

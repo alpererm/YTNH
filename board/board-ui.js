@@ -608,7 +608,8 @@
     const grabbed = layout.cards.get(drag.pieces.get(drag.grab));
     const single = grabbed && grabbed.kind === 'single';
     if (!box || view().inBox !== 'manual' || !single) { ghost?.remove(); return; }
-    const slot = L.slotFor(layout, box, grabbed.x + dx, grabbed.y + dy, new Set(drag.pieces.values()), new Set());
+    const swap = drag.pieces.size === 1 ? L.swapTarget(layout, box, drag.pieces.get(drag.grab), grabbed.x + dx, grabbed.y + dy) : null;
+    const slot = swap ? swap.cell : L.slotFor(layout, box, grabbed.x + dx, grabbed.y + dy, new Set(drag.pieces.values()), new Set());
     if (!ghost) canvas.append(ghost = h('div', { class: 'cell-landing' }));
     const SW = layout.cardW + L.G.GAP, SH = layout.cardH + L.G.GAP;
     place(ghost, { x: box.x + box.ox + slot.c * SW, y: box.y + box.oy + slot.r * SH, w: layout.cardW, h: layout.cardH });
@@ -772,6 +773,13 @@
         if (layout.xp) M.setValue(doc, id, layout.xp.id, target(layout.xp, layout.xKeys, s.x0, s.x1, box.xk, dCol));
         if (layout.yp) M.setValue(doc, id, layout.yp.id, target(layout.yp, layout.yKeys, s.y0, s.y1, box.yk, dRow));
         if (spanning || !manual) continue;
+        // #93: one card dropped onto another in its own box: they swap places.
+        const swap = order.length === 1 ? L.swapTarget(layout, box, piece, r.x + dx, r.y + dy) : null;
+        if (swap) {
+          M.setPosition(view(), piece, swap.cell);
+          M.setPosition(view(), swap.owner, swap.back);
+          continue;
+        }
         // Manual positions: the card's first piece is keyed by its id, a linked copy by "<id>@<box>".
         const pos = L.slotFor(layout, box, r.x + dx, r.y + dy, moving, taken);
         M.setPosition(view(), piece === id ? id : id + '@' + box.key, pos);
