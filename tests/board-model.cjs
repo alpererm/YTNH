@@ -825,6 +825,34 @@ test('#104 arrows sharing a card side rarely cross each other next to the card',
   assert.ok(crossings <= 6, crossings + ' crossings next to cards on 120 random boards (29 before #104)');
 });
 
+test('arrows through open space take a simple shape (one or two bends) and do not cross', () => {
+  // The screenshot: two cards above each other on the left, each with an arrow to a card in a lower row
+  // further right, and nothing in between.
+  const doc = M.blank();
+  const status = doc.properties[1];
+  M.updateProperty(doc, status.id, { values: ['todo', 'doing', 'done'] });
+  const who = M.addProperty(doc, 'Who', 'text', { values: ['Alice', 'Bob', 'Charlie'] });
+  const view = M.activeView(doc);
+  Object.assign(view, { x: status.id, y: who.id });
+  const card = (t, st, w) => M.addCard(doc, { title: t, [status.id]: st, [who.id]: w });
+  const a1 = card('One', 'todo', 'Alice'), a2 = card('Two', 'todo', 'Bob');
+  const b1 = card('Three', 'doing', 'Charlie'), b2 = card('Four', 'done', 'Charlie');
+  M.addConnection(doc, a1.id, b2.id, 'before');
+  M.addConnection(doc, a2.id, b1.id, 'before');
+  const lay = L.compute(doc, view);
+  const { routes } = R.route(lay, doc.connections);
+  for (const rt of routes) assert.ok(rt.points.length - 2 <= 2, 'at most two bends: ' + JSON.stringify(rt.points));
+  const [p, q] = routes.map(rt => rt.points.slice(1).map((pt, i) => [rt.points[i], pt]));
+  const cross = ([a, b], [c, d]) => {
+    const h1 = a.y === b.y, h2 = c.y === d.y;
+    if (h1 === h2) return false;
+    const [hz, vt] = h1 ? [[a, b], [c, d]] : [[c, d], [a, b]];
+    return vt[0].x > Math.min(hz[0].x, hz[1].x) && vt[0].x < Math.max(hz[0].x, hz[1].x) && hz[0].y > Math.min(vt[0].y, vt[1].y) && hz[0].y < Math.max(vt[0].y, vt[1].y);
+  };
+  assert.ok(!p.some(s1 => q.some(s2 => cross(s1, s2))), 'the two arrows do not cross');
+  checkRoutes(lay, routes);
+});
+
 test('screenshot cases: crossing stretched cards never overlap; arrows between neighbours have no spike', () => {
   // 3rd screenshot: one card stretched across done–blocked in Alice's row, another down Alice–Charlie in
   // the blocked column.

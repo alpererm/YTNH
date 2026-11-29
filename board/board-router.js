@@ -14,14 +14,14 @@ const BoardRouter = (() => {
   const MARGIN = 7;        // clearance an arrow keeps from every card
   const LANE = 7;          // distance between neighbouring lanes in a gap (#100: room between arrows)
   const STUB_MIN = 20;     // shortest straight piece next to a card (#94: the arrowhead sits on a line)
-  const BEND = 28;         // cost of one bend, in pixels of length
+  const BEND = 90;         // cost of one bend, in pixels of length: fewer bends beat a slightly shorter route
   const CROSS = 20000;     // cost of entering a card
   const OVERLAP = 3;       // cost per pixel of running along a stretch another arrow already uses
   const NEAR = 0.6;        // cost per pixel of running right beside another arrow (#100: spread out, don't bundle)
   const CROSSING = 25;     // cost of crossing another arrow
   const PORT_OFF = 18;     // cost of an attachment point away from the middle of a side
   const PORT_USED = 260;   // cost of an attachment point another arrow already uses
-  const SIDE_PEN = 400;    // cost of another side than the one chosen for the arrow
+  const SIDE_PEN = 5000;   // cost of another side than the one chosen for the arrow (only when there is no way at all)
   const HINT_PEN = 300;    // cost of another attachment point than the one a reorder pass gave the arrow (#104)
   const COST = { border: 1, inbox: 1.25, outer: 1.1, port: 1.8 }; // length multiplier per kind of line
   const MAX_POPS = 600000;
@@ -296,12 +296,71 @@ const BoardRouter = (() => {
     return null;
   }
 
+  // Simple shapes before the grid search: an L (one bend) or a Z (two bends, its middle in the gap
+  // between boxes where there is one), taken only when it keeps clear of other cards, does not run along
+  // or beside another arrow, crosses none, and uses a free attachment point. Fewest bends win, then the
+  // shortest; otherwise the grid search below decides.
+  function simpleRoute(index, layout, from, to, k, occ) {
+    const free = (a, b) => !rectsIn(index, { x0: Math.min(a.x, b.x) - MARGIN, y0: Math.min(a.y, b.y) - MARGIN, x1: Math.max(a.x, b.x) + MARGIN, y1: Math.max(a.y, b.y) + MARGIN })
+      .some(r => r.id !== k.from && r.id !== k.to && segmentHitsRect(a, b, { x: r.x - MARGIN, y: r.y - MARGIN, w: r.w + 2 * MARGIN, h: r.h + 2 * MARGIN }));
+    // Runs along, or within a lane of, a stretch another arrow uses.
+    const crowded = (map, key, lo, hi) => { for (const [k2, list] of map) if (Math.abs(k2 - key) < LANE && list.some(([s, e]) => Math.min(hi, e) - Math.max(lo, s) > 1)) return true; return false; };
+    // Crosses another arrow.
+    const crosses = (map, key, lo, hi) => { for (const [k2, list] of map) if (k2 > lo && k2 < hi && list.some(([s, e]) => key > s && key < e)) return true; return false; };
+    const clear = pts => {
+      for (let s = 0; s < pts.length - 1; s++) {
+        const a = pts[s], b = pts[s + 1], hz = a.y === b.y;
+        const [key, lo, hi] = hz ? [a.y, Math.min(a.x, b.x), Math.max(a.x, b.x)] : [a.x, Math.min(a.y, b.y), Math.max(a.y, b.y)];
+        if (!free(a, b) || crowded(hz ? occ.h : occ.v, key, lo, hi) || crosses(hz ? occ.v : occ.h, key, lo, hi)) return false;
+      }
+      return true;
+    };
+    const port = (r, side, f) => side === 'r' ? { x: r.x + r.w, y: rnd(r.y + r.h * f) } : side === 'l' ? { x: r.x, y: rnd(r.y + r.h * f) }
+      : side === 'b' ? { x: rnd(r.x + r.w * f), y: r.y + r.h } : { x: rnd(r.x + r.w * f), y: r.y };
+    const fracs = (id, side, want, hint) => (hint ? [hint] : FRACTIONS).filter(f => !occ.ports.has(id + side + f) && (!want || want === side));
+    const sideOk = (want, side) => !want || want === side;
+    // Gap centres between boxes, for the middle of a Z; the middle of the free stretch as a last choice.
+    const gapsX = layout.cols.slice(1).map((c, i) => rnd((layout.cols[i].x + layout.cols[i].w + c.x) / 2));
+    const gapsY = layout.rows.slice(1).map((r, i) => rnd((layout.rows[i].y + layout.rows[i].h + r.y) / 2));
+    const middles = (lo, hi, gaps) => lo > hi ? [] : [...gaps.filter(g => g >= lo && g <= hi), rnd((lo + hi) / 2)];
+    const cands = [];
+    const add = (pts, fs, ft, s1, s2) => cands.push({ pts, cost: pts.length * 1000 + pts.slice(1).reduce((n, p, i) => n + Math.abs(p.x - pts[i].x) + Math.abs(p.y - pts[i].y), 0)
+      + (fs === 0.5 ? 0 : PORT_OFF) + (ft === 0.5 ? 0 : PORT_OFF), ends: [k.from + s1 + fs, k.to + s2 + ft] });
+    for (const s1 of ['r', 'l', 'b', 't']) {
+      if (!sideOk(k.fromSide, s1)) continue;
+      for (const s2 of ['r', 'l', 'b', 't']) {
+        if (!sideOk(k.toSide, s2)) continue;
+        const h1 = s1 === 'r' || s1 === 'l', h2 = s2 === 'r' || s2 === 'l';
+        for (const fs of fracs(k.from, s1, null, k.fromFrac)) for (const ft of fracs(k.to, s2, null, k.toFrac)) {
+          const a = port(from, s1, fs), b = port(to, s2, ft);
+          const out = (p, side, q) => side === 'r' ? q.x >= p.x + STUB_MIN : side === 'l' ? q.x <= p.x - STUB_MIN : side === 'b' ? q.y >= p.y + STUB_MIN : q.y <= p.y - STUB_MIN;
+          if (h1 !== h2) {
+            // L: leave along one axis, arrive along the other.
+            const c = h1 ? { x: b.x, y: a.y } : { x: a.x, y: b.y };
+            if (out(a, s1, c) && out(b, s2, c)) add([a, c, b], fs, ft, s1, s2);
+          } else if (h1 && ((s1 === 'r' && s2 === 'l') || (s1 === 'l' && s2 === 'r')) && a.y !== b.y) {
+            const dir = s1 === 'r' ? 1 : -1, lo = Math.min(a.x + dir * STUB_MIN, b.x - dir * STUB_MIN), hi = Math.max(a.x + dir * STUB_MIN, b.x - dir * STUB_MIN);
+            if ((b.x - a.x) * dir >= 2 * STUB_MIN) for (const m of middles(lo, hi, gapsX)) add([a, { x: m, y: a.y }, { x: m, y: b.y }, b], fs, ft, s1, s2);
+          } else if (!h1 && ((s1 === 'b' && s2 === 't') || (s1 === 't' && s2 === 'b')) && a.x !== b.x) {
+            const dir = s1 === 'b' ? 1 : -1, lo = Math.min(a.y + dir * STUB_MIN, b.y - dir * STUB_MIN), hi = Math.max(a.y + dir * STUB_MIN, b.y - dir * STUB_MIN);
+            if ((b.y - a.y) * dir >= 2 * STUB_MIN) for (const m of middles(lo, hi, gapsY)) add([a, { x: a.x, y: m }, { x: b.x, y: m }, b], fs, ft, s1, s2);
+          }
+        }
+      }
+    }
+    cands.sort((p, q) => p.cost - q.cost);
+    for (const c of cands) if (clear(c.pts)) return c;
+    return null;
+  }
+
   // Routes in a small region around the two cards first; widens the region when the only way through
   // it would cross a card, and finally uses the whole board.
   function routeOne(index, layout, k, occ) {
     const from = layout.cards.get(k.from), to = layout.cards.get(k.to);
     const line = straightRoute(index, from, to, k, occ);
     if (line) return { id: k.id, type: k.type, from: k.from, to: k.to, points: line, straight: true };
+    const simple = simpleRoute(index, layout, from, to, k, occ);
+    if (simple) return { id: k.id, type: k.type, from: k.from, to: k.to, points: simple.pts, ends: simple.ends, simple: true };
     const b = index.bounds;
     let found = null, grid = null;
     for (const pad of [360, 1400, Infinity]) {
