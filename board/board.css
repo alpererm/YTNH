@@ -339,3 +339,7 @@ dialog .form label.checkline input { margin-top: 2px; }
 .shortcuts td:first-child { padding-right: 10px; white-space: nowrap; }
 kbd { font: 12px/1.4 system-ui, sans-serif; padding: 1px 6px; border: 1px solid var(--grid); border-bottom-width: 2px; border-radius: 5px; background: var(--panel); }
 dialog:has(.shortcuts) { width: min(640px, 94vw); }
+
+/* Reminder to save a board to a file */
+.reminder { color: var(--changed); white-space: nowrap; }
+.reminder button.link { padding: 0; font-size: 12px; }

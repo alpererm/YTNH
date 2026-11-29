@@ -10,6 +10,9 @@ const BoardStorage = (() => {
   // the fallback where IndexedDB is unavailable, and older autosaves there are moved over on load.
   const STORE = 'kv';
   let dbPromise = null;
+  // Where boards are kept: 'indexeddb' (large), or 'local' (about 5 MB) where the browser refuses the
+  // database, for example for pages opened from a file in some browsers.
+  let kind = 'indexeddb';
   const db = () => dbPromise ||= new Promise((resolve, reject) => {
     if (!window.indexedDB) return reject(Error('IndexedDB is not available'));
     const req = indexedDB.open('board', 1);
@@ -25,9 +28,9 @@ const BoardStorage = (() => {
       tx.onerror = tx.onabort = () => reject(tx.error || req.error);
     });
   }
-  const get = async key => { try { const v = await idb('readonly', s => s.get(key)); if (v !== undefined) return v; } catch { /* fall back */ }
+  const get = async key => { try { const v = await idb('readonly', s => s.get(key)); if (v !== undefined) return v; } catch { kind = 'local'; }
     try { const t = localStorage.getItem(key); return t ? JSON.parse(t) : undefined; } catch { return undefined; } };
-  const put = async (key, value) => { try { await idb('readwrite', s => s.put(value, key)); } catch { localStorage.setItem(key, JSON.stringify(value)); } };
+  const put = async (key, value) => { try { await idb('readwrite', s => s.put(value, key)); } catch { kind = 'local'; localStorage.setItem(key, JSON.stringify(value)); } };
   const del = async key => { try { await idb('readwrite', s => s.delete(key)); } catch { /* ignore */ } try { localStorage.removeItem(key); } catch { /* ignore */ } };
 
   // Several boards live in the browser: an index { id, name, savedAt, cards, tutorial }, one record per
@@ -72,7 +75,7 @@ const BoardStorage = (() => {
     remember(id);
     handle = null; fileName = rec.fileName || '';
     await backup(id, rec.doc, true);
-    return { id, doc: rec.doc, fileName, name: meta.name, tutorial: !!meta.tutorial };
+    return { id, doc: rec.doc, fileName, name: meta.name, tutorial: !!meta.tutorial, fileSavedAt: meta.fileSavedAt || 0 };
   }
   async function createBoard(doc, name, { tutorial = false, keepFile = false } = {}) {
     const id = newId();
@@ -98,6 +101,13 @@ const BoardStorage = (() => {
   }
   const backups = async id => (await get(BAK(id || current))) || [];
   const renameBoard = (id, name) => updateIndex(id || current, { name });
+  // When the open board was last written to a file (for the "not saved to a file" reminder).
+  const markFileSaved = () => current && updateIndex(current, { fileSavedAt: Date.now() });
+  // Asks the browser to keep this app's storage instead of clearing it when space runs low or the app is
+  // not used for a while (Safari clears unused storage after about a week). Returns whether it will.
+  async function persist() {
+    try { if (await navigator.storage?.persisted?.()) return true; return !!(await navigator.storage?.persist?.()); } catch { return false; }
+  }
   async function deleteBoard(id) { await updateIndex(id, null); await del(DOC(id)); await del(BAK(id)); if (id === current) current = null; }
 
   function pickFile(accept) {
@@ -165,7 +175,8 @@ const BoardStorage = (() => {
   function forgetFile() { handle = null; fileName = ''; }
 
   return {
-    loadLocal, saveLocal, loadBoard, createBoard, listBoards, renameBoard, deleteBoard, backups,
+    loadLocal, saveLocal, loadBoard, createBoard, listBoards, renameBoard, deleteBoard, backups, markFileSaved, persist,
+    get kind() { return kind; },
     openBoard, readText, saveBoard, writeOpenFile, download, forgetFile, get current() { return current; },
     get fileName() { return fileName; }, set fileName(v) { fileName = v || ''; }, get hasFile() { return !!handle; }
   };

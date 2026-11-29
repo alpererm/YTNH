@@ -38,7 +38,7 @@
     <div id="paneBody" class="pane-body"></div>
   </aside>
 </main>
-<footer class="statusbar"><span id="status"></span><span id="hint" class="hint"></span><span id="saveState" class="savestate"></span></footer>
+<footer class="statusbar"><span id="status"></span><span id="hint" class="hint"></span><span id="fileReminder" class="reminder" hidden><span></span> · <button class="link" id="reminderSave" title="Save this board to a file (Ctrl/⌘ S)">Save…</button></span><span id="saveState" class="savestate"></span></footer>
 <div id="menu" class="menu" hidden></div>
 <dialog id="dialog"></dialog>
 <script src="board-model.js"></script>
@@ -49,6 +49,8 @@
 <script src="board-export.js"></script>
 <script src="board-storage.js"></script>
 <script src="board-tutorial.js"></script>
+<script src="board-dom.js"></script>
+<script src="board-datefield.js"></script>
 <script src="board-ui.js"></script>
 </body>
 </html>

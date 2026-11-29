@@ -2,9 +2,8 @@
 // Stand-alone Board UI: grid rendering, drag and drop, selection, right-hand pane, dialogs.
 (() => {
   const M = BoardModel, Q = BoardQuery, L = BoardLayout, IO = BoardIO, S = BoardStorage, R = BoardRouter;
-  const SVG = 'http://www.w3.org/2000/svg';
-  const svg = (tag, attrs = {}, ...kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) el.setAttribute(k, v); el.append(...kids); return el; };
-  const $ = id => document.getElementById(id);
+  const { SVG, svg, $, h, px, place, isMac, isDark, dialog, openDialog, ask, choose, alertBox, svgIcon, ICON, toHex, menu, showMenu, closeMenu, showImage, imageToDataUrl, pickImage } = BoardDOM;
+  const { dateField } = BoardDateField;
   const canvas = $('canvas'), scroller = $('scroller'), sizer = $('sizer'), pane = $('pane');
 
   // ---------- state ----------
@@ -17,24 +16,8 @@
   let search = { text: '', index: 0 }; // #81: highlight and step through matching cards
   const traced = () => trace && M.card(doc, trace.id) ? Q.reach(doc, trace.id, trace.depth, new Set(doc.connectionTypes.filter(t => arrowVis(view(), t.id) !== 'hide').map(t => t.id))) : null;
   const history = M.History();
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
-  function h(tag, attrs = {}, ...kids) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) {
-      if (v === undefined || v === null || v === false) continue;
-      if (k === 'class') el.className = v;
-      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (k in el && k !== 'list') el[k] = v;
-      else el.setAttribute(k, v === true ? '' : v);
-    }
-    for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
-    return el;
-  }
   const view = () => M.activeView(doc);
-  const px = n => n + 'px';
-  const place = (el, r) => Object.assign(el.style, { left: px(r.x), top: px(r.y), width: px(r.w), height: px(r.h) });
 
   // ---------- changes, history, saving ----------
   // Every edit goes through change(): it records an undo snapshot, applies fn, saves and re-renders.
@@ -79,13 +62,25 @@
       if (S.hasFile) {
         clearTimeout(fileTimer);
         fileTimer = setTimeout(async () => {
-          try { await S.writeOpenFile(IO.toJSON(doc)); setSaveState('Saved to ' + S.fileName); }
+          try { await S.writeOpenFile(IO.toJSON(doc)); fileSaved(); setSaveState('Saved to ' + S.fileName); }
           catch (e) { setSaveState('Could not write file: ' + e.message); }
         }, 1000);
       }
     }, 300);
   }
-  function setSaveState(text) { saveText = text; $('saveState').textContent = text; }
+  function setSaveState(text) { saveText = text; $('saveState').textContent = text; renderReminder(); }
+  // Boards live in the browser, which can clear them. A board that was never written to a file, or not
+  // for a week, shows a reminder in the status line (not for the tutorial).
+  const WEEK = 7 * 864e5;
+  function fileSaved() { boardMeta.fileSavedAt = Date.now(); S.markFileSaved(); renderReminder(); }
+  function renderReminder() {
+    const el = $('fileReminder');
+    if (!el) return;
+    const age = Date.now() - boardMeta.fileSavedAt;
+    const show = !boardMeta.tutorial && doc?.cards.length > 0 && (!boardMeta.fileSavedAt || age > WEEK);
+    el.hidden = !show;
+    if (show) el.firstChild.textContent = boardMeta.fileSavedAt ? 'Not saved to a file for ' + Math.floor(age / 864e5) + ' days' : 'Not saved to a file yet';
+  }
 
   // ---------- board rendering ----------
   // renderBoard() recomputes the layout and arrows; paint() draws the elements. Large boards only paint
@@ -272,13 +267,6 @@
     renderStatus();
   }
 
-  // Dark card colours (e.g. imported from Hyper Plan) get light text.
-  function isDark(hex) {
-    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
-    if (!m) return false;
-    const [r, g, b] = m.slice(1).map(x => parseInt(x, 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.22;
-  }
 
   // #108: a card's amounts per period. With the date property as columns, each amount sits under its
   // column; otherwise they are listed in order.
@@ -445,7 +433,8 @@
     $('status').textContent = parts.join(' · ');
     $('hint').textContent = v.inBox === 'manual' ? 'Drag cards anywhere inside a box · double-click a box to add a card' : 'Cards are sorted by ' + (M.prop(doc, v.inBox)?.name || '') + ' inside boxes';
   }
-  let boardMeta = { name: 'Board', tutorial: false }; // the open board's name in the browser's list
+  let boardMeta = { name: 'Board', tutorial: false, fileSavedAt: 0 }; // the open board's entry in the browser's list
+  let kept = false; // the browser promised to keep this app's storage
   const docTitle = () => boardMeta.name || (S.fileName ? S.fileName.replace(/\.board\.json$|\.json$/, '') : 'Board');
   function renderToolbar() {
     $('undo').disabled = !history.canUndo;
@@ -1047,20 +1036,6 @@
 
   function swapAxes() { change(doc => { const v = view(); [v.x, v.y] = [v.y, v.x]; }); }
 
-  // ---------- menus ----------
-  const menu = $('menu');
-  function showMenu(x, y, items) {
-    menu.replaceChildren(...items.map(it => it === '-' ? h('hr') : it.status !== undefined ? h('span', { class: 'menu-status' }, it.status) : h('button', {
-      disabled: it.disabled, onclick: () => { closeMenu(); it.action(); }
-    }, it.label, it.sc ? h('span', { class: 'sc' }, it.sc) : null)));
-    menu.hidden = false;
-    const r = menu.getBoundingClientRect();
-    menu.style.left = px(Math.min(x, innerWidth - r.width - 8));
-    menu.style.top = px(Math.min(y, innerHeight - r.height - 8));
-  }
-  function closeMenu() { menu.hidden = true; }
-  document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
-
   // ---------- header sizes (#83) and text directions (#84) ----------
   // Directions: property names (xName, yName) and values (xValues, yValues): 'h' horizontal, 'v' vertical.
   const textDirections = v => ({ xName: 'h', xValues: 'h', yName: 'v', yValues: 'h', ...(v.headers?.rot || {}) });
@@ -1181,7 +1156,9 @@
       boardMeta.tutorial ? { label: 'Start the tutorial over', action: restartTutorial } : { label: 'Open the tutorial', action: openTutorial },
       { label: 'Keyboard shortcuts', sc: '?', action: shortcutsDialog },
       { label: 'Dark theme', sc: dark ? '✓' : '', action: () => setTheme(dark ? 'light' : 'dark') },
-      { status: docTitle() + (saveText ? ' · ' + saveText : '') }
+      { status: docTitle() + (saveText ? ' · ' + saveText : '') },
+      { status: S.kind === 'local' ? 'This browser keeps boards in a small store (about 5 MB): save them to files.'
+        : kept ? 'The browser keeps your boards until you remove them.' : 'The browser may clear its storage after a while: save boards you need to files.' }
     ]);
   }
   // ---------- boards in the browser ----------
@@ -1199,7 +1176,7 @@
   // Shows another board: the current one is saved first; undo history starts afresh.
   function showBoard(rec) {
     doc = M.validate(rec.doc);
-    boardMeta = { name: rec.name, tutorial: !!rec.tutorial };
+    boardMeta = { name: rec.name, tutorial: !!rec.tutorial, fileSavedAt: rec.fileSavedAt || 0 };
     history.clear();
     selected.clear(); selectedArrow = null; trace = null;
     search = { text: '', index: 0 }; $('searchInput').value = '';
@@ -1313,6 +1290,7 @@
       const file = await S.openBoard();
       if (!file) return;
       await newBoard(IO.fromJSON(file.text), file.name.replace(/\.board\.json$|\.json$/, ''), { keepFile: true });
+      fileSaved();
       setSaveState('Opened ' + file.name);
     } catch (e) { alertBox('Could not open the file', e.message); }
   }
@@ -1321,6 +1299,7 @@
       const how = await S.saveBoard(IO.toJSON(doc), 'board.board.json', as);
       if (!how) return;
       await S.saveLocal(doc);
+      fileSaved();
       renderToolbar();
       setSaveState(how === 'file' ? 'Saved to ' + S.fileName : 'Downloaded ' + (S.fileName || 'board.board.json'));
     } catch (e) { alertBox('Could not save the file', e.message); }
@@ -1350,47 +1329,7 @@
     } catch (e) { alertBox('Could not import the CSV file', e.message); }
   }
 
-  // ---------- dialogs ----------
-  const dialog = $('dialog');
-  function openDialog(content, onClose) {
-    if (dialog.open) { dialog.onclose = null; dialog.close(); }
-    dialog.replaceChildren(...content);
-    // #107: closing one dialog to open another fires its 'close' event later, while the new one is open;
-    // that event must not count as the new dialog being cancelled.
-    dialog.onclose = () => { if (!dialog.open) onClose?.(dialog.returnValue); };
-    dialog.returnValue = '';
-    dialog.showModal();
-  }
-  function ask(titleText, value = '') {
-    return new Promise(resolve => {
-      const input = h('input', { value, style: { width: '100%' } });
-      const form = h('form', { method: 'dialog', onsubmit: () => { dialog.returnValue = 'ok'; } },
-        h('h2', {}, titleText), input,
-        h('div', { class: 'buttons' }, h('div', { class: 'right' }, h('button', { value: 'cancel', type: 'button', onclick: () => dialog.close('cancel') }, 'Cancel'), h('button', { class: 'primary', value: 'ok' }, 'OK'))));
-      openDialog([form], rv => resolve(rv === 'ok' ? input.value.trim() : null));
-      input.select();
-    });
-  }
-  function choose(titleText, message, options) {
-    return new Promise(resolve => {
-      openDialog([h('h2', {}, titleText), h('p', { class: 'muted' }, message),
-        h('div', { class: 'buttons' }, h('div', { class: 'right' },
-          h('button', { onclick: () => dialog.close('') }, 'Cancel'),
-          options.map((o, i) => h('button', { class: i === options.length - 1 ? 'primary' : '', onclick: () => dialog.close(o) }, o))))],
-      rv => resolve(rv || null));
-    });
-  }
-  function alertBox(titleText, message) {
-    openDialog([h('h2', {}, titleText), h('p', {}, message), h('div', { class: 'buttons' }, h('div', { class: 'right' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'OK')))]);
-  }
-
 const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quarter', year: 'year' };
-  const svgIcon = d => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; return t.content.firstChild; };
-  const ICON = {
-    get plus() { return svgIcon('<path d="M12 5v14M5 12h14"/>'); },
-    get more() { return svgIcon('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'); },
-    get swap() { return svgIcon('<path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/>'); }
-  };
   const TYPE_NAMES = { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Checkbox', tags: 'Tags' };
   // Property editor: name, type, default and (text) the ordered value list with colours.
   function propertyDialog(propId) {
@@ -1481,12 +1420,6 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       });
     });
     name.focus();
-  }
-  function toHex(color) {
-    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
-    const c = document.createElement('canvas').getContext('2d');
-    c.fillStyle = color;
-    return c.fillStyle;
   }
 
   let toastTimer;
@@ -1812,100 +1745,6 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       h('div', { class: 'inline' }, h('button', { class: 'primary', onclick: add }, 'Add'), h('button', { onclick: () => { close(); renderPane(); } }, 'Cancel')));
   }
 
-  // ---------- date fields: YTNH's day-first text field, calendar icon and small month calendar ----------
-  const pad2 = n => String(n).padStart(2, '0');
-  const isoOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-  const todayIso = () => isoOf(new Date());
-  const displayDay = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : '';
-  const isoWeekNo = d => { const u = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), day = u.getUTCDay() || 7; u.setUTCDate(u.getUTCDate() + 4 - day); return Math.ceil(((u - Date.UTC(u.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
-  const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8.5 3.5v4M15.5 3.5v4M4 10.5h16"/></svg>';
-  // The month calendar, with week numbers, as in YTNH.
-  function monthHTML(value) {
-    const sel = new Date(value + 'T12:00:00'), start = new Date(sel.getFullYear(), sel.getMonth(), 1, 12);
-    start.setDate(start.getDate() - (start.getDay() + 6) % 7);
-    let cells = '<small>Wk</small>' + ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(x => '<small>' + x + '</small>').join('');
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(start); d.setDate(d.getDate() + i);
-      const date = isoOf(d);
-      if (i % 7 === 0) cells += '<small class="week">' + isoWeekNo(d) + '</small>';
-      cells += `<button type="button" role="option" data-pick="${date}" aria-label="${date}" aria-selected="${date === value}" class="${date === value ? 'active ' : ''}${date === todayIso() ? 'today ' : ''}${d.getMonth() !== sel.getMonth() ? 'outside' : ''}">${d.getDate()}</button>`;
-    }
-    return '<div class="calhead"><button type="button" data-month="-1" aria-label="Previous month">‹</button><strong>' + sel.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) +
-      '</strong><button type="button" data-month="1" aria-label="Next month">›</button></div><div class="calgrid">' + cells + '</div>';
-  }
-  // Opens the calendar under a date field. Arrows move a day or a week, Page Up/Down a month,
-  // Enter or a click picks the day, Esc closes; a click outside closes it too.
-  function datePopup(field) {
-    document.querySelector('.datepopup')?.dismiss();
-    const popup = h('div', { class: 'datepopup', role: 'dialog', 'aria-label': 'Choose date' });
-    let value = field.value || todayIso();
-    const close = (refocus = false) => { popup.remove(); document.removeEventListener('pointerdown', outside, true); field.classList.remove('open'); if (refocus) field.text.focus({ preventScroll: true }); };
-    const outside = e => { if (!popup.contains(e.target) && !field.glyph.contains(e.target)) close(); };
-    popup.dismiss = close;
-    const paint = () => {
-      popup.innerHTML = monthHTML(value);
-      const box = field.text.getBoundingClientRect();
-      popup.style.left = px(Math.max(4, Math.min(box.left, innerWidth - popup.offsetWidth - 4)));
-      popup.style.top = px(box.bottom + popup.offsetHeight + 3 <= innerHeight ? box.bottom + 3 : Math.max(4, box.top - popup.offsetHeight - 3));
-      popup.querySelector('[aria-selected=true]')?.focus({ preventScroll: true });
-    };
-    const move = (n, months = false) => {
-      const d = new Date(value + 'T12:00:00');
-      if (months) { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
-      else d.setDate(d.getDate() + n);
-      value = isoOf(d); paint();
-    };
-    popup.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
-    popup.addEventListener('click', e => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.month) return move(Number(b.dataset.month), true);
-      if (b.dataset.pick) { close(true); field.value = b.dataset.pick; field.dispatchEvent(new Event('change', { bubbles: true })); }
-    });
-    popup.addEventListener('keydown', e => {
-      e.stopPropagation();
-      const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-      if (delta) { e.preventDefault(); move(delta); }
-      else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); move(e.key === 'PageUp' ? -1 : 1, true); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(true); }
-      else if (e.key === 'Tab') close();
-    });
-    popup.addEventListener('focusout', () => queueMicrotask(() => { if (popup.isConnected && !popup.contains(document.activeElement)) close(); }));
-    (field.closest('dialog[open]') || document.body).append(popup);
-    field.classList.add('open');
-    document.addEventListener('pointerdown', outside, true);
-    paint();
-  }
-  // A date field: shows DD/MM/YYYY, holds an ISO date as `value` and fires 'change' on itself.
-  // Typing accepts D/M/YYYY or YYYY-MM-DD; the icon or Alt+↓ opens the calendar.
-  function dateField(value = '', { placeholder = 'DD/MM/YYYY', label = 'Date' } = {}) {
-    const text = h('input', { type: 'text', class: 'datetext', placeholder, maxLength: 10, 'aria-label': label + ' (DD/MM/YYYY)', autocomplete: 'off' });
-    const glyph = h('button', { type: 'button', class: 'dateglyph', title: 'Choose date (Alt+↓)', 'aria-label': 'Choose date', tabIndex: -1 });
-    glyph.innerHTML = CAL_ICON;
-    const field = h('span', { class: 'datefield' }, text, glyph);
-    let iso = '';
-    Object.defineProperty(field, 'value', { get: () => iso, set: v => { iso = M.parseDate(v) || ''; text.value = displayDay(iso); text.setCustomValidity(''); } });
-    field.text = text; field.glyph = glyph;
-    field.focus = () => text.focus();
-    field.value = value;
-    const read = () => {
-      const raw = text.value.trim(), parsed = M.parseDate(raw);
-      if (raw && !parsed) { text.setCustomValidity('Enter a valid date as DD/MM/YYYY.'); return false; }
-      text.setCustomValidity('');
-      iso = parsed || '';
-      return true;
-    };
-    text.addEventListener('change', e => { e.stopPropagation(); if (read()) { text.value = displayDay(iso); field.dispatchEvent(new Event('change', { bubbles: true })); } else text.reportValidity(); });
-    text.addEventListener('input', e => e.stopPropagation());
-    text.addEventListener('keydown', e => {
-      if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); datePopup(field); }
-      else if (e.key === 'Enter' && !read()) { e.preventDefault(); e.stopPropagation(); text.reportValidity(); }
-    });
-    glyph.addEventListener('pointerdown', e => e.preventDefault());
-    glyph.addEventListener('click', () => { if (field.classList.contains('open')) document.querySelector('.datepopup')?.dismiss(true); else datePopup(field); });
-    return field;
-  }
-
   // A dropdown for a text property that has a list of values: the list, values cards already use,
   // "—" for empty and "New value…" to add one to the list.
   const NEW_VALUE = '\u0000new', MIXED = '\u0000mixed';
@@ -2082,46 +1921,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         h('button', { class: 'danger', onclick: deleteSelected }, 'Delete')))];
   }
 
-  // An image shown large over the board; a click anywhere or Esc closes it.
-  function showImage(src, label) {
-    const box = h('div', { class: 'lightbox', role: 'dialog', 'aria-label': label || 'Image', tabIndex: -1 },
-      h('img', { src, alt: label || '' }), label ? h('div', { class: 'lightbox-label' }, label) : null);
-    const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
-    const esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-    box.addEventListener('click', close);
-    document.addEventListener('keydown', esc, true);
-    document.body.append(box);
-    box.focus();
-  }
-
   // ---------- images and links on cards ----------
-  // Images are scaled down to at most 480 px on their longest side and stored in the board.
-  function imageToDataUrl(blob) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(blob), img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, 480 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        const webp = c.toDataURL('image/webp', 0.85);
-        resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'));
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(Error('This file is not an image the browser can read.')); };
-      img.src = url;
-    });
-  }
-  function pickImage() {
-    return new Promise(resolve => {
-      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
-      input.onchange = async () => {
-        try { resolve(input.files[0] ? await imageToDataUrl(input.files[0]) : null); }
-        catch (e) { alertBox('Could not add the image', e.message); resolve(null); }
-      };
-      input.click();
-    });
-  }
   // Dropping onto a card: an image file sets its image, a link (or a file) is added to its links.
   canvas.addEventListener('dragover', e => {
     if (!e.target.closest('.card')) return;
@@ -2188,6 +1988,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   $('zoomOut').onclick = () => setZoom(zoom / 1.2);
   $('zoomFit').onclick = zoomFit;
   $('menuBtn').onclick = appMenu;
+  $('reminderSave').onclick = () => saveFile(false);
   function setTheme(theme) { document.documentElement.dataset.theme = theme; localStorage.setItem('board.theme', theme); }
   const syncPaneBtn = () => $('paneBtn').setAttribute('aria-pressed', String(!document.body.classList.contains('no-pane')));
   const togglePane = () => { document.body.classList.toggle('no-pane'); syncPaneBtn(); refit(); localStorage.setItem('board.pane', document.body.classList.contains('no-pane') ? 'off' : 'on'); };
@@ -2280,7 +2081,9 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
 
   // Opens the board this tab showed last. The very first time, there is no board yet: the tutorial opens.
   doc = M.blank();
+  S.persist().then(v => { kept = v; });
   S.loadLocal().then(async saved => {
+    if (S.kind === 'local') toast('This browser keeps boards in a small store (about 5 MB). Save boards you need to files with ' + modKey('S') + '.');
     if (!saved) return newBoard(BoardTutorial.create(), 'Tutorial', { tutorial: true });
     try { showBoard(saved); }
     catch (e) {
