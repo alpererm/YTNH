@@ -18,7 +18,11 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
    if(k==='text')return ![...document.querySelectorAll('#appMenu button')].some(b=>b.textContent.trim()===a);
    if(k==='fn')return !['settings','quickOpen','help','tour'].includes(a);
    return k!=='key';}),ids);
- assert.deepEqual(missing,[],'every menu item has a target');
+ // Desktop-only library commands exist only with the desktop bridge; check that it creates each of them.
+ const bridge=fs.readFileSync(path.resolve(__dirname,'../library-bridge.js'),'utf8');
+ const desktopOnly=missing.filter(id=>id.startsWith('click:')&&bridge.includes("'"+id.slice(6)+"'"));
+ assert.deepEqual(desktopOnly.sort(),['click:backupLocation','click:exportJson','click:exportMarkdown','click:forgetLibrary','click:recoverLibrary','click:restoreBackup']);
+ assert.deepEqual(missing.filter(id=>!desktopOnly.includes(id)),[],'every menu item has a target');
  const send=id=>p.evaluate(id=>window.dispatchEvent(new CustomEvent('ytnh-menu',{detail:id})),id);
  await send('key:Mod+N');await p.waitForTimeout(100);
  assert.equal(await p.evaluate(()=>db.items.length),2,'File → New Note');

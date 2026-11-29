@@ -19,11 +19,13 @@ function serializeInline(node){
   if(node.classList?.contains("mdref"))return node.dataset.md||node.dataset.brokenMd||node.textContent||"";
   const tag=node.tagName,inner=[...node.childNodes].map(serializeInline).join("");
   if(tag==='SPAN'&&Number(node.dataset.textSize)>=8&&Number(node.dataset.textSize)<=96)return `<span data-text-size="${Number(node.dataset.textSize)}">${inner}</span>`;
-  if(tag==="STRONG"||tag==="B")return `**${inner}**`;
-  if(tag==="EM"||tag==="I")return `*${inner}*`;
+  // Emphasis markers must touch the text, so spaces at the edges of a formatted run go outside them.
+  const wrap=mark=>{const m=/^([ \t\u00a0]*)([\s\S]*?)([ \t\u00a0]*)$/.exec(inner);return m[2]?m[1]+mark+m[2]+mark+m[3]:inner};
+  if(tag==="STRONG"||tag==="B")return wrap("**");
+  if(tag==="EM"||tag==="I")return wrap("*");
   if(tag==='U'||node.style?.textDecorationLine?.includes('underline'))return `<u>${inner}</u>`;
-  if(['S','STRIKE','DEL'].includes(tag)||node.style?.textDecorationLine?.includes('line-through'))return `~~${inner}~~`;
-  if(tag==='MARK')return `==${inner}==`;
+  if(['S','STRIKE','DEL'].includes(tag)||node.style?.textDecorationLine?.includes('line-through'))return wrap("~~");
+  if(tag==='MARK')return wrap("==");
   if(tag==='A'&&safeEditorURL(node.getAttribute('href')))return `[${inner}](${node.getAttribute('href').replace(/\)/g,'%29')})`;
   if(tag==="CODE")return `\`${inner}\``;
   if(tag==="BR")return "\n";
@@ -41,7 +43,8 @@ function editorHTMLToMarkdown(e=$("richEditor")){
     if(block==="image" && managedImageLine(n.dataset.imageSource||'')){const image=managedImageLine(n.dataset.imageSource),caption=n.querySelector("figcaption"),width=parseFloat(n.querySelector("figure")?.style.width)||image.width;parts.push(width!==image.width||caption&&caption.textContent!==image.caption?imageSource({...image,width,caption:caption?.textContent??image.caption}):n.dataset.imageSource);continue}
     if(block==="code"){parts.push(n.textContent.replace(/\u200b/g,""));continue}
     if(block==="table"){parts.push(tableMarkdown(n));continue}
-    if(block==="hr"){parts.push("---");continue}
+    // Directly under a line of text, "---" would turn that line into a heading in other Markdown readers.
+    if(block==="hr"){const prev=n.previousElementSibling;parts.push(prev&&(prev.dataset.mdblock||"p")==="p"&&prev.textContent.replace(/\u200b/g,"").trim()?"***":"---");continue}
     let children=[...n.childNodes].filter(x=>!(x.nodeType===Node.ELEMENT_NODE&&(x.classList?.contains("md-check")||x.classList?.contains("md-list-marker"))));
     let inner=children.map(serializeInline).join("").replace(/\n$/,"");
     let prefix="";
@@ -244,6 +247,10 @@ function protectTitleBodyBoundary(e){
  }else if((block.dataset.mdblock||"p")!=="p"){
    setBodyBlock(block,"p");placeCaretAtStart(block);
  }else if(block===root.firstElementChild){focusDocumentTitle();return true}
+ else if(block.previousElementSibling?.dataset.mdblock==="hr"){
+   // A divider holds no text: Backspace after it removes the divider instead of moving the paragraph into it.
+   block.previousElementSibling.remove();placeCaretAtStart(block);
+ }
  else{
    const prev=block.previousElementSibling;
    if(prev.lastChild?.nodeName==="BR")prev.lastChild.remove();
@@ -295,6 +302,15 @@ function handleCodeBlockKey(e){
    const r=document.createRange();r.setStart(node,caret);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
    rememberRichSelection();syncModelFromRich();return true;
  }
+ if((e.key==='ArrowDown'||e.key==='ArrowRight')&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing){
+   // At the end of a code block that ends the note, Down and Right continue in a new paragraph below it.
+   const sel=window.getSelection(),range=sel?.rangeCount&&sel.isCollapsed&&sel.getRangeAt(0),block=range&&bodyBlock(range.startContainer);
+   if(!block||block.dataset.mdblock!=='code'||block.nextElementSibling||!block.querySelector('.md-fence'))return false;
+   const caret=codeBlockCaret(block,range);if(caret.after.replace(/\n$/,'')&&(e.key==='ArrowRight'||caret.after.includes('\n')))return false;
+   e.preventDefault();forceRichHistoryCheckpoint();
+   const next=document.createElement('div');next.dataset.mdblock='p';next.innerHTML='<br>';block.after(next);placeCaretAtBodyStart(next);
+   rememberRichSelection();syncModelFromRich();return true;
+ }
  if(!['Enter','Backspace'].includes(e.key)||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return false;
  const sel=window.getSelection();if(!sel?.rangeCount||!sel.isCollapsed)return false;
  const range=sel.getRangeAt(0),block=bodyBlock(range.startContainer);if(!block||block.dataset.mdblock!=='code'||!block.querySelector('.md-fence'))return false;
@@ -306,16 +322,18 @@ function handleCodeBlockKey(e){
    return true;
  }
  e.preventDefault();forceRichHistoryCheckpoint();
- if(!e.shiftKey&&!caret.after&&caret.before.endsWith('\n')){
-   // Enter on an empty last line: drop that line and continue in a new paragraph below.
+ const indent=/^[ \t]*/.exec(caret.before.slice(caret.before.lastIndexOf('\n')+1))[0];
+ if(!e.shiftKey&&!caret.after.replace(/\u200b/g,'')&&/\n[ \t]*$/.test(caret.before)){
+   // Enter on an empty (or only indented) last line: drop that line and continue in a new paragraph below.
    const bodyNodes=[...block.childNodes].filter(n=>!(n.nodeType===1&&n.classList.contains('md-fence')));
-   const text=bodyNodes.map(n=>n.textContent).join('').replace(/\u200b/g,'').replace(/\n$/,'');
+   const text=bodyNodes.map(n=>n.textContent).join('').replace(/\u200b/g,'').replace(/\n[ \t]*$/,'');
    bodyNodes.forEach(n=>n.remove());
    const body=document.createTextNode(text);if(caret.open)caret.open.after(body);else block.prepend(body);
    const next=document.createElement('div');next.dataset.mdblock='p';next.innerHTML='<br>';block.after(next);placeCaretAtBodyStart(next);
  }else{
    // A new line inside the block. At the very end, an anchor keeps the empty line visible and holds the caret.
-   const inserted=document.createTextNode(caret.after?'\n':'\n\u200b');if(!caret.after)caretAnchors.add(inserted);
+   // The new line keeps the indentation of the line the caret was on.
+   const inserted=document.createTextNode('\n'+indent+(caret.after||indent?'':'\u200b'));if(!caret.after&&!indent)caretAnchors.add(inserted);
    range.deleteContents();range.insertNode(inserted);
    const r=document.createRange();r.setStart(inserted,inserted.length);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
  }
@@ -540,7 +558,7 @@ function updateEditorModel(content){
  const i=editorDocument();if(!i)return;
  const title=$("editorTitle").value,changed=title!==i.title||content!==i.content;
  if(!changed)return;
- const titleChanged=title!==i.title;i.title=title;i.content=content;touch(db,i);
+ const titleChanged=title!==i.title;if(content!==i.content&&typeof recordAddedFiles==='function')recordAddedFiles(i,i.content,content);i.title=title;i.content=content;touch(db,i);
  if(titleChanged)paintItemTitle(i);$("updated").textContent=new Date(i.updatedAt).toLocaleString('en-GB',{hourCycle:'h23'});
 }
 function syncModelFromSource({canonicalize=false}={}){
@@ -748,7 +766,16 @@ function pasteBodyText(e){
  let block=deleteBodySelection(range);
  if(!block){normalizeRichTitleLine();block=$('richEditor').firstElementChild;range.setStart(block,0);range.collapse(true)}
  const lines=text.replace(/\r\n?/g,'\n').split('\n');
- if(lines.length===1){insertTextAtRange(range,lines[0])}
+ // In a code block every pasted line stays inside the block: splitting it into paragraphs would move the
+ // closing fence into ordinary text, so the block would swallow everything after it.
+ if(lines.length===1||block.dataset.mdblock==='code'){insertTextAtRange(range,lines.join('\n'))}
+ else if(block.dataset.mdblock==='p'&&!block.textContent.replace(/​/g,'')&&!block.querySelector('img,.mdref,.inlineTodo')){
+   // Pasting several lines into an empty paragraph starts the first line there instead of leaving a blank line above.
+   const holder=document.createElement('div');holder.innerHTML=markdownToEditorHTML(lines.join('\n'));
+   const blocks=[...holder.children];if(!blocks.length)return;block.replaceWith(...blocks);
+   const last=blocks.at(-1);if(last.lastChild?.nodeName==='BR'&&last.childNodes.length>1)last.lastChild.remove();
+   placeCaretAtEnd(last);
+ }
  else{
    const tail=range.cloneRange();tail.setEnd(block,block.childNodes.length);const rest=tail.extractContents();
    insertTextAtRange(range,lines.shift());

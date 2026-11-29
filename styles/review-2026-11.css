@@ -476,3 +476,29 @@ body[data-theme="dark"]{--mark-bg:#5b4c1f;--mark-ink:#f4ead0}
 /* Done markers match the app icon's check: its bright blue on Graphite Dark, a deeper bright blue on Paper White. */
 :root body{--st-done:#2b6cc4}
 body[data-theme="dark"]{--st-done:#6cabf7}
+/* #69: the Files tab, styled like Properties: muted small headings, quiet fields that show a frame on focus. */
+#sidebar-files .filesTableWrap{overflow-x:auto;margin:0 -2px}
+#sidebar-files .filesTable{border-collapse:collapse;width:100%;font-size:12px;table-layout:auto}
+#sidebar-files .filesTable th{color:var(--muted);font-weight:500;text-align:left;padding:2px 6px 6px;white-space:nowrap;border-bottom:1px solid var(--line)}
+#sidebar-files .filesTable td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+#sidebar-files .fileName{min-width:110px;max-width:180px}
+#sidebar-files .fileNameInner{display:flex;align-items:center;gap:5px;min-width:0}
+#sidebar-files .fileName svg{width:14px;height:14px;flex:none;color:var(--muted)}
+#sidebar-files .fileLink{border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font:inherit}
+#sidebar-files .fileLink:hover{text-decoration:underline}
+#sidebar-files .fileDate{color:var(--muted);white-space:nowrap}
+#sidebar-files .fileField{width:100%;min-width:70px;border:1px solid transparent;border-radius:5px;background:transparent;padding:3px 5px;font:inherit;color:var(--ink)}
+#sidebar-files .fileField:hover{border-color:var(--workspace-grid,var(--line))}
+#sidebar-files .fileField:focus-visible,#sidebar-files .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
+#sidebar-files .filesAddColumn{width:1%;text-align:right}
+#sidebar-files .filesAddColumn button{border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:0 4px;cursor:pointer;border-radius:5px}
+#sidebar-files .filesAddColumn button:hover{color:var(--ink);background:var(--soft)}
+#richEditor .fileRevealFlash{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px;transition:outline-color 1.2s}
+/* #68: submenus in the ☰ menu look and behave like Open Recent. */
+:root body #appMenu .appSubmenu>summary{display:flex;align-items:center;gap:16px;width:100%}
+:root body :is(#appMenu .appSubmenu>.appSubmenuList,.appSubmenuList.appSubmenuFlyout){position:absolute;left:calc(100% + 6px);top:-5px;z-index:41;display:grid;gap:1px;min-width:220px;max-width:340px;padding:5px;border:1px solid var(--workspace-grid);border-radius:8px;background:var(--panel);color:var(--muted);font-size:13px}
+:root body .appSubmenuList.appSubmenuFlyout{position:fixed;z-index:300}
+:root body .appSubmenuList>button{display:block;width:100%;padding:6px 10px;border:0;border-radius:6px;background:transparent;color:var(--ink);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;font-size:13px;cursor:pointer}
+:root body .appSubmenuList>button:hover:not(:disabled){background:var(--workspace-hover)}
+:root body .appSubmenuList>button:disabled{color:var(--muted)}
+:root body .appSubmenuList>button[hidden]{display:none}

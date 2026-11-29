@@ -453,6 +453,22 @@ function initManagedImageImports(){
    root.focus({preventScroll:true});
    select(null);syncModelFromRich();
  }
+ // #70: Enter in a caption, or with an image selected, continues in a paragraph right below the image
+ // (an empty one that's already there, otherwise a new one), never at the top of the note.
+ function caretBelow(block){
+   let next=block.nextElementSibling;
+   if(!next||next.dataset.mdblock!=='p'||richBlockPlainText(next).replace(/\u200b/g,'')){
+     forceRichHistoryCheckpoint();next=document.createElement('div');next.dataset.mdblock='p';next.innerHTML='<br>';block.after(next);
+   }
+   select(null);root.focus({preventScroll:true});placeCaretAtBodyStart(next);syncModelFromRich();rememberRichSelection();keepRichCaretVisible();
+ }
+ // #71: Add/Edit caption puts a visible cursor at the end of the caption.
+ function editCaption(caption){
+   if(!caption?.isConnected)return;
+   caption.focus({preventScroll:true});
+   const r=document.createRange();r.selectNodeContents(caption);r.collapse(false);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+   caption.scrollIntoView({block:'nearest'});
+ }
  function chooseRange(block){const r=document.createRange();r.selectNode(block);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}
  root.addEventListener('pointerdown',e=>{
    const block=e.target.closest('[data-mdblock=image]');select(block);
@@ -494,9 +510,15 @@ function initManagedImageImports(){
    if(block&&!e.target.closest('figcaption,.imageCorner,.imageGrip')){root.focus({preventScroll:true});const r=document.createRange();r.setStartAfter(block);r.collapse(true);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}
  });
  root.addEventListener('keydown',e=>{
-   if(e.target.closest('figcaption')&&e.key==='Enter'){e.preventDefault();root.focus();return}
+   if(e.target.closest('figcaption')&&e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopImmediatePropagation();syncModelFromRich();caretBelow(e.target.closest('[data-mdblock=image]'));return}
    if(e.target!==root)return;
    const sel=getSelection(),r=sel.rangeCount&&sel.getRangeAt(0),b=r&&bodyBlock(r.startContainer);
+   if(e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.isComposing){
+     // A selected image, or the cursor placed right after one (a click on the image puts it there).
+     const after=r?.collapsed&&r.startContainer===root?root.childNodes[r.startOffset-1]:null;
+     const image=chosen?.isConnected?chosen:after?.dataset?.mdblock==='image'?after:null;
+     if(image){e.preventDefault();e.stopImmediatePropagation();caretBelow(image);return}
+   }
    if(['Delete','Backspace'].includes(e.key)&&r?.collapsed){
      const adjacent=e.key==='Backspace'&&b&&atBodyBlockStart(b,r)?b.previousElementSibling:null;
      if(adjacent?.dataset.mdblock==='image'&&b.dataset.mdblock==='p'&&!richBlockPlainText(b)){
@@ -539,7 +561,7 @@ function initManagedImageImports(){
    const data=info(block);
    switch(key){
    case 'left':case 'center':change(block,{align:key});break;
-   case 'caption':{const updated=data.caption==null?change(block,{caption:''}):block;updated.querySelector('figcaption').focus();break}
+   case 'caption':{const updated=data.caption==null?change(block,{caption:''}):block;const caption=updated.querySelector('figcaption');editCaption(caption);requestAnimationFrame(()=>{if(document.activeElement!==caption)editCaption(caption)});break}
    case 'no-caption':change(block,{caption:null});break;
    case 'alt':{
      resetModalShell();$('modalTitle').textContent='Edit Alt Text';const input=document.createElement('input');input.className='field';input.value=data.alt;
