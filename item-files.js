@@ -18,6 +18,12 @@ function itemFileEntries(content){
  }
  return [...found.values()];
 }
+function currentEditorText(item){
+ if(item!==editorDocument()||!editorIsOpen())return item.content;
+ try{return sourceMode()?$('content').value:editorHTMLToMarkdown()}catch{return item.content}
+}
+// Redraw after the model changes (for example the date a new file was added).
+function filesChanged(){if(typeof sidebarState!=='undefined'&&sidebarState.tab==='files'&&editorIsOpen())renderFilesPanel($('sidebar-files'))}
 function fileNameFromURL(href){try{return decodeURIComponent(new URL(href).pathname.split('/').filter(Boolean).pop()||href)}catch{return href}}
 
 // Library-wide extra columns: [{id,name}], kept in the library's settings.
@@ -50,7 +56,8 @@ function recordAddedFiles(item,before,after){
 let filesPanelSignature='';
 function renderFilesPanel(host,{force=false}={}){
  const item=editorDocument();if(!host||!item)return;
- const entries=itemFileEntries(item.content),columns=fileColumns();
+ // Follow the editor as you type (a new file link, a changed link text), not only what's saved.
+ const entries=itemFileEntries(currentEditorText(item)),columns=fileColumns();
  const signature=JSON.stringify([selected,entries.map(e=>[e.key,e.label]),item.fileInfo||null,columns]);
  if(!force&&signature===filesPanelSignature&&host.childElementCount)return;
  // Never redraw under a field that's being typed in.
@@ -135,9 +142,11 @@ function revealFileInEditor(entry){
  else target=[...root.querySelectorAll('a[href]')].find(a=>a.getAttribute('href')===entry.href);
  if(!target){toast('Not found in the note.');return}
  const block=target.closest('[data-mdblock]')||target;revealEditorBlock(block);
+ // Move the cursor to it before focusing: WebKit scrolls focus to the old cursor even with preventScroll,
+ // which undid the jump on the first click when the editor had focus.
+ if(entry.kind!=='image'){const r=document.createRange();r.setStartAfter(target);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);root.focus({preventScroll:true});rememberRichSelection()}
  target.scrollIntoView({block:'center'});
  target.classList.remove('fileRevealFlash');void target.offsetWidth;target.classList.add('fileRevealFlash');setTimeout(()=>target.classList.remove('fileRevealFlash'),1400);
- if(entry.kind!=='image'){root.focus({preventScroll:true});const r=document.createRange();r.setStartAfter(target);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);rememberRichSelection()}
 }
 // Double click: open it in its default app.
 function openItemFile(entry){

@@ -39,6 +39,18 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  assert.equal(await p.locator('#selectionBar:not(.hidden)').count(),1,'toolbar appears for a selection');
  await p.locator('#selectionBar [data-selection-cmd="bold"]').click();
  assert.match(await content(),/^\*\*Intro\*\*/,'Bold from the toolbar');
+ // Highlight replaces Code in the small toolbar, and both toolbars draw the same icons.
+ assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#selectionBar [data-selection-cmd]')].map(b=>b.dataset.selectionCmd)),['bold','italic','underline','highlight','link']);
+ assert.deepEqual(await p.evaluate(()=>['bold','italic','underline','highlight','link'].filter(cmd=>{const small=document.querySelector('#selectionBar [data-selection-cmd="'+cmd+'"] svg').innerHTML,big=(cmd==='link'?$('editURL'):document.querySelector('#formatMenu [data-format="'+cmd+'"]')).querySelector('svg').innerHTML;return small!==big})),[],'same icons in both menus');
+ await p.locator('#selectionBar [data-selection-cmd="highlight"]').click();
+ assert.match(await content(),/^==\*\*Intro\*\*==|^\*\*==Intro==\*\*/,'Highlight from the toolbar');
+ // Opening the Formatting menu hides the small toolbar; closing it brings it back for the selection.
+ await p.evaluate(()=>{const b=[...$('richEditor').children].find(c=>c.textContent.includes('Intro'));const r=document.createRange();r.selectNodeContents(b);getSelection().removeAllRanges();getSelection().addRange(r)});
+ await p.waitForTimeout(100);
+ assert.equal(await p.locator('#selectionBar:not(.hidden)').count(),1);
+ await p.evaluate(()=>{$('formatMenu').open=true});await p.waitForTimeout(100);
+ assert.equal(await p.locator('#selectionBar:not(.hidden)').count(),0,'hidden while Formatting is open');
+ await p.evaluate(()=>{$('formatMenu').open=false;$('richEditor').focus()});await p.waitForTimeout(150);
  await p.evaluate(()=>{const r=document.createRange();r.selectNodeContents($('richEditor').lastElementChild);r.collapse(false);getSelection().removeAllRanges();getSelection().addRange(r)});
  await p.waitForTimeout(100);
  assert.equal(await p.locator('#selectionBar:not(.hidden)').count(),0,'hidden without a selection');
