@@ -19,7 +19,7 @@
 const BoardLayout = (() => {
   const M = typeof BoardModel !== 'undefined' ? BoardModel : require('./board-model.js');
   const Q = typeof BoardQuery !== 'undefined' ? BoardQuery : require('./board-query.js');
-  const G = { PAD: 16, GAP: 28, CARD_W: 168, COL_AXIS_H: 28, COL_HEAD_H: 38, ROW_AXIS_W: 28, ROW_HEAD_W: 132, MAX_PER_ROW: 4 };
+  const G = { PAD: 24, GAP: 44, CARD_W: 168, COL_AXIS_H: 28, COL_HEAD_H: 38, ROW_AXIS_W: 28, ROW_HEAD_W: 132, MAX_PER_ROW: 4 };
 
   // Room for the title, one line per shown property, and a line for a calculation result.
   const cardHeight = view => 56 + 20 * view.labels.length + (view.calc ? 18 : 0);

@@ -3,7 +3,7 @@
 //
 // Arrows only travel on fixed lines: lanes inside the gaps between cells (three per gap) and along the box
 // borders (five per border), plus short "port" lines that lead straight out of a card's side. Lanes keep
-// at least 8 px from every card, so an arrow can never run along a card's edge. A* finds the cheapest path:
+// at least 10 px from every card, so an arrow can never run along a card's edge. A* finds the cheapest path:
 // length, a cost per bend, extra cost for lanes inside boxes and for stretches another arrow already uses,
 // and a very large cost for passing through a card. Routes are never moved afterwards, so they cannot fold
 // back on themselves. Each card side has three attachment points (30%, 50%, 70%); arrows prefer the middle
@@ -12,11 +12,13 @@
 const BoardRouter = (() => {
   const L = typeof BoardLayout !== 'undefined' ? BoardLayout : require('./board-layout.js');
   const MARGIN = 7;        // clearance an arrow keeps from every card
-  const LANE = 4;          // distance between neighbouring lanes in a gap
-  const STUB_MIN = 10;     // shortest straight piece next to a card (the arrowhead sits on it)
+  const LANE = 7;          // distance between neighbouring lanes in a gap (#100: room between arrows)
+  const STUB_MIN = 20;     // shortest straight piece next to a card (#94: the arrowhead sits on a line)
   const BEND = 28;         // cost of one bend, in pixels of length
   const CROSS = 20000;     // cost of entering a card
-  const OVERLAP = 90;      // cost of running along a stretch another arrow already uses
+  const OVERLAP = 3;       // cost per pixel of running along a stretch another arrow already uses
+  const NEAR = 0.6;        // cost per pixel of running right beside another arrow (#100: spread out, don't bundle)
+  const CROSSING = 25;     // cost of crossing another arrow
   const PORT_OFF = 18;     // cost of an attachment point away from the middle of a side
   const PORT_USED = 260;   // cost of an attachment point another arrow already uses
   const SIDE_PEN = 400;    // cost of another side than the one chosen for the arrow
@@ -84,7 +86,7 @@ const BoardRouter = (() => {
         }
       });
       for (const o of [-2 * LANE, -LANE, 0]) add(end + o, 'border');
-      add(end + 14, 'outer');
+      add(end + 20, 'outer');
       void first;
       return out;
     }
@@ -177,16 +179,26 @@ const BoardRouter = (() => {
     const h = n => { const x = X[n % nx], y = Y[Math.floor(n / nx)]; let m = Infinity; for (let q = 0; q < gx.length; q++) m = Math.min(m, Math.abs(x - gx[q]) + Math.abs(y - gy[q])); return m; };
     // Stretches earlier arrows use, marked once on this grid: usedH[node] = the step right from the node,
     // usedV[node] = the step down from it.
-    const usedH = new Uint8Array(nx * ny), usedV = new Uint8Array(nx * ny);
+    // usedH/V = 2 on the same line, 1 on a neighbouring lane; passH/V[node] = another arrow runs through
+    // the node (a step into it crosses that arrow).
+    const usedH = new Uint8Array(nx * ny), usedV = new Uint8Array(nx * ny), passH = new Uint8Array(nx * ny), passV = new Uint8Array(nx * ny);
     for (const [y, list] of occ.h) {
-      const j = lowerIndex(Y, y);
-      if (Y[j] !== y) continue;
-      for (const [lo, hi] of list) for (let i = Math.max(0, lowerIndex(X, lo) - 1); i < nx - 1 && X[i] < hi; i++) if (Math.min(hi, X[i + 1]) - Math.max(lo, X[i]) > 1) usedH[j * nx + i] = 1;
+      for (let j = lowerIndex(Y, y - LANE - 0.5); j < ny && Y[j] <= y + LANE + 0.5; j++) {
+        const level = Y[j] === y ? 2 : 1;
+        for (const [lo, hi] of list) for (let i = Math.max(0, lowerIndex(X, lo) - 1); i < nx - 1 && X[i] < hi; i++) {
+          if (Math.min(hi, X[i + 1]) - Math.max(lo, X[i]) > 1) usedH[j * nx + i] = Math.max(usedH[j * nx + i], level);
+          if (level === 2 && X[i] > lo && X[i] < hi) passH[j * nx + i] = 1;
+        }
+      }
     }
     for (const [x, list] of occ.v) {
-      const i = lowerIndex(X, x);
-      if (X[i] !== x) continue;
-      for (const [lo, hi] of list) for (let j = Math.max(0, lowerIndex(Y, lo) - 1); j < ny - 1 && Y[j] < hi; j++) if (Math.min(hi, Y[j + 1]) - Math.max(lo, Y[j]) > 1) usedV[j * nx + i] = 1;
+      for (let i = lowerIndex(X, x - LANE - 0.5); i < nx && X[i] <= x + LANE + 0.5; i++) {
+        const level = X[i] === x ? 2 : 1;
+        for (const [lo, hi] of list) for (let j = Math.max(0, lowerIndex(Y, lo) - 1); j < ny - 1 && Y[j] < hi; j++) {
+          if (Math.min(hi, Y[j + 1]) - Math.max(lo, Y[j]) > 1) usedV[j * nx + i] = Math.max(usedV[j * nx + i], level);
+          if (level === 2 && Y[j] > lo && Y[j] < hi) passV[j * nx + i] = 1;
+        }
+      }
     }
     // Near its own two cards an arrow only travels on its attachment stubs: lanes closer than STUB_MIN
     // would make it hook back out to the attachment point.
@@ -227,7 +239,9 @@ const BoardRouter = (() => {
         let c = cost + len * COST[kind] + (nd !== d ? BEND : 0);
         if (blocked[m] || (horizontal ? crossH[j * nx + Math.min(i, ni)] : crossV[Math.min(j, nj) * nx + i])) c += CROSS;
         else if (inZone(X[i], Y[j], X[ni], Y[nj])) c += CROSS;
-        if (horizontal ? usedH[j * nx + Math.min(i, ni)] : usedV[Math.min(j, nj) * nx + i]) c += OVERLAP;
+        const use = horizontal ? usedH[j * nx + Math.min(i, ni)] : usedV[Math.min(j, nj) * nx + i];
+        if (use) c += (use === 2 ? OVERLAP : NEAR) * len;
+        if (horizontal ? passV[m] : passH[m]) c += CROSSING;
         const t = m * 4 + nd;
         if (stamp[t] === run && g[t] <= c) continue;
         stamp[t] = run; g[t] = c; prev[t] = s;
