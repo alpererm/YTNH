@@ -9,6 +9,7 @@
 
   // ---------- state ----------
   let doc, layout, zoom = 1;
+  let fitting = true; // Fit was the last zoom choice: the board fits again when the pane or window changes size
   let selected = new Set();
   let selectedArrow = null, arrowCrossings = 0;
   let trace = null; // { id, depth }: highlight cards connected to one card by arrows
@@ -422,6 +423,7 @@
   }
   function setZoom(z, anchor) {
     z = Math.min(3, Math.max(0.2, z));
+    fitting = false;
     const rect = scroller.getBoundingClientRect();
     const ax = anchor ? anchor.x - rect.left : rect.width / 2, ay = anchor ? anchor.y - rect.top : rect.height / 2;
     const lx = (scroller.scrollLeft + ax - 24) / zoom, ly = (scroller.scrollTop + ay - 24) / zoom;
@@ -432,6 +434,8 @@
     if (culling()) paint();
   }
   function zoomFit() {
+    fitting = true;
+    if (!layout) return;
     const w = scroller.clientWidth - 48, hgt = scroller.clientHeight - 48;
     zoom = Math.min(1.25, Math.max(0.2, Math.min(w / layout.width, hgt / layout.height)));
     applyZoom();
@@ -1212,6 +1216,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const name = h('input', { value: p.name, placeholder: 'e.g. Priority', required: true });
     const type = h('select', { disabled: isTitle }, Object.entries(TYPE_NAMES).map(([k, n]) => h('option', { value: k, selected: k === p.type }, n)));
     const def = h('input', { value: p.type === 'tags' ? p.default.join(', ') : p.type === 'checkbox' ? (p.default ? 'yes' : '') : (p.default ?? ''), placeholder: 'Value for new cards' });
+    const defDate = dateField(p.type === 'date' ? p.default : '', { label: 'Default for new cards', placeholder: 'None' });
     const list = h('div', { class: 'vlist' });
     const newValue = h('input', { placeholder: 'Add a value and press Enter' });
     const valuesBox = h('div', { class: 'form' }, h('label', {}, 'Values, in column/row order'), list, newValue);
@@ -1240,7 +1245,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const per = h('select', {}, h('option', { value: '' }, 'One amount for the whole card'),
       dates.map(d => h('option', { value: d.id, selected: p.per === d.id }, 'One amount per ' + PERIOD_NAMES[d.bin || 'day'] + ' of “' + d.name + '”')));
     const perBox = h('label', {}, 'Amounts', per, h('span', { class: 'muted small' }, 'Per period: a card whose dates cover several periods gets an amount for each, and the boxes of that date’s columns or rows count the amount of their period. Change the period length in the date property’s grouping.'));
-    const syncType = () => { valuesBox.hidden = type.value !== 'text' && type.value !== 'tags'; splitBox.hidden = type.value !== 'number'; perBox.hidden = type.value !== 'number' || !dates.length; };
+    const syncType = () => { valuesBox.hidden = type.value !== 'text' && type.value !== 'tags'; splitBox.hidden = type.value !== 'number'; def.hidden = type.value === 'date'; defDate.hidden = type.value !== 'date'; perBox.hidden = type.value !== 'number' || !dates.length; };
     type.addEventListener('change', syncType);
     if (!isNew && (p.type === 'text' || p.type === 'tags')) {
       const used = [...new Set(doc.cards.flatMap(c => Q.endKeys(p, c.values[p.id])).filter(k => k && k !== Q.EMPTY))].filter(x => !values.includes(x));
@@ -1251,7 +1256,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       h('h2', {}, isNew ? 'New property' : 'Property'),
       h('label', {}, 'Name', name),
       h('label', {}, 'Type', type),
-      h('label', {}, 'Default for new cards', def),
+      h('label', {}, 'Default for new cards', def, defDate),
       valuesBox, perBox, splitBox,
       h('div', { class: 'buttons' },
         !isNew && !isTitle ? h('button', { type: 'button', class: 'danger', onclick: async () => {
@@ -1267,7 +1272,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         for (const [from, to] of renames) M.renameValue(doc, id, from, to);
         M.updateProperty(doc, id, { name: name.value.trim(), type: type.value });
         const cur = M.prop(doc, id);
-        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked, per: cur.type === 'number' ? per.value || null : null });
+        M.updateProperty(doc, id, { default: cur.type === 'date' ? defDate.value : def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked, per: cur.type === 'number' ? per.value || null : null });
         if (isNew) for (const c of doc.cards) c.values[id] = M.clone(cur.default);
       });
     });
@@ -1551,9 +1556,11 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const props = doc.properties;
     const propSel = h('select', {}, props.map(p => h('option', { value: p.id }, p.name)));
     const opSel = h('select');
-    const value = h('input', { placeholder: 'Value' });
+    const textValue = h('input', { placeholder: 'Value' });
+    const dateValue = dateField('', { label: 'Value' });
+    let value = textValue;
     const datalist = h('datalist', { id: 'term-values' });
-    value.setAttribute('list', 'term-values');
+    textValue.setAttribute('list', 'term-values');
     const sync = () => {
       const p = M.prop(doc, propSel.value);
       const ops = p.type === 'checkbox' ? ['notempty', 'empty']
@@ -1561,11 +1568,16 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         : p.type === 'date' ? ['overdue', 'today', 'next7', 'last7', 'thisweek', 'thismonth', 'is', 'isnot', 'gt', 'lt', 'empty', 'notempty']
         : ['is', 'isnot', 'gt', 'lt', 'empty', 'notempty'];
       opSel.replaceChildren(...ops.map(o => h('option', { value: o }, p.type === 'checkbox' ? (o === 'notempty' ? 'is ticked' : 'is not ticked') : p.type === 'date' && o === 'gt' ? 'is after' : p.type === 'date' && o === 'lt' ? 'is before' : p.type === 'number' && o === 'gt' ? 'is more than' : p.type === 'number' && o === 'lt' ? 'is less than' : Q.OPS[o])));
-      value.type = p.type === 'date' ? 'date' : p.type === 'number' ? 'number' : 'text';
+      textValue.type = p.type === 'number' ? 'number' : 'text';
+      value = p.type === 'date' ? dateValue : textValue;
       datalist.replaceChildren(...Q.axisKeys(p.type === 'tags' ? null : p, doc.cards).filter(k => k && k !== '*').map(k => h('option', { value: k })));
       syncValue();
     };
-    const syncValue = () => { value.hidden = Q.NO_VALUE.includes(opSel.value); };
+    const syncValue = () => {
+      const p = M.prop(doc, propSel.value), none = Q.NO_VALUE.includes(opSel.value);
+      textValue.hidden = none || p.type === 'date';
+      dateValue.hidden = none || p.type !== 'date';
+    };
     propSel.addEventListener('change', sync);
     opSel.addEventListener('change', syncValue);
     sync();
@@ -1575,9 +1587,130 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       close();
       setView(x => { x.filter.terms.push(t); });
     };
-    value.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
-    return h('div', { class: 'termform' }, propSel, opSel, value, datalist,
+    textValue.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    dateValue.text.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) { dateValue.text.dispatchEvent(new Event('change')); add(); } });
+    return h('div', { class: 'termform' }, propSel, opSel, textValue, dateValue, datalist,
       h('div', { class: 'inline' }, h('button', { class: 'primary', onclick: add }, 'Add'), h('button', { onclick: () => { close(); renderPane(); } }, 'Cancel')));
+  }
+
+  // ---------- date fields: YTNH's day-first text field, calendar icon and small month calendar ----------
+  const pad2 = n => String(n).padStart(2, '0');
+  const isoOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const todayIso = () => isoOf(new Date());
+  const displayDay = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : '';
+  const isoWeekNo = d => { const u = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), day = u.getUTCDay() || 7; u.setUTCDate(u.getUTCDate() + 4 - day); return Math.ceil(((u - Date.UTC(u.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
+  const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8.5 3.5v4M15.5 3.5v4M4 10.5h16"/></svg>';
+  // The month calendar, with week numbers, as in YTNH.
+  function monthHTML(value) {
+    const sel = new Date(value + 'T12:00:00'), start = new Date(sel.getFullYear(), sel.getMonth(), 1, 12);
+    start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+    let cells = '<small>Wk</small>' + ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(x => '<small>' + x + '</small>').join('');
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start); d.setDate(d.getDate() + i);
+      const date = isoOf(d);
+      if (i % 7 === 0) cells += '<small class="week">' + isoWeekNo(d) + '</small>';
+      cells += `<button type="button" role="option" data-pick="${date}" aria-label="${date}" aria-selected="${date === value}" class="${date === value ? 'active ' : ''}${date === todayIso() ? 'today ' : ''}${d.getMonth() !== sel.getMonth() ? 'outside' : ''}">${d.getDate()}</button>`;
+    }
+    return '<div class="calhead"><button type="button" data-month="-1" aria-label="Previous month">‹</button><strong>' + sel.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) +
+      '</strong><button type="button" data-month="1" aria-label="Next month">›</button></div><div class="calgrid">' + cells + '</div>';
+  }
+  // Opens the calendar under a date field. Arrows move a day or a week, Page Up/Down a month,
+  // Enter or a click picks the day, Esc closes; a click outside closes it too.
+  function datePopup(field) {
+    document.querySelector('.datepopup')?.dismiss();
+    const popup = h('div', { class: 'datepopup', role: 'dialog', 'aria-label': 'Choose date' });
+    let value = field.value || todayIso();
+    const close = (refocus = false) => { popup.remove(); document.removeEventListener('pointerdown', outside, true); field.classList.remove('open'); if (refocus) field.text.focus({ preventScroll: true }); };
+    const outside = e => { if (!popup.contains(e.target) && !field.glyph.contains(e.target)) close(); };
+    popup.dismiss = close;
+    const paint = () => {
+      popup.innerHTML = monthHTML(value);
+      const box = field.text.getBoundingClientRect();
+      popup.style.left = px(Math.max(4, Math.min(box.left, innerWidth - popup.offsetWidth - 4)));
+      popup.style.top = px(box.bottom + popup.offsetHeight + 3 <= innerHeight ? box.bottom + 3 : Math.max(4, box.top - popup.offsetHeight - 3));
+      popup.querySelector('[aria-selected=true]')?.focus({ preventScroll: true });
+    };
+    const move = (n, months = false) => {
+      const d = new Date(value + 'T12:00:00');
+      if (months) { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+      else d.setDate(d.getDate() + n);
+      value = isoOf(d); paint();
+    };
+    popup.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
+    popup.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.month) return move(Number(b.dataset.month), true);
+      if (b.dataset.pick) { close(true); field.value = b.dataset.pick; field.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+    popup.addEventListener('keydown', e => {
+      e.stopPropagation();
+      const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (delta) { e.preventDefault(); move(delta); }
+      else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); move(e.key === 'PageUp' ? -1 : 1, true); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      else if (e.key === 'Tab') close();
+    });
+    popup.addEventListener('focusout', () => queueMicrotask(() => { if (popup.isConnected && !popup.contains(document.activeElement)) close(); }));
+    (field.closest('dialog[open]') || document.body).append(popup);
+    field.classList.add('open');
+    document.addEventListener('pointerdown', outside, true);
+    paint();
+  }
+  // A date field: shows DD/MM/YYYY, holds an ISO date as `value` and fires 'change' on itself.
+  // Typing accepts D/M/YYYY or YYYY-MM-DD; the icon or Alt+↓ opens the calendar.
+  function dateField(value = '', { placeholder = 'DD/MM/YYYY', label = 'Date' } = {}) {
+    const text = h('input', { type: 'text', class: 'datetext', placeholder, maxLength: 10, 'aria-label': label + ' (DD/MM/YYYY)', autocomplete: 'off' });
+    const glyph = h('button', { type: 'button', class: 'dateglyph', title: 'Choose date (Alt+↓)', 'aria-label': 'Choose date', tabIndex: -1 });
+    glyph.innerHTML = CAL_ICON;
+    const field = h('span', { class: 'datefield' }, text, glyph);
+    let iso = '';
+    Object.defineProperty(field, 'value', { get: () => iso, set: v => { iso = M.parseDate(v) || ''; text.value = displayDay(iso); text.setCustomValidity(''); } });
+    field.text = text; field.glyph = glyph;
+    field.focus = () => text.focus();
+    field.value = value;
+    const read = () => {
+      const raw = text.value.trim(), parsed = M.parseDate(raw);
+      if (raw && !parsed) { text.setCustomValidity('Enter a valid date as DD/MM/YYYY.'); return false; }
+      text.setCustomValidity('');
+      iso = parsed || '';
+      return true;
+    };
+    text.addEventListener('change', e => { e.stopPropagation(); if (read()) { text.value = displayDay(iso); field.dispatchEvent(new Event('change', { bubbles: true })); } else text.reportValidity(); });
+    text.addEventListener('input', e => e.stopPropagation());
+    text.addEventListener('keydown', e => {
+      if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); datePopup(field); }
+      else if (e.key === 'Enter' && !read()) { e.preventDefault(); e.stopPropagation(); text.reportValidity(); }
+    });
+    glyph.addEventListener('pointerdown', e => e.preventDefault());
+    glyph.addEventListener('click', () => { if (field.classList.contains('open')) document.querySelector('.datepopup')?.dismiss(true); else datePopup(field); });
+    return field;
+  }
+
+  // A dropdown for a text property that has a list of values: the list, values cards already use,
+  // "—" for empty and "New value…" to add one to the list.
+  const NEW_VALUE = '\u0000new', MIXED = '\u0000mixed';
+  function valueSelect(p, current, { mixed = false, label = p.name } = {}) {
+    const keys = Q.axisKeys(p, doc.cards).filter(k => k && k !== Q.EMPTY);
+    if (current && !keys.includes(current)) keys.push(current);
+    const sel = h('select', { 'aria-label': label },
+      mixed ? h('option', { value: MIXED, selected: true, disabled: true }, 'Mixed') : null,
+      h('option', { value: '', selected: !mixed && !current }, '—'),
+      keys.map(k => h('option', { value: k, selected: !mixed && k === current }, k)),
+      h('option', { value: NEW_VALUE }, 'New value…'));
+    let last = sel.value;
+    sel.addEventListener('focus', () => { last = sel.value; });
+    sel.addEventListener('change', async e => {
+      if (sel.value !== NEW_VALUE) { last = sel.value; return; }
+      e.stopImmediatePropagation();
+      const n = (await ask('New value for “' + p.name + '”', ''))?.trim();
+      if (!n) { sel.value = last; return; }
+      if (!M.prop(doc, p.id).values.includes(n)) change(doc => M.updateProperty(doc, p.id, { values: [...M.prop(doc, p.id).values, n] }), { pane: false });
+      if (![...sel.options].some(o => o.value === n)) sel.insertBefore(h('option', { value: n }, n), sel.lastElementChild);
+      sel.value = last = n;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    return sel;
   }
 
   // #108: one amount per period the card's dates cover, and their sum.
@@ -1628,15 +1761,19 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         const isRange = !mixed && M.isRange(val);
         const start = mixed ? '' : M.startOf(val);
         const shown = mixed ? '' : p.type === 'tags' ? val.join(', ') : start ?? '';
-        input = h('input', { type, value: shown, step: type === 'number' ? 'any' : null, placeholder: mixed ? 'Mixed' : p.type === 'tags' ? 'tag, tag' : '' });
-        // Text, number and date values can be a range ("from" – "to"): the card then spans several boxes.
-        const to = M.rangeTypes.includes(p.type)
-          ? h('input', { type, value: isRange ? val.to : '', step: type === 'number' ? 'any' : null, placeholder: 'to', hidden: !isRange, 'aria-label': p.name + ' to' }) : null;
+        // Dates use YTNH's date field and calendar; text with a list of values uses a dropdown.
+        const pick = p.type === 'text' && p.values.length;
+        const make = (v, label) => p.type === 'date' ? dateField(v, { label, placeholder: mixed && label === p.name ? 'Mixed' : 'DD/MM/YYYY' })
+          : pick ? valueSelect(p, v, { mixed: mixed && label === p.name, label })
+          : h('input', { type, value: v, step: type === 'number' ? 'any' : null, placeholder: mixed && label === p.name ? 'Mixed' : p.type === 'tags' ? 'tag, tag' : label === p.name ? '' : 'to', 'aria-label': label });
+        input = make(shown, p.name);
+        const to = M.rangeTypes.includes(p.type) ? make(isRange ? val.to : '', p.name + ' to') : null;
+        if (to) to.hidden = !isRange;
         const commitValue = () => commit(p.id, to && to.value.trim() !== '' ? { from: input.value, to: to.value } : input.value);
         input.addEventListener('change', commitValue);
         to?.addEventListener('change', commitValue);
         const listId = 'vals-' + p.id;
-        if (p.type === 'text') { input.setAttribute('list', listId); to.setAttribute('list', listId); }
+        if (p.type === 'text' && !pick) { input.setAttribute('list', listId); to.setAttribute('list', listId); }
         const dash = to ? h('span', { class: 'muted', hidden: !isRange }, '–') : null;
         const toggle = to ? h('button', { class: 'link', title: isRange ? 'Make this a single value' : 'Make this a range, so the card spans several boxes', onclick: () => {
           if (to.hidden) { to.hidden = dash.hidden = false; to.focus(); } else { to.value = ''; commitValue(); renderPane(); }
@@ -1761,7 +1898,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   $('menuBtn').onclick = appMenu;
   function setTheme(theme) { document.documentElement.dataset.theme = theme; localStorage.setItem('board.theme', theme); }
   const syncPaneBtn = () => $('paneBtn').setAttribute('aria-pressed', String(!document.body.classList.contains('no-pane')));
-  const togglePane = () => { document.body.classList.toggle('no-pane'); syncPaneBtn(); localStorage.setItem('board.pane', document.body.classList.contains('no-pane') ? 'off' : 'on'); };
+  const togglePane = () => { document.body.classList.toggle('no-pane'); syncPaneBtn(); refit(); localStorage.setItem('board.pane', document.body.classList.contains('no-pane') ? 'off' : 'on'); };
   $('paneBtn').onclick = togglePane;
 
   scroller.addEventListener('wheel', e => {
@@ -1782,6 +1919,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       resizer.classList.remove('active');
       resizer.removeEventListener('pointermove', move);
       localStorage.setItem('board.paneWidth', getComputedStyle(document.documentElement).getPropertyValue('--pane-w'));
+      refit();
     };
     resizer.addEventListener('pointermove', move);
     resizer.addEventListener('pointerup', up, { once: true });
@@ -1824,7 +1962,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     }
     else if ((k === 'enter' || k === 'f2') && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
   });
-  addEventListener('resize', () => applyZoom());
+  addEventListener('resize', () => { if (fitting) zoomFit(); else applyZoom(); });
+  const refit = () => { if (fitting) requestAnimationFrame(zoomFit); };
   // #99: in the pane, Esc puts a text field back to what it held before editing started.
   pane.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]):not([type=color]),textarea')) e.target.dataset.orig = e.target.value; });
   pane.addEventListener('keydown', e => {

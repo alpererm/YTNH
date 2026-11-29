@@ -199,7 +199,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .pane section { display: flex; flex-direction: column; gap: 10px; }
 .sechead { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 0; margin: 6px 0 -4px; padding: 4px 0; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
 .sechead::after { content: ""; flex: 1; height: 1px; background: var(--grid); order: 2; }
-.sechead .chev { width: 14px; height: 14px; flex: none; transition: transform 160ms; }
+.sechead .chev { width: 14px; height: 14px; flex: none; margin-left: -3.5px; margin-right: -2px; transition: transform 160ms; }
 .sechead[aria-expanded=false] .chev { transform: rotate(-90deg); }
 .sechead .extra { order: 3; }
 .sechead .extra.changed { color: var(--changed); }
@@ -243,15 +243,15 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .editor .field > .name { color: var(--muted); font-size: 12px; cursor: pointer; justify-self: start; }
 .editor .field > .name:hover { color: var(--ink); text-decoration: underline; }
 .editor .field > :not(.name) { grid-column: 2; min-width: 0; }
-.editor .field > input:not([type=checkbox]), .editor .field > select, .editor .field > .inline > input, .editor .field > .inline > select { border-color: transparent; padding-left: 2px; }
-.editor .field > input:not([type=checkbox]):is(:hover, :focus), .editor .field > select:is(:hover, :focus), .editor .field > .inline > :is(input, select):is(:hover, :focus) { border-color: var(--grid); padding-left: 8px; }
+.editor .field > input:not([type=checkbox]), .editor .field > select, .editor .field > .inline > input, .editor .field > .inline > select, .editor .field .datetext { border-color: transparent; }
+.editor .field > input:not([type=checkbox]):is(:hover, :focus), .editor .field > select:is(:hover, :focus), .editor .field > .inline > :is(input, select):is(:hover, :focus), .editor .field .datetext:is(:hover, :focus) { border-color: var(--grid); }
 .editor .field > input[type=checkbox] { justify-self: start; width: 16px; height: 16px; }
 /* Long content (notes, links, image, amounts, arrows) takes the full width under its label. */
-.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .inline > input + .muted:not([hidden]))) { grid-template-columns: 1fr; }
-.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .inline > input + .muted:not([hidden]))) > :not(.name) { grid-column: 1; }
+.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .inline > .muted:not([hidden]))) { grid-template-columns: 1fr; }
+.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .inline > .muted:not([hidden]))) > :not(.name) { grid-column: 1; }
 .editor textarea { min-height: 70px; resize: vertical; }
-.editor .titlebox { font-size: 17px; font-weight: 650; min-height: 0; height: auto; border-color: transparent; padding: 0; resize: none; line-height: 1.3; }
-.editor .titlebox:is(:hover, :focus) { border-color: var(--grid); padding: 2px 6px; }
+.editor .titlebox { font-size: 17px; font-weight: 650; min-height: 0; height: auto; border-color: transparent; padding: 2px 6px; margin: 0 -6px; resize: none; line-height: 1.3; }
+.editor .titlebox:is(:hover, :focus) { border-color: var(--grid); }
 .editor .field:has(> .titlebox) { grid-template-columns: 1fr; }
 .editor .field:has(> .titlebox) > .name { display: none; }
 .editor .field:has(> .titlebox) > .titlebox { grid-column: 1; }
@@ -283,3 +283,26 @@ dialog .form label.checkline input { margin-top: 2px; }
 .vrow { display: grid; grid-template-columns: 26px 1fr auto auto auto; gap: 4px; align-items: center; }
 .vrow input[type=color] { width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 5px; }
 .vrow button { padding: 2px 7px; }
+
+/* Date fields: YTNH's day-first text with a calendar icon, and its small month calendar */
+.datefield { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.datefield .datetext { width: 100%; padding-right: 30px; font-variant-numeric: tabular-nums; }
+.datefield .dateglyph { position: absolute; right: 3px; width: 24px; height: 24px; min-height: 0; padding: 4.5px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); opacity: .6; cursor: pointer; }
+.datefield .dateglyph:hover, .datefield.open .dateglyph, .datefield:focus-within .dateglyph { opacity: 1; }
+.datefield .dateglyph:hover { background: var(--hover); }
+.datefield .dateglyph svg { display: block; width: 100%; height: 100%; }
+.editor .field > .datefield, .editor .field .inline > .datefield { flex: 1; }
+.termform .datefield, dialog .form .datefield { width: 100%; }
+.datepopup { position: fixed; z-index: 1100; padding: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 5px 18px #0003; }
+.datepopup .calhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.datepopup .calhead button { width: 28px; min-height: 0; padding: 3px; border: 0; border-radius: 6px; background: transparent; text-align: center; }
+.datepopup .calhead button:hover { background: var(--hover); }
+.datepopup .calgrid { display: grid; grid-template-columns: repeat(8, 28px); gap: 2px; margin-top: 5px; }
+.datepopup .calgrid small { text-align: center; color: var(--muted); font-size: 10px; align-self: center; }
+.datepopup .calgrid button { min-height: 0; padding: 4px 0; border: 0; border-radius: 4px; background: transparent; font-size: 11px; text-align: center; }
+.datepopup .calgrid button:hover { background: var(--hover); }
+.datepopup .calgrid button.outside { opacity: .45; }
+.datepopup .calgrid button.today { box-shadow: inset 0 0 0 1px var(--accent); }
+.datepopup .calgrid button.active { background: var(--accent); color: var(--accent-ink); }
+.datepopup button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.pane .secbody > button.link { padding-left: 0; padding-right: 0; }
