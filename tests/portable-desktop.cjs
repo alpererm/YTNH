@@ -169,7 +169,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.locator('#appSubmenuImport summary').click();
  await page.waitForFunction(()=>$('appSubmenuImport').open&&!$('appSubmenuBackups').open); // one submenu at a time
  await page.evaluate(()=>{$('appMenu').open=false});
- assert.equal(await page.evaluate(()=>document.querySelectorAll('.appSubmenuFlyout').length),0);
+ // The menu reports closing in a later event (toggle is asynchronous), so wait for the submenu to fold back.
+ await page.waitForFunction(()=>document.querySelectorAll('.appSubmenuFlyout').length===0);
  // Automatic Backups: the current place is preselected; choosing another applies it for this library.
  await page.evaluate(()=>$('backupLocation').click());
  await page.getByRole('heading',{name:'Automatic Backups',exact:true}).waitFor();
