@@ -71,12 +71,21 @@ const BoardExport = (() => {
     }
     for (const b of layout.boxes.values()) {
       rect(b, C.box, C.grid);
-      if (totals?.boxes[b.key] !== undefined && xp && yp) text(b.x + b.w - 6, b.y + b.h - 6, fmt(totals.boxes[b.key]), { size: 10, weight: 600, fill: C.accent, anchor: 'end' });
+      if (totals?.boxes[b.key] !== undefined && xp && yp && b.badge) {
+        const bd = b.badge, right = bd.align === 'right';
+        text(b.x + (right ? bd.x + bd.w - 2 : bd.x + 2), b.y + bd.y + bd.h - 4, fmt(totals.boxes[b.key]), { size: 10, weight: 600, fill: C.accent, anchor: right ? 'end' : 'start' });
+      }
     }
 
     const colorProp = M.prop(doc, view.color);
     const labels = view.labels.map(id => M.prop(doc, id)).filter(Boolean);
     const title = doc.properties[0];
+    // Frames around the boxes of stretched cards shown once.
+    for (const f of layout.frames || []) {
+      const fcard = M.card(doc, f.card);
+      const fc = (colorProp && Q.colorOf(colorProp, Q.cardKey(colorProp, fcard))) || C.accent;
+      out.push(`<rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="10" fill="none" stroke="${fc}" stroke-width="2" stroke-dasharray="7 5"/>`);
+    }
     // Every laid-out piece is drawn (linked copies included).
     const byId = new Map(layout.visible.map(c => [c.id, c]));
     const order = [...layout.cards.values()];

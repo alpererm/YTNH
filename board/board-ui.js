@@ -157,7 +157,12 @@
     for (const b of layout.boxes.values()) {
       if (!seen(b)) continue;
       const el = h('div', { class: 'box' + (b.xk === firstCol ? ' first-col' : '') + (b.yk === firstRow ? ' first-row' : ''), 'data-box': b.key });
-      if (totals && totals.boxes[b.key] !== undefined && (xp && yp)) el.append(h('span', { class: 'total' }, fmt(totals.boxes[b.key])));
+      if (totals && totals.boxes[b.key] !== undefined && (xp && yp) && b.badge) {
+        // In the corner no card covers; it sits above the cards so it is never hidden.
+        const bd = b.badge, t = h('span', { class: 'total box-total' }, fmt(totals.boxes[b.key]));
+        Object.assign(t.style, bd.align === 'right' ? { right: px(b.w - bd.x - bd.w), left: 'auto' } : { left: px(bd.x), right: 'auto' }, { top: px(bd.y), bottom: 'auto' });
+        el.append(t);
+      }
       place(el, b);
       frag.append(el);
     }
@@ -176,6 +181,16 @@
       const text = Number.isFinite(n) ? sign + ' ' + Q.formatNumber(n) + (fl > 1e-9 ? ' · float ' + Q.formatNumber(fl) : '') : '∞ cycle';
       return h('span', { class: 'calc' + (calcResult.critical?.has(id) ? ' crit' : ''), title: 'Calculated along ' + (M.arrowType(doc, v.calc.arrows)?.name || '') + ' arrows' }, text);
     };
+    // Frames around the boxes of stretched cards shown once (behind the cards).
+    for (const f of layout.frames || []) {
+      if (!seen(f)) continue;
+      const fc = colorProp ? Q.colorOf(colorProp, Q.cardKey(colorProp, M.card(doc, f.card))) : null;
+      const el = h('div', { class: 'frame' + (selected.has(f.card) ? ' selected' : ''), 'data-frame': f.card },
+        h('span', { class: 'frame-tab', title: cardTitle(f.card) + ': covers these boxes (click to select it)', 'data-select': f.card }, cardTitle(f.card)));
+      if (fc) el.style.setProperty('--fc', fc);
+      place(el, f);
+      frag.append(el);
+    }
     // Every piece of a card is drawn: usually one, more for linked copies.
     const byId = new Map(layout.visible.map(c => [c.id, c]));
     const pieces = [...layout.cards];
@@ -197,13 +212,14 @@
         calcBadge(c.id)];
       const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (color ? ' colored' : '') + (color && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
-        + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : '')
+        + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (r.framed ? ' framed' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : '')
         + (hits ? (hits.has(c.id) ? ' search-hit' + (c.id === hits.current ? ' search-current' : '') : ' search-miss') : ''), 'data-id': c.id, 'data-piece': piece },
         content,
         r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
         ['r', 'l', 't', 'b'].map(side => h('div', { class: 'connector c-' + side, 'data-side': side, title: 'Drag to another card to draw an arrow from this side' })),
         handles.map(edge => h('div', { class: 'handle handle-' + edge, 'data-edge': edge, title: edge === 'l' || edge === 'r' ? 'Drag to stretch across columns' : 'Drag to stretch across rows' })));
       if (color) el.style.background = color;
+      if (r.framed && color) el.style.setProperty('--fc', color);
       place(el, r);
       frag.append(el);
     }
@@ -331,6 +347,7 @@
 
   function renderSelection() {
     for (const el of canvas.querySelectorAll('.card')) el.classList.toggle('selected', selected.has(el.dataset.id));
+    for (const el of canvas.querySelectorAll('.frame')) el.classList.toggle('selected', selected.has(el.dataset.frame));
     renderStatus();
   }
   function renderStatus() {
@@ -394,6 +411,8 @@
     closeMenu();
     const arrowEl = e.target.closest('[data-arrow]');
     if (arrowEl) { selectArrow(arrowEl.dataset.arrow); return; }
+    const tab = e.target.closest('[data-select]');
+    if (tab) { selectedArrow = null; selected = new Set([tab.dataset.select]); renderBoard(); renderPane(); return; }
     if (selectedArrow) { selectedArrow = null; renderBoard(); renderPane(); }
     const cardEl = e.target.closest('.card');
     if (cardEl && cardEl.querySelector('[contenteditable=true]')) return;

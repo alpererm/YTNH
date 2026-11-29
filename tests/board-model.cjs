@@ -267,10 +267,13 @@ test('#75 spanning columns and rows: one rectangle across the shared corner, cov
   assert.ok(r.x < lay.cols[1].x && r.x + r.w > lay.cols[1].x, 'sits across the column border');
   assert.ok(r.y < lay.rows[1].y && r.y + r.h > lay.rows[1].y, 'sits across the row border');
   assert.deepEqual(L.check(lay), [], 'covers no other card');
-  // Around a box that has cards of its own (in the middle of a 3×3 stretch) it becomes linked copies.
+  // Around a box that has cards of its own (in the middle of a 3×3 stretch) it is shown once, framed.
   const big = M.addCard(doc, { title: 'huge', [status.id]: { from: 'todo', to: 'done' }, [who.id]: { from: 'Alice', to: 'Charlie' } });
   const lay2 = L.compute(doc, view);
-  assert.ok([...lay2.cards.values()].filter(x => x.card === big.id).length > 1, 'falls back to copies');
+  const pieces2 = [...lay2.cards.values()].filter(x => x.card === big.id);
+  assert.equal(pieces2.length, 1, 'shown once, not as copies');
+  assert.ok(pieces2[0].framed);
+  assert.ok(lay2.frames.some(f => f.card === big.id && f.w > lay2.cols[0].w * 2), 'with a frame around the boxes it covers');
   assert.deepEqual(L.check(lay2), []);
 });
 
@@ -622,6 +625,16 @@ test('random boards: no card ever overlaps another, every single card sits on th
     assert.deepEqual(problems, [], 'board ' + seed + ' (' + view.x + ' × ' + view.y + '): ' + problems.slice(0, 3).join('; '));
     // Every visible card is shown at least once.
     for (const c of lay.visible) assert.ok([...lay.cards.values()].some(r => r.card === c.id), 'board ' + seed + ': card ' + c.values.title + ' is missing');
+    // Box totals sit where no card covers them, whenever such a corner exists.
+    for (const b of lay.boxes.values()) {
+      if (!b.badge) continue;
+      const at = { x: b.x + b.badge.x, y: b.y + b.badge.y, w: b.badge.w, h: b.badge.h };
+      const covered = r => [...lay.cards.values()].some(c => L.overlaps(r, c, 1));
+      if (covered(at)) {
+        const corners = [[b.w - 4 - at.w, b.h - 4 - at.h], [4, b.h - 4 - at.h], [b.w - 4 - at.w, 2], [4, 2]];
+        assert.ok(corners.every(([x, y]) => covered({ x: b.x + x, y: b.y + y, w: at.w, h: at.h })), 'board ' + seed + ': a box total is under a card');
+      }
+    }
   }
 });
 
@@ -672,6 +685,24 @@ test('screenshot cases: crossing stretched cards never overlap; arrows between n
   const { routes } = R.route(lay2, doc.connections);
   for (const rt of routes) assert.deepEqual(hairpins(rt), [], JSON.stringify(rt.points));
   checkRoutes(lay2, routes);
+});
+
+test('screenshot cases: stretching a wide card down rows never multiplies it', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  M.setValue(doc, titled(doc, 'Write tests').id, who.id, { from: 'Alice', to: 'Bob' });
+  M.setValue(doc, titled(doc, 'Write tests').id, status.id, 'done');
+  M.setValue(doc, titled(doc, 'Set up CI').id, status.id, { from: 'doing', to: 'done' });
+  const wide = M.addCard(doc, { title: 'Untitled', [status.id]: { from: 'todo', to: 'blocked' }, [who.id]: 'Alice' });
+  for (const rows of ['Alice', { from: 'Alice', to: 'Bob' }, { from: 'Alice', to: 'Charlie' }]) {
+    M.setValue(doc, wide.id, who.id, rows);
+    const lay = L.compute(doc, view);
+    const pieces = [...lay.cards.values()].filter(r => r.card === wide.id);
+    assert.equal(pieces.length, 1, JSON.stringify(rows) + ': one card, no copies');
+    assert.deepEqual(L.check(lay), [], JSON.stringify(rows));
+    for (const r of lay.cards.values()) assert.equal(r.copies, 1, 'no card is split into copies');
+  }
 });
 
 // ---- Steps along arrows, tracing, calculations ----

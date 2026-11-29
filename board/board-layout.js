@@ -13,8 +13,9 @@
 //    row of the boxes in between, the top row of its last box.
 //  - A card stretched both ways takes the rectangle combining the two.
 // Stretched cards are drawn from the centre of their first cell to the centre of their last, so they sit
-// across the box borders and leave the outer halves free. A stretched card that cannot get its cells
-// (it would cross another stretched card, or cover a box that has cards) becomes linked copies, one per box.
+// across the box borders and leave the outer halves free. Bigger stretched cards are placed first. One that
+// cannot get its cells (it would cross a bigger stretched card, or leave a box with cards no free cell
+// column) is shown once, as a normal card, with a frame around the boxes it covers.
 const BoardLayout = (() => {
   const M = typeof BoardModel !== 'undefined' ? BoardModel : require('./board-model.js');
   const Q = typeof BoardQuery !== 'undefined' ? BoardQuery : require('./board-query.js');
@@ -40,7 +41,7 @@ const BoardLayout = (() => {
     return t;
   }
 
-  function compute(doc, view) {
+  function compute(doc, view, extraCols = new Map(), depth = 0, forceFrame = new Set()) {
     const xp = Q.axisProp(doc, view.x), yp = Q.axisProp(doc, view.y);
     const xKeys = Q.axisKeys(xp, doc.cards), yKeys = Q.axisKeys(yp, doc.cards);
     const NX = xKeys.length, NY = yKeys.length;
@@ -83,7 +84,7 @@ const BoardLayout = (() => {
     };
 
     // ---- Cell columns per value column: enough for its fullest box, its lanes and remembered slots. ----
-    const inBox = (xi, yi) => singles.filter(p => p.span.x0 === xi && p.span.y0 === yi);
+    const inBox = (xi, yi) => singles.filter(p => (p.at ? p.at.xi : p.span.x0) === xi && (p.at ? p.at.yi : p.span.y0) === yi);
     const slotOf = p => {
       const pos = positions[p.key ?? p.c.id];
       if (!pos) return null;
@@ -98,7 +99,7 @@ const BoardLayout = (() => {
         most = Math.max(most, g.length);
         for (const p of g) { const s = slotOf(p); if (s) wide = Math.max(wide, s.c + 1); }
       }
-      return Math.max(wide, Math.min(G.MAX_PER_ROW, Math.max(1, Math.ceil(Math.sqrt(most)))));
+      return Math.max(wide, Math.min(G.MAX_PER_ROW, Math.max(1, Math.ceil(Math.sqrt(most))))) + (extraCols.get(xi) || 0);
     });
 
     // ---- Lanes for cards stretched down rows: one cell column each, per value column. ----
@@ -153,67 +154,79 @@ const BoardLayout = (() => {
     }
 
     const placed = []; // { key, c, span, kind, ... }
-    const fallbacks = [];
+    const framed = [];  // stretched cards shown once with a frame around the boxes they cover
+    const buried = new Set(), yieldTo = new Set();
     // Stretched down rows: the bottom row of the first box, whole columns in between, top row of the last.
-    for (const p of down) {
+    const placeDown = p => {
       const { x0, y0, y1 } = p.span, c = p.lane;
       const list = [{ xi: x0, yi: y0, kind: 'bottom', c }];
       for (let yi = y0 + 1; yi < y1; yi++) list.push({ xi: x0, yi, kind: 'full', c });
       list.push({ xi: x0, yi: y1, kind: 'cell', c, r: 0 });
-      p.key = keyFor(p.c, x0, y0);
-      if (claim(list, p.key)) placed.push({ ...p, kind: 'down', col: c }); else fallbacks.push(p);
-    }
-    // Stretched both ways: the rectangle of cells; boxes fully inside it must have no cards of their own.
-    for (const p of rects) {
-      const { x0, x1, y0, y1 } = p.span;
-      let ok = true;
-      const list = [];
-      for (let xi = x0; xi <= x1; xi++) for (let yi = y0; yi <= y1; yi++) {
-        const cols = spanCols(xi, x0, x1);
-        if (xi > x0 && xi < x1 && yi > y0 && yi < y1 && hasSingles(xi, yi)) ok = false;
-        for (const c of cols) {
-          if (yi === y0) list.push({ xi, yi, kind: 'bottom', c });
-          else if (yi === y1) list.push({ xi, yi, kind: 'cell', c, r: 0 });
-          else list.push({ xi, yi, kind: 'full', c });
-        }
-        // Boxes in between both ways are covered whole, so their singles would sit under the card.
-        if (xi > x0 && xi < x1 && (yi === y0 || yi === y1) && hasSingles(xi, yi)) ok = false;
+      if (!claim(list, p.key)) return false;
+      placed.push({ ...p, kind: 'down', col: c });
+      return true;
+    };
+    // Stretched both ways: the rectangle of cells. Boxes in its first row lose their bottom row, boxes in
+    // its last row their top row, boxes in between all the covered columns. claim() refuses it when a box
+    // with cards of its own would have no free cell column left.
+    const placeRect = p => {
+      const { x0, x1, y0, y1 } = p.span, list = [];
+      for (let xi = x0; xi <= x1; xi++) for (let yi = y0; yi <= y1; yi++) for (const c of spanCols(xi, x0, x1)) {
+        if (yi === y0) list.push({ xi, yi, kind: 'bottom', c });
+        else if (yi === y1) list.push({ xi, yi, kind: 'cell', c, r: 0 });
+        else list.push({ xi, yi, kind: 'full', c });
       }
-      p.key = keyFor(p.c, x0, y0);
-      if (ok && claim(list, p.key)) placed.push({ ...p, kind: 'rect' }); else fallbacks.push(p);
-    }
-    // Stretched across columns: the first free cell row where every needed cell is free.
-    for (const p of across.sort((a, b) => a.span.x0 - b.span.x0 || (b.span.x1 - a.span.x1))) {
+      if (!claim(list, p.key)) return false;
+      placed.push({ ...p, kind: 'rect' });
+      return true;
+    };
+    // Stretched across columns: the first cell row where every needed cell is free.
+    const placeAcross = p => {
       const { x0, x1, y0 } = p.span;
-      p.key = keyFor(p.c, x0, y0);
-      let row = -1;
-      for (let r = 0; r < 500 && row < 0; r++) {
+      for (let r = 0; r < 500; r++) {
         const list = [];
         for (let xi = x0; xi <= x1; xi++) for (const c of spanCols(xi, x0, x1)) list.push({ xi, yi: y0, kind: 'cell', c, r });
-        if (list.some(cl => O(cl.xi, cl.yi).full.has(cl.c))) break; // a lane crosses it: no row works
-        if (claim(list, p.key)) row = r;
+        if (list.some(cl => O(cl.xi, cl.yi).full.has(cl.c))) return false; // a lane crosses it: no row works
+        if (claim(list, p.key)) { placed.push({ ...p, kind: 'across', row: r }); return true; }
       }
-      if (row >= 0) placed.push({ ...p, kind: 'across', row }); else fallbacks.push(p);
-    }
-    // Stretched cards that could not get their cells become one linked copy per box they cover.
-    for (const p of fallbacks) {
+      return false;
+    };
+    // Bigger stretched cards first, so when two cross, the smaller one gives way.
+    const boxesOf = p => (p.span.x1 - p.span.x0 + 1) * (p.span.y1 - p.span.y0 + 1);
+    const stretched = [...down.map(p => [p, placeDown]), ...rects.map(p => [p, placeRect]), ...across.map(p => [p, placeAcross])]
+      .sort((a, b) => boxesOf(b[0]) - boxesOf(a[0]) || a[0].span.y0 - b[0].span.y0 || a[0].span.x0 - b[0].span.x0);
+    for (const [p, place] of stretched) {
+      p.key = keyFor(p.c, p.span.x0, p.span.y0);
+      if (!forceFrame.has(p.key) && place(p)) continue;
+      // It cannot get its cells: shown once, as a normal card in the first box it covers that has a free
+      // cell column, with a frame around all the boxes it covers.
       const { x0, x1, y0, y1 } = p.span;
-      let first = true;
-      for (let xi = x0; xi <= x1; xi++) for (let yi = y0; yi <= y1; yi++) {
-        if (O(xi, yi).full.size >= k[xi]) continue; // no free cell column in that box
-        const key = first ? p.key : p.c.id + '@' + boxKey(xKeys[xi], yKeys[yi]);
-        first = false;
-        singles.push({ c: p.c, span: { x0: xi, x1: xi, y0: yi, y1: yi }, key, fallback: true });
+      let at = null;
+      for (let yi = y0; yi <= y1 && !at; yi++) for (let xi = x0; xi <= x1 && !at; xi++) if (O(xi, yi).full.size < k[xi]) at = { xi, yi };
+      if (!at && depth < 6) {
+        // Every box it covers is full. First try wider columns; if it sits inside a bigger card where no
+        // cell can be free, the cards covering those boxes are shown framed too.
+        for (let xi = x0; xi <= x1; xi++) buried.add(xi);
+        if (depth >= 2) for (let yi = y0; yi <= y1; yi++) for (let xi = x0; xi <= x1; xi++) for (const owner of O(xi, yi).full.values()) yieldTo.add(owner);
       }
+      at ||= { xi: x0, yi: y0 };
+      singles.push({ c: p.c, span: p.span, at, key: p.key, framed: true });
+      framed.push(p);
+    }
+
+    if (buried.size) {
+      const more = new Map(extraCols);
+      if (depth < 2) for (const xi of buried) more.set(xi, (more.get(xi) || 0) + 1);
+      return compute(doc, view, more, depth + 1, new Set([...forceFrame, ...yieldTo]));
     }
 
     // ---- Single cards: remembered slots first, then the free cells in reading order. ----
     for (const p of singles) if (!p.key) p.key = keyFor(p.c, p.span.x0, p.span.y0);
     for (let xi = 0; xi < NX; xi++) for (let yi = 0; yi < NY; yi++) {
-      const g = singles.filter(p => p.span.x0 === xi && p.span.y0 === yi);
+      const g = singles.filter(p => (p.at ? p.at.xi : p.span.x0) === xi && (p.at ? p.at.yi : p.span.y0) === yi);
       const o = O(xi, yi), K = k[xi];
       const isFree = (c, r) => c < K && !o.full.has(c) && !o.cells.has(slotKey(c, r));
-      const take = (p, c, r) => { o.cells.set(slotKey(c, r), p.key); placed.push({ ...p, kind: 'single', cell: { c, r } }); };
+      const take = (p, c, r) => { o.cells.set(slotKey(c, r), p.key); placed.push({ ...p, kind: 'single', cell: { c, r }, at: { xi, yi } }); };
       const rest = [];
       for (const p of g) {
         const want = slotOf(p);
@@ -271,9 +284,9 @@ const BoardLayout = (() => {
     // Centre-to-centre extent, never smaller than a card.
     const extent = (a, b, min) => b - a >= min ? [a, b - a] : [(a + b) / 2 - min / 2, min];
     for (const p of placed.sort((a, b) => (a.key === a.c.id ? 0 : 1) - (b.key === b.c.id ? 0 : 1))) {
-      const { x0, x1, y0, y1 } = p.span, box = boxKey(xKeys[x0], yKeys[y0]);
+      const { x0, x1, y0, y1 } = p.span, home = p.at || { xi: x0, yi: y0 }, box = boxKey(xKeys[home.xi], yKeys[home.yi]);
       let rect;
-      if (p.kind === 'single') rect = { x: cellX(x0, p.cell.c), y: cellY(y0, p.cell.r), w: CW, h: CH, slot: p.cell };
+      if (p.kind === 'single') rect = { x: cellX(home.xi, p.cell.c), y: cellY(home.yi, p.cell.r), w: CW, h: CH, slot: p.cell, framed: !!p.framed };
       else if (p.kind === 'across') {
         const [ax, aw] = extent(midX(x0, k[x0] - 1), midX(x1, 0), CW);
         rect = { x: ax, y: cellY(y0, p.row), w: aw, h: CH };
@@ -287,7 +300,29 @@ const BoardLayout = (() => {
       }
       cards.set(p.key, { ...rect, box, span: p.span, kind: p.kind, ...info(p) });
     }
-    return { xp, yp, xKeys, yKeys, cols, rows, boxes, cards, left, top, width: x, height: y, cardW: CW, cardH: CH, visible, hdr };
+    // Frames: an outline around the boxes a stretched card covers when it is shown as one normal card.
+    const INSET = 3;
+    const frames = framed.map(p => {
+      const { x0, x1, y0, y1 } = p.span;
+      return { key: p.key, card: p.c.id, span: p.span, x: cols[x0].x + INSET, y: rows[y0].y + INSET,
+        w: cols[x1].x + cols[x1].w - cols[x0].x - 2 * INSET, h: rows[y1].y + rows[y1].h - rows[y0].y - 2 * INSET };
+    });
+    // Where each box shows its total: the first corner no card covers (bottom-right first).
+    if (totalRoom) {
+      const near = new Map([...boxes.keys()].map(key => [key, []]));
+      const colAt = v => Math.max(0, cols.findIndex(c => v < c.x + c.w)), rowAt = v => Math.max(0, rows.findIndex(r => v < r.y + r.h));
+      for (const r of cards.values()) {
+        for (let xi = colAt(r.x); xi < NX && cols[xi].x < r.x + r.w; xi++) for (let yi = rowAt(r.y); yi < NY && rows[yi].y < r.y + r.h; yi++) near.get(boxKey(xKeys[xi], yKeys[yi])).push(r);
+      }
+      const BW = 52, BH = 16;
+      for (const b of boxes.values()) {
+        const spots = [[b.x + b.w - 4 - BW, b.y + b.h - 4 - BH, 'right'], [b.x + 4, b.y + b.h - 4 - BH, 'left'], [b.x + b.w - 4 - BW, b.y + 2, 'right'], [b.x + 4, b.y + 2, 'left']];
+        const ok = ([x, y]) => !near.get(b.key).some(r => overlaps({ x, y, w: BW, h: BH }, r, 1));
+        const [x, y, align] = spots.find(ok) || spots[0];
+        b.badge = { x: x - b.x, y: y - b.y, w: BW, h: BH, align };
+      }
+    }
+    return { xp, yp, xKeys, yKeys, cols, rows, boxes, cards, frames, left, top, width: x, height: y, cardW: CW, cardH: CH, visible, hdr };
   }
 
   const indexAt = (list, pos, start, size) => {
