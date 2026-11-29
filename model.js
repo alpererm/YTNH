@@ -31,6 +31,8 @@ function migrateDatabase(input){
  const next=JSON.parse(JSON.stringify(input));
  // An item is a Milestone or a Target, not both: keep the Target (the larger plan); saved with the next save.
  for(const item of next.items||[])if(item&&item.target&&item.milestone)item.milestone=null;
+ // The Files pane's old built-in Notes and From become ordinary library fields (only when they hold values).
+ if(Array.isArray(next.items)&&typeof migrateLegacyFileFields==='function')migrateLegacyFileFields(next);
  validateDatabase(next);reconcileAllocator(next);
  // Schema 9 already uses current RootIDs; only the optional Targets field differs.
  if(next.schemaVersion===9){
