@@ -1564,12 +1564,16 @@ document.addEventListener('paste',e=>{
  if(next&&next.nodeType===1){range.setStart(next,0)}else{range.selectNodeContents(rich.lastElementChild);range.collapse(false)}
  range.collapse(true);sel.removeAllRanges();sel.addRange(range);
 },true);$("richEditor").onkeyup=rememberRichSelection;$("richEditor").onmouseup=rememberRichSelection;
-$('richEditor').onclick=e=>{const ref=e.target.closest('.mdref[data-ref-id]');if(ref&&!e.target.closest('[data-edit-embed]')&&e.detail<2&&(IS_MAC?e.metaKey:e.ctrlKey)){e.preventDefault();e.stopPropagation();openRichReference(ref);return}
+$('richEditor').onclick=e=>{
+ // An attached file: Cmd/Ctrl+click opens it; a plain click selects the chip as one unit.
+ const attached=e.target.closest('.attachmentRef');
+ if(attached&&e.detail<2){e.preventDefault();e.stopPropagation();if(IS_MAC?e.metaKey:e.ctrlKey){openAttachmentChip(attached);return}const r=document.createRange();r.selectNode(attached);getSelection().removeAllRanges();getSelection().addRange(r);rememberRichSelection();return}
+ const ref=e.target.closest('.mdref[data-ref-id]');if(ref&&!e.target.closest('[data-edit-embed]')&&e.detail<2&&(IS_MAC?e.metaKey:e.ctrlKey)){e.preventDefault();e.stopPropagation();openRichReference(ref);return}
  // #62: a plain click on a link or embed selects it as one unit, so Backspace/Delete remove it and typing replaces it.
  if(ref&&!e.target.closest('[data-edit-embed]')&&e.detail<2&&!e.shiftKey){const r=document.createRange();r.selectNode(ref);getSelection().removeAllRanges();getSelection().addRange(r);rememberRichSelection();return}const link=e.target.closest('a[href]');if(link&&safeEditorURL(link.getAttribute('href'))){e.preventDefault();e.stopPropagation();openEditorLink(link.href);return}const b=e.target.closest("[data-edit-embed]");if(b){e.preventDefault();e.stopPropagation();editEmbeddedSource(b.dataset.editEmbed)}};$("richEditor").onchange=e=>{if(e.target.matches?.(".md-check")){forceRichHistoryCheckpoint();syncModelFromRich()}};
 // Keep a checkbox's name in step with its line as the text is edited.
 $('richEditor').addEventListener('focusin',e=>{const c=e.target.closest?.('input.md-check');if(c)c.setAttribute('aria-label',checkLabel(c.parentElement?.textContent))});
-$("richEditor").ondblclick=e=>{const broken=e.target.closest(".brokenref");if(broken){e.preventDefault();e.stopPropagation();repairBrokenReference(broken);return}const ref=e.target.closest(".mdref[data-ref-id]");if(ref){e.preventDefault();e.stopPropagation();openRichReference(ref)}};
+$("richEditor").ondblclick=e=>{const attached=e.target.closest('.attachmentRef');if(attached){e.preventDefault();e.stopPropagation();openAttachmentChip(attached);return}const broken=e.target.closest(".brokenref");if(broken){e.preventDefault();e.stopPropagation();repairBrokenReference(broken);return}const ref=e.target.closest(".mdref[data-ref-id]");if(ref){e.preventDefault();e.stopPropagation();openRichReference(ref)}};
 $("content").onbeforeinput=()=>{ensureSourceHistoryCheckpoint()};
 $("content").onblur=()=>{resetEditorHistoryGroup();syncModelFromSource()};
 $("content").oninput=()=>syncModelFromSource();

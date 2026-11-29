@@ -7,6 +7,9 @@
 function itemFileEntries(content){
  const found=new Map();
  for(const line of String(content||'').split('\n')){
+   for(const m of line.matchAll(/\[((?:\\.|[^\]\\])*)\]\(attachments\/([a-f0-9]{64})\.([a-z0-9]{1,10})\)/g)){
+     const key='attachment:'+m[2];if(!found.has(key))found.set(key,{key,kind:'attachment',hash:m[2],ext:m[3],label:m[1].replace(/\\(.)/g,'$1')||db?.fileAssets?.[m[2]]?.name||'Attachment'});
+   }
    const image=managedImageLine(line);
    if(image){const key='image:'+image.hash;if(!found.has(key))found.set(key,{key,kind:'image',hash:image.hash,ext:image.ext,label:image.caption||image.alt||'Picture'});continue}
    for(const m of line.matchAll(/(!?)\[((?:\\.|[^\]\\])*)\]\(<?(file:[^)\s>]+)>?\)/gi)){
@@ -81,10 +84,10 @@ function renderFilesPanel(host,{force=false}={}){
  for(const entry of entries){
    const info=item.fileInfo?.[entry.key]||{},row=document.createElement('tr');row.dataset.fileKey=entry.key;
    const name=document.createElement('td');name.className='fileName';
-   const icon=entry.kind==='image'?'<path d="M4 5.5h16v13H4z"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>':ITEM_ICON_PATHS.note;
+   const icon=entry.kind==='attachment'?'<path d="M16 6.5v9a4 4 0 0 1-8 0V5.5a2.5 2.5 0 0 1 5 0V15a1 1 0 0 1-2 0V7"/>':entry.kind==='image'?'<path d="M4 5.5h16v13H4z"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>':ITEM_ICON_PATHS.note;
    const inner=document.createElement('span');inner.className='fileNameInner';
    inner.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icon+'</svg>';
-   const link=document.createElement('button');link.type='button';link.className='fileLink';link.textContent=entry.label;link.title=entry.kind==='image'?'Click: show in the note · Double-click: open':(entry.href+' · Click: show in the note · Double-click: open');
+   const link=document.createElement('button');link.type='button';link.className='fileLink';link.textContent=entry.label;link.title=entry.kind==='file'?(entry.href+' · Click: show in the note · Double-click: open'):(entry.kind==='attachment'?'Attached (kept in the library) · ':'')+'Click: show in the note · Double-click: open';
    let clickTimer=null;
    link.onclick=()=>{clearTimeout(clickTimer);clickTimer=setTimeout(()=>revealFileInEditor(entry),220)};
    link.ondblclick=e=>{e.preventDefault();clearTimeout(clickTimer);openItemFile(entry)};
@@ -139,18 +142,20 @@ function revealFileInEditor(entry){
  if(sourceMode()){toast('Switch from Source to Rich Text to show files in the note.');return}
  const root=$('richEditor');let target=null;
  if(entry.kind==='image')target=[...root.querySelectorAll('[data-mdblock=image]')].find(b=>managedImageLine(b.dataset.imageSource||'')?.hash===entry.hash);
+ else if(entry.kind==='attachment')target=root.querySelector('.attachmentRef[data-attachment="'+entry.hash+'"]');
  else target=[...root.querySelectorAll('a[href]')].find(a=>a.getAttribute('href')===entry.href);
  if(!target){toast('Not found in the note.');return}
  const block=target.closest('[data-mdblock]')||target;revealEditorBlock(block);
  // Move the cursor to it before focusing: WebKit scrolls focus to the old cursor even with preventScroll,
  // which undid the jump on the first click when the editor had focus.
- if(entry.kind!=='image'){const r=document.createRange();r.setStartAfter(target);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);root.focus({preventScroll:true});rememberRichSelection()}
+ if(entry.kind==='file'||entry.kind==='attachment'){const r=document.createRange();r.setStartAfter(target);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);root.focus({preventScroll:true});rememberRichSelection()}
  target.scrollIntoView({block:'center'});
  target.classList.remove('fileRevealFlash');void target.offsetWidth;target.classList.add('fileRevealFlash');setTimeout(()=>target.classList.remove('fileRevealFlash'),1400);
 }
 // Double click: open it in its default app.
 function openItemFile(entry){
  if(entry.kind==='file'){openEditorLink(entry.href);return}
+ if(entry.kind==='attachment'){openAttachment(entry.hash,entry.label);return}
  const api=window.notesDesktop?.sqlite,meta=db?.imageAssets?.[entry.hash];
  if(!api?.openImage||!meta||!storage.handle?.id){toast('Pictures open in their app in the desktop version.');return}
  api.openImage(storage.handle.id,entry.hash,meta).catch(error=>toast(error.message));
@@ -158,3 +163,11 @@ function openItemFile(entry){
 
 // Alt+F (like Alt+D for Details): the selected item's Files tab.
 function openItemFiles(){if(!selected)return;if(!editorIsOpen())edit(selected);selectSidebarTab('files')}
+
+// Attached files open in their default app from a copy the desktop app writes for them.
+function openAttachment(hash,name){
+ const api=window.notesDesktop?.sqlite,meta=db?.fileAssets?.[hash];
+ if(!api?.openAttachment||!meta||!storage.handle?.id){toast('Attached files open in their app in the desktop version.');return}
+ api.openAttachment(storage.handle.id,hash,{...meta,name:name||meta.name}).catch(error=>toast(error.message));
+}
+function openAttachmentChip(chip){openAttachment(chip.dataset.attachment,chip.querySelector('.refTitle')?.textContent)}

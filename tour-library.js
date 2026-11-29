@@ -105,7 +105,7 @@ This links to ${link(target)}. Type \`[[\` anywhere and suggestions appear as yo
 
 - **Source** in the formatting menu shows the Markdown behind the page.
 - The **document outline** in the side panel (${key('Mod+Shift+2')}) lists this note's headings.
-- The **Files** tab (the paperclip, ${key('Alt+F')}) in the side panel lists the pictures and linked files in a note, with notes of your own beside each.
+- The **Files** tab (the paperclip, ${key('Alt+F')}) in the side panel lists the pictures, attached files and linked files in a note, with notes of your own beside each. **Attach file** (the paperclip in Formatting) copies a file into the library so it travels with it.
 - **Focus Mode** (${key('Ctrl+Mod+F','F11')}, or F11 on both) hides everything except your writing. Esc brings it back.
 
 \`\`\`

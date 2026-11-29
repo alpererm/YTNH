@@ -510,3 +510,7 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 :root body #editorSidebar>.sidebarResize:is(:hover,:focus-visible,.dragging)::after{background:var(--accent)}
 :root body #editorSidebar>.sidebarResize:focus-visible{outline:none}
 @container editorPane (max-width:650px){:root body #editorSidebar>.sidebarResize{display:none}}
+/* Attached files: a quiet chip with a paperclip, in the note and the Files tab. */
+#richEditor .mdref.attachmentRef{display:inline-flex;align-items:center;gap:3px;padding:0 5px 0 3px;border:1px solid var(--line);border-radius:5px;background:var(--soft);color:var(--ink);cursor:default;white-space:nowrap;vertical-align:baseline}
+#richEditor .mdref.attachmentRef svg{width:13px;height:13px;flex:none;color:var(--muted)}
+#richEditor .mdref.attachmentRef .refTitle{color:var(--ink)}

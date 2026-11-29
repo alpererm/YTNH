@@ -265,6 +265,49 @@ fn images_verified_on_portable_backup_and_recovery() {
 }
 
 #[test]
+fn attachments_travel_in_the_package_backups_and_exports() {
+    use yutanohe_library::{images, lifecycle};
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let vault = root.join("vault");
+    let bytes = b"%PDF-1.4 not really a pdf, any bytes are fine";
+    // Any kind of file is kept; the extension comes from the name, sanitised.
+    assert_eq!(images::attachment_extension("Report.PDF"), "pdf");
+    assert_eq!(images::attachment_extension("no extension"), "bin");
+    assert_eq!(images::attachment_extension("odd.na/me"), "bin");
+    let file = images::store_attachment(&vault, bytes, false, "Report.pdf").unwrap();
+    assert_eq!((file.extension.as_str(), file.bytes), ("pdf", bytes.len()));
+    let mut model = library();
+    model["items"][1]["content"] = json!(format!("See [Report.pdf](attachments/{}.pdf) here", file.hash));
+    model["fileAssets"][&file.hash] = json!({"bytes":file.bytes,"extension":"pdf","name":"Report.pdf"});
+    let mut repo = Repository::create(&root.join("source.sqlite"), &Uuid::new_v4().to_string(), None).unwrap();
+    repo.save(&model, None, "sender").unwrap();
+    assert!(images::required(&repo, &vault).unwrap().is_empty(), "not a picture");
+    assert_eq!(images::required_all(&repo, &vault).unwrap().get(&file.hash), Some(&("pdf".to_string(), bytes.len() as u64)));
+    // In the .ytnh package, the automatic backup and the recovery export.
+    let master = root.join("Library.ytnh");
+    portable::create(&repo, &vault, &master, &root.join("stage"), Limits::default()).unwrap();
+    let checked = portable::verify(&master, &root.join("check"), Limits::default()).unwrap();
+    assert_eq!(fs::read(checked.objects().join(&file.hash)).unwrap(), bytes);
+    assert_eq!(Repository::open(&checked.database()).unwrap().load().unwrap(), model);
+    lifecycle::backup_retained(&repo, &root.join("backups"), &vault, true).unwrap();
+    assert_eq!(fs::read(root.join("backups/objects").join(&file.hash)).unwrap(), bytes);
+    lifecycle::export_recovery(&repo, &vault, &root.join("recovery")).unwrap();
+    assert_eq!(fs::read(root.join("recovery/attachments").join(format!("{}.pdf", file.hash))).unwrap(), bytes);
+    // A wrong extension in the note is refused; a missing file blocks packaging.
+    let mut wrong = model.clone();
+    wrong["items"][1]["content"] = json!(format!("[x](attachments/{}.exe)", file.hash));
+    repo.save(&wrong, repo.identity().unwrap().1.as_deref(), "sender").unwrap();
+    assert!(images::required_all(&repo, &vault).is_err());
+    repo.save(&model, repo.identity().unwrap().1.as_deref(), "sender").unwrap();
+    fs::remove_file(vault.join(&file.hash)).unwrap();
+    assert!(portable::create(&repo, &vault, &root.join("Missing.ytnh"), root, Limits::default()).is_err());
+    // Large files need confirmation.
+    let big = vec![0u8; images::CONFIRM_BYTES + 1];
+    assert!(images::store_attachment(&vault, &big, false, "big.bin").is_err());
+}
+
+#[test]
 fn planner_migration_is_atomic_and_survives_snapshot_and_undo() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("local.sqlite");

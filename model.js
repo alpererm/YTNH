@@ -615,8 +615,16 @@ function openEditorLink(href){
  $('modalOK').textContent='Copy path';$('modalOK').onclick=()=>copyPlainText(path);
  $('modalbg').classList.add('open');
 }
+// Attach file: a link to a file kept inside the library, `[Report.pdf](attachments/<hash>.<ext>)`.
+function attachmentMarkdown(name,hash,ext){return '['+String(name).replace(/[\r\n]+/g,' ').replace(/[\\\[\]]/g,'\\$&')+']('+'attachments/'+hash+'.'+ext+')'}
+function attachmentChipHTML(label,hash,ext,md){
+ const meta=db?.fileAssets?.[hash],size=meta?.bytes?' · '+(meta.bytes<1048576?Math.max(1,Math.round(meta.bytes/1024))+' KB':(meta.bytes/1048576).toFixed(1)+' MB'):'';
+ return '<span class="mdref attachmentRef" contenteditable="false" data-md="'+esc(md)+'" data-attachment="'+hash+'" data-extension="'+ext+'" title="'+esc(label+size)+' · Double-click or '+(IS_MAC?'⌘':'Ctrl')+'+click to open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6.5v9a4 4 0 0 1-8 0V5.5a2.5 2.5 0 0 1 5 0V15a1 1 0 0 1-2 0V7"/></svg><span class="refTitle">'+esc(label)+'</span></span>';
+}
 function mdInlineToEditor(s){
   let x=esc(String(s||""));const stash=[];let tokenPrefix="%%REF";while(x.includes(tokenPrefix))tokenPrefix+="_";
+  // Attachments become file chips before anything else reads the brackets.
+  x=x.replace(/\[((?:\\.|[^\]\\])*)\]\(attachments\/([a-f0-9]{64})\.([a-z0-9]{1,10})\)/g,(all,label,hash,ext)=>{const d=document.createElement('textarea');d.innerHTML=all;const md=d.value;d.innerHTML=label;const key=`${tokenPrefix}${stash.length}%%`;stash.push(attachmentChipHTML(d.value.replace(/\\(.)/g,'$1'),hash,ext,md));return key});
   x=x.replace(/(?<!\\)`([^`]+)`|&lt;span data-inline-todo=&quot;([\w-]+)&quot; data-occurrence=&quot;([\w-]+)&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g,(all,code,id,occurrence,body)=>{const key=`${tokenPrefix}${stash.length}%%`;if(code!==undefined)stash.push(`<code>${code}</code>`);else{const decoder=document.createElement('textarea');decoder.innerHTML=body;decoder.innerHTML=decoder.value;stash.push(makeInlineTodo(id,occurrence,decoder.value).outerHTML)}return key});
   // #66: backslash escapes keep Markdown characters literal.
   x=x.replace(/\\(&lt;|&gt;|[\\`*_{}\[\]()#+\-.!~=|])/g,(all,ch)=>{const key=`${tokenPrefix}${stash.length}%%`;stash.push(ch);return key});

@@ -349,9 +349,14 @@ function initManagedImageImports(){
  picker.type='file';picker.multiple=true;picker.accept='image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.heic,.heif';
  const button=document.createElement('button');button.type='button';button.ariaLabel='Insert image';button.title='Insert image';
  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-6 5 7"/></svg>';
- menu.querySelector('.formatCommands').append(button);
+ menu.querySelector('.formatCommands').append(button);button.id='insertImage';
+ // Attach file: any file, copied into the library (it travels with the .ytnh file).
+ const attach=document.createElement('button');attach.type='button';attach.id='attachFile';attach.ariaLabel='Attach file';attach.title='Attach file';
+ attach.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 6.5v9a4 4 0 0 1-8 0V5.5a2.5 2.5 0 0 1 5 0V15a1 1 0 0 1-2 0V7"/></svg>';
+ button.after(attach);
+ for(const b of [button,attach]){b.addEventListener('mouseenter',()=>showFormatTooltip(b));b.addEventListener('mouseleave',hideFormatTooltip);b.addEventListener('focus',()=>showFormatTooltip(b,0));b.addEventListener('blur',hideFormatTooltip);b.addEventListener('click',hideFormatTooltip)}
  const available=()=>storage.handle?.sqlite&&!sourceMode()&&editorIsOpen();
- menu.addEventListener('toggle',()=>{button.hidden=!available()});
+ menu.addEventListener('toggle',()=>{button.hidden=attach.hidden=!available()});
  function destination(range){
    if(!available()||!range||!rangeBelongsToRichEditor(range)||activeTableCell())return null;
    return {model:db,id:selected,lib:storage.handle.id,range:range.cloneRange(),content:editorDocument().content};
@@ -663,6 +668,28 @@ function initManagedImageImports(){
  preserveRichToolbarSelection(button);
  button.onclick=()=>{restoreRichSelection();pickerDest=here();if(pickerDest){picker.value='';picker.click()}};
  picker.onchange=()=>importFiles(Array.from(picker.files),pickerDest);
+ const filePicker=document.createElement('input');filePicker.type='file';filePicker.multiple=true;let attachDest;
+ preserveRichToolbarSelection(attach);
+ attach.onclick=()=>{restoreRichSelection();attachDest=here();if(attachDest){filePicker.value='';filePicker.click()}};
+ filePicker.onchange=()=>attachFiles(Array.from(filePicker.files),attachDest);
+ async function attachFiles(files,dest){
+   if(!dest||!files.length)return;
+   try{
+     const added=[];
+     for(const file of files){
+       const large=file.size>25*1024*1024;
+       if(large&&!await appConfirm('Attach a large file?','Attach '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)? It is copied into the library, which makes it bigger and slower to save.','Attach'))continue;
+       const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(reader.result.split(',')[1]||'');reader.readAsDataURL(file)});
+       added.push(await api.importAttachment(dest.lib,data,file.name,large));
+     }
+     if(!added.length)return;
+     if(!valid(dest))throw Error('The document changed while attaching. Place the cursor and try again.');
+     forceRichHistoryCheckpoint();db.fileAssets??={};
+     const links=added.map(a=>{db.fileAssets[a.hash]??={extension:a.extension,bytes:a.bytes,name:a.name};return attachmentMarkdown(a.name,a.hash,a.extension)});
+     insertFormattedPaste(links.join(' '),dest.range);
+     toast(added.length===1?'Attached '+added[0].name:'Attached '+added.length+' files');
+   }catch(error){if(error.name!=='AbortError')toast(error.message)}
+ }
  root.addEventListener('paste',e=>{
    const files=Array.from(e.clipboardData?.files||[]);if(!available()||!files.length||e.clipboardData.types.includes('text/html'))return;
    const dest=here();if(!dest)return;e.preventDefault();e.stopImmediatePropagation();importFiles(files,dest);
