@@ -210,7 +210,7 @@
       const content = [
         c.image ? h('img', { class: 'thumb', src: c.image, alt: '', draggable: false }) : null,
         h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')),
-        labels.map(p => h('div', { class: 'field' }, h('span', { class: 'k' }, p.name), h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
+        labels.map(p => h('div', { class: 'field' }, h('span', { class: 'k' }, p.name), periodsText(p, c, r) || h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
         c.notes || c.links?.length ? h('span', { class: 'notes-dot', title: [c.notes ? 'Has notes' : '', c.links?.length ? c.links.length + ' link' + (c.links.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') },
           (c.notes ? '✎' : '') + (c.links?.length ? ' 🔗' + (c.links.length > 1 ? c.links.length : '') : '')) : null,
         calcBadge(c.id)];
@@ -246,6 +246,36 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.22;
   }
 
+  // #108: a card's amounts per period. With the date property as columns, each amount sits under its
+  // column; otherwise they are listed in order.
+  function periodsText(p, c, r) {
+    const list = c.amounts?.[p.id] && Q.periodAmounts(doc, p, c);
+    if (!list?.length) return null;
+    const title = list.map(a => a.label + ': ' + (a.n === undefined ? '—' : Q.formatNumber(a.n))).join('\n');
+    if (layout.xp?.id === p.per && r && r.span.x0 !== r.span.x1) {
+      const row = h('span', { class: 'v periods', title });
+      // Each amount is centred on the part of the card inside its column, clear of the property name.
+      const nameEnd = 12 + p.name.length * 6.5;
+      for (const seg of periodSegments(r, nameEnd)) {
+        const a = list.find(x => x.key === layout.xKeys[seg.i]);
+        const el = h('span', {}, a?.n === undefined ? '—' : Q.formatNumber(a.n));
+        Object.assign(el.style, { left: px(seg.x), width: px(seg.w) });
+        row.append(el);
+      }
+      return row;
+    }
+    return h('span', { class: 'v', title }, list.map(a => a.n === undefined ? '—' : Q.formatNumber(a.n)).join(' · '));
+  }
+  // The parts of a card piece inside each column it spans, relative to the card: [{ i, x, w }].
+  function periodSegments(r, start = 0) {
+    const out = [];
+    for (let i = r.span.x0; i <= r.span.x1; i++) {
+      const col = layout.cols[i];
+      const x0 = Math.max(col.x, r.x + (i === r.span.x0 ? start : 0)), x1 = Math.min(col.x + col.w, r.x + r.w);
+      out.push({ i, x: x0 - r.x, w: Math.max(0, x1 - x0) });
+    }
+    return out;
+  }
   function fieldText(p, value) {
     if (p.type === 'checkbox') return value ? '✓' : '—';
     if (p.type === 'tags') return value.length ? value.map(t => h('span', { class: 'tag' }, t)) : '—';
@@ -1158,6 +1188,7 @@
     openDialog([h('h2', {}, titleText), h('p', {}, message), h('div', { class: 'buttons' }, h('div', { class: 'right' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'OK')))]);
   }
 
+const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quarter', year: 'year' };
   const TYPE_NAMES = { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Checkbox', tags: 'Tags' };
   // Property editor: name, type, default and (text) the ordered value list with colours.
   function propertyDialog(propId) {
@@ -1193,7 +1224,12 @@
     });
     const split = h('input', { type: 'checkbox', checked: p.totalSplit });
     const splitBox = h('label', { class: 'checkline' }, split, 'Split the value of a card that spans several boxes evenly across them (otherwise each box counts it in full)');
-    const syncType = () => { valuesBox.hidden = type.value !== 'text' && type.value !== 'tags'; splitBox.hidden = type.value !== 'number'; };
+    // #108: a number can hold one amount per period (year, week…) of a date property.
+    const dates = doc.properties.filter(d => d.type === 'date');
+    const per = h('select', {}, h('option', { value: '' }, 'One amount for the whole card'),
+      dates.map(d => h('option', { value: d.id, selected: p.per === d.id }, 'One amount per ' + PERIOD_NAMES[d.bin || 'day'] + ' of “' + d.name + '”')));
+    const perBox = h('label', {}, 'Amounts', per, h('span', { class: 'muted small' }, 'Per period: a card whose dates cover several periods gets an amount for each, and the boxes of that date’s columns or rows count the amount of their period. Change the period length in the date property’s grouping.'));
+    const syncType = () => { valuesBox.hidden = type.value !== 'text' && type.value !== 'tags'; splitBox.hidden = type.value !== 'number'; perBox.hidden = type.value !== 'number' || !dates.length; };
     type.addEventListener('change', syncType);
     if (!isNew && (p.type === 'text' || p.type === 'tags')) {
       const used = [...new Set(doc.cards.flatMap(c => Q.endKeys(p, c.values[p.id])).filter(k => k && k !== Q.EMPTY))].filter(x => !values.includes(x));
@@ -1205,7 +1241,7 @@
       h('label', {}, 'Name', name),
       h('label', {}, 'Type', type),
       h('label', {}, 'Default for new cards', def),
-      valuesBox, splitBox,
+      valuesBox, perBox, splitBox,
       h('div', { class: 'buttons' },
         !isNew && !isTitle ? h('button', { type: 'button', class: 'danger', onclick: async () => {
           const ok = await choose('Delete “' + p.name + '”?', 'Its values are removed from every card. You can undo this.', ['Delete']);
@@ -1220,7 +1256,7 @@
         for (const [from, to] of renames) M.renameValue(doc, id, from, to);
         M.updateProperty(doc, id, { name: name.value.trim(), type: type.value });
         const cur = M.prop(doc, id);
-        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked });
+        M.updateProperty(doc, id, { default: def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked, per: cur.type === 'number' ? per.value || null : null });
         if (isNew) for (const c of doc.cards) c.values[id] = M.clone(cur.default);
       });
     });
@@ -1498,6 +1534,29 @@
       h('div', { class: 'inline' }, h('button', { class: 'primary', onclick: add }, 'Add'), h('button', { onclick: () => { close(); renderPane(); } }, 'Cancel')));
   }
 
+  // #108: one amount per period the card's dates cover, and their sum.
+  function amountsField(c, p, commit) {
+    const dp = Q.perProp(doc, p), list = Q.periodAmounts(doc, p, c);
+    const stored = c.amounts?.[p.id] || {};
+    const stray = Object.keys(stored).filter(k => !list.some(a => a.key === k));
+    let totalEl = null;
+    const set = (key, raw) => {
+      change(doc => M.setAmount(doc, c.id, p.id, key, raw), { pane: false });
+      if (totalEl) totalEl.textContent = 'Total ' + Q.formatNumber(M.card(doc, c.id)?.values[p.id] ?? 0);
+    };
+    const rows = list.map(a => h('div', { class: 'amount' }, h('span', { class: 'k' }, a.label),
+      h('input', { type: 'number', step: 'any', value: a.n ?? '', placeholder: '0', 'aria-label': p.name + ' for ' + a.label, onchange: e => set(a.key, e.target.value) })));
+    // Amounts for periods the dates no longer cover are kept (and counted) until removed.
+    const extra = stray.map(k => h('div', { class: 'amount stray', title: 'The card’s dates no longer cover this period' }, h('span', { class: 'k' }, Q.label(dp, k)),
+      h('span', { class: 'v' }, Q.formatNumber(stored[k])), h('button', { title: 'Remove this amount', onclick: () => { set(k, ''); renderPane(); } }, '×')));
+    const sum = c.values[p.id];
+    return h('div', { class: 'field' }, h('span', { class: 'name', title: 'Edit property', onclick: () => propertyDialog(p.id) }, p.name + ' per ' + PERIOD_NAMES[dp.bin || 'day']),
+      list.length ? h('div', { class: 'amounts' }, rows, extra) : h('div', { class: 'amounts' },
+        h('span', { class: 'muted small' }, 'Set “' + dp.name + '” to enter an amount per ' + PERIOD_NAMES[dp.bin || 'day'] + '. Or one amount for the whole card:'),
+        h('input', { type: 'number', step: 'any', value: Object.keys(stored).length ? '' : sum ?? '', onchange: e => commit(p.id, e.target.value) }), extra),
+      list.length > 1 || stray.length ? (totalEl = h('span', { class: 'muted small' }, 'Total ' + Q.formatNumber(sum ?? 0))) : null);
+  }
+
   function cardEditor(cards) {
     const one = cards.length === 1;
     const ids = cards.map(c => c.id);
@@ -1513,6 +1572,8 @@
       if (p.type === 'checkbox') {
         input = h('input', { type: 'checkbox', checked: !!val, onchange: e => commit(p.id, e.target.checked) });
         if (mixed) input.indeterminate = true;
+      } else if (one && Q.perProp(doc, p)) {
+        return amountsField(cards[0], p, commit);
       } else if (i === 0) {
         input = h('textarea', { class: 'titlebox', value: mixed ? '' : val, placeholder: mixed ? 'Mixed' : 'Title', onchange: e => commit(p.id, e.target.value.replace(/\s+/g, ' ').trim()),
           onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });

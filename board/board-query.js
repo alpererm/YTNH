@@ -338,6 +338,28 @@ const BoardQuery = (() => {
     };
   }
 
+  // ---- #108: amounts per period ----
+  // The date property a number property is counted per period of, or null.
+  const perProp = (doc, p) => p && p.type === 'number' && p.per ? (M.prop(doc, p.per)?.type === 'date' ? M.prop(doc, p.per) : null) : null;
+  // The periods (bins of the date property: years, weeks…) a card's dates cover, in order.
+  function periodKeys(dateProp, card) {
+    const v = card.values[dateProp.id];
+    if (M.isEmpty(v)) return [];
+    const bin = binOf(dateProp), key = s => bin ? binKey(bin, s) : s;
+    const first = key(M.startOf(v)), last = key(M.isRange(v) ? v.to : v);
+    const keys = [first];
+    for (let k = first, n = 0; k < last && n < 400; n++) keys.push(k = bin ? nextBin(bin, k) : addDays(k, 1));
+    return keys;
+  }
+  // A card's amounts for the periods it covers: [{ key, label, n }] (n undefined when none is entered),
+  // or null when the property isn't counted per period.
+  function periodAmounts(doc, p, card) {
+    const dp = perProp(doc, p);
+    if (!dp) return null;
+    const m = card.amounts?.[p.id] || {};
+    return periodKeys(dp, card).map(key => ({ key, label: label(dp, key), n: m[key] }));
+  }
+
   // Sums of a number property per column, row, box and overall.
   function totals(doc, view, cards) {
     const tp = M.prop(doc, view.total);
@@ -346,7 +368,27 @@ const BoardQuery = (() => {
     const xKeys = axisKeys(xp, doc.cards), yKeys = axisKeys(yp, doc.cards);
     const out = { cols: {}, rows: {}, boxes: {}, all: 0 };
     const add = (map, key, n) => { map[key] = (map[key] || 0) + n; };
+    // #108: with amounts per period and the date property on an axis, each column (row) of that axis
+    // counts the card's amount for its period.
+    const dp = perProp(doc, tp), along = dp && xp?.id === dp.id ? 'x' : dp && yp?.id === dp.id ? 'y' : null;
     for (const c of cards) {
+      const m = along && c.amounts?.[tp.id];
+      if (m) {
+        const xs = cardKeys(xp, c, xKeys), ys = cardKeys(yp, c, yKeys);
+        const [periods, others] = along === 'x' ? [xs, ys] : [ys, xs];
+        const [pMap, oMap] = along === 'x' ? [out.cols, out.rows] : [out.rows, out.cols];
+        const div = tp.totalSplit ? others.length : 1;
+        let sum = 0;
+        for (const pk of periods) {
+          const n = m[pk] || 0;
+          sum += n;
+          add(pMap, pk, n);
+          for (const ok of others) add(out.boxes, along === 'x' ? pk + '\u0001' + ok : ok + '\u0001' + pk, n / div);
+        }
+        for (const ok of others) add(oMap, ok, sum / div);
+        out.all += sum;
+        continue;
+      }
       const n = M.startOf(c.values[tp.id]);
       if (typeof n !== 'number') continue;
       // A spanning card counts fully in every box it covers, or is split evenly when the property says so.
@@ -423,6 +465,6 @@ const BoardQuery = (() => {
   }
 
   return { EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, cardRuns, retag, display, keyToValue, spanValue, shiftValue,
-    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
+    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber, perProp, periodKeys, periodAmounts };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;

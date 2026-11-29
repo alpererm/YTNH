@@ -113,6 +113,22 @@ const BoardExport = (() => {
       y = r.y + 56;
       for (const p of labels) {
         const v = c.values[p.id];
+        // #108: amounts per period, each under its column when the date property is the columns.
+        const amounts = c.amounts?.[p.id] && Q.periodAmounts(doc, p, c);
+        if (amounts?.length) {
+          const amt = a => a?.n === undefined ? '—' : fmt(a.n);
+          if (layout.xp?.id === p.per && r.span.x0 !== r.span.x1) {
+            text(r.x + 10, y, p.name, { size: 11, fill: C.ink });
+            // Centred on the part of the card inside each column, clear of the property name.
+            for (let i = r.span.x0; i <= r.span.x1; i++) {
+              const col = layout.cols[i];
+              const x0 = Math.max(col.x, i === r.span.x0 ? r.x + 14 + (measure ? measure(p.name, `400 11px ${FONT}`) : p.name.length * 6.2) : r.x), x1 = Math.min(col.x + col.w, r.x + r.w);
+              text((x0 + x1) / 2, y, amt(amounts.find(a => a.key === layout.xKeys[i])), { size: 11, fill: C.ink, anchor: 'middle' });
+            }
+          } else text(r.x + 10, y, fit(p.name + '  ' + amounts.map(amt).join(' · '), r.w - 20, 11, 400, 1, measure)[0], { size: 11, fill: C.ink });
+          y += 20;
+          continue;
+        }
         const shown = p.type === 'checkbox' ? (v ? '✓' : '—') : M.isEmpty(v) ? '—' : p.type === 'tags' ? v.join(', ') : p.type === 'number' && !M.isRange(v) ? fmt(v) : Q.display(p, v);
         text(r.x + 10, y, fit(p.name + '  ' + shown, r.w - 20, 11, 400, 1, measure)[0], { size: 11, fill: C.ink });
         y += 20;

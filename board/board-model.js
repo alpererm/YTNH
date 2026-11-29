@@ -62,6 +62,7 @@ const BoardModel = (() => {
       values: (extra.values || []).map(String), // ordered predefined values (text properties)
       colors: { ...(extra.colors || {}) }, // value key -> colour, any type
       totalSplit: !!extra.totalSplit, // number properties: split a spanning card's value across its boxes
+      per: type === 'number' && typeof extra.per === 'string' ? extra.per : null, // #108: number properties: one amount per period of this date property
       bin: BINS.includes(extra.bin) ? extra.bin : 'day' // date properties: group into day/week/month/quarter/year
     };
   }
@@ -158,6 +159,8 @@ const BoardModel = (() => {
       p.totalSplit = !!p.totalSplit;
       if (!BINS.includes(p.bin)) p.bin = 'day';
     }
+    for (const p of doc.properties) p.per = p.type === 'number' && doc.properties.some(d => d.id === p.per && d.type === 'date') ? p.per : null;
+    const perProps = new Set(doc.properties.filter(p => p.per).map(p => p.id));
     const cardIds = new Set();
     for (const c of doc.cards) {
       if (!record(c) || typeof c.id !== 'string' || cardIds.has(c.id)) fail('bad card id');
@@ -168,6 +171,14 @@ const BoardModel = (() => {
       c.notes = typeof c.notes === 'string' ? c.notes : '';
       c.links = Array.isArray(c.links) ? c.links.filter(l => record(l) && normalizeUrl(l.url)).map(l => ({ url: normalizeUrl(l.url), name: String(l.name || linkName(l.url)) })) : [];
       c.image = typeof c.image === 'string' && c.image.startsWith('data:image/') ? c.image : '';
+      // #108: amounts per period { propId: { periodKey: number } } for number properties counted per period.
+      const amounts = {};
+      if (record(c.amounts)) for (const [pid, m] of Object.entries(c.amounts)) {
+        if (!perProps.has(pid) || !record(m)) continue;
+        const kept = Object.fromEntries(Object.entries(m).filter(([, n]) => typeof n === 'number' && Number.isFinite(n)));
+        if (Object.keys(kept).length) amounts[pid] = kept;
+      }
+      if (Object.keys(amounts).length) c.amounts = amounts; else delete c.amounts;
     }
     if (!Array.isArray(doc.views)) doc.views = [];
     for (const v of doc.views) {
@@ -241,6 +252,8 @@ const BoardModel = (() => {
     const c = card(doc, cardId), p = prop(doc, propId);
     if (!c || !p) return;
     c.values[p.id] = normalize(p.type, raw);
+    // A value typed for the whole card replaces its amounts per period (#108).
+    if (c.amounts?.[p.id]) { delete c.amounts[p.id]; if (!Object.keys(c.amounts).length) delete c.amounts; }
   }
   function deleteCards(doc, ids) {
     const gone = new Set(ids);
@@ -279,14 +292,38 @@ const BoardModel = (() => {
       p.colors = {};
       p.default = normalize(p.type, from === 'tags' ? p.default.join(', ') : p.default);
       for (const v of doc.views) if (v.total === p.id && p.type !== 'number') v.total = null;
+      if (p.type !== 'number') setPer(doc, p, null);
+      if (p.type !== 'date') for (const q of doc.properties) if (q.per === p.id) setPer(doc, q, null);
     }
     if (patch.default !== undefined) p.default = normalize(p.type, patch.default);
     if (patch.values !== undefined) p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
     if (patch.colors !== undefined) p.colors = { ...patch.colors };
     if (patch.totalSplit !== undefined) p.totalSplit = !!patch.totalSplit;
+    if (patch.per !== undefined) setPer(doc, p, p.type === 'number' && prop(doc, patch.per)?.type === 'date' ? patch.per : null);
     if (patch.bin !== undefined && BINS.includes(patch.bin)) { p.bin = patch.bin; p.colors = {}; }
   }
+  // #108: counts a number property per period of a date property (or not, with null). Amounts entered
+  // for another date property no longer fit, so they go; each card keeps their sum as its value.
+  function setPer(doc, p, per) {
+    if ((p.per || null) === per) return;
+    p.per = per;
+    for (const c of doc.cards) if (c.amounts?.[p.id]) { delete c.amounts[p.id]; if (!Object.keys(c.amounts).length) delete c.amounts; }
+  }
+  // Sets a card's amount for one period; the card's value becomes the sum of its amounts.
+  function setAmount(doc, cardId, propId, key, raw) {
+    const c = card(doc, cardId), p = prop(doc, propId);
+    if (!c || !p || !p.per) return;
+    const n = normalize('number', raw);
+    const m = { ...(c.amounts?.[p.id] || {}) };
+    if (n === null) delete m[key]; else m[key] = n;
+    const list = Object.values(m);
+    if (list.length) (c.amounts ||= {})[p.id] = m;
+    else if (c.amounts) { delete c.amounts[p.id]; if (!Object.keys(c.amounts).length) delete c.amounts; }
+    c.values[p.id] = list.length ? list.reduce((a, b) => a + b, 0) : null;
+  }
   function deleteProperty(doc, propId) {
+    for (const q of doc.properties) if (q.per === propId) setPer(doc, q, null);
+    for (const c of doc.cards) if (c.amounts?.[propId]) { delete c.amounts[propId]; if (!Object.keys(c.amounts).length) delete c.amounts; }
     if (doc.properties[0].id === propId) throw Error('The title property cannot be deleted.');
     doc.properties = doc.properties.filter(p => p.id !== propId);
     for (const c of doc.cards) delete c.values[propId];
@@ -487,7 +524,7 @@ const BoardModel = (() => {
     renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,
     markSaved, isModified, revertView, saveViewAs,
     linkName, normalizeUrl, addLink, removeLink, setImage,
-    DASHES, SIDES, setConnectionSides, moveConnectionEnd, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
+    DASHES, SIDES, setConnectionSides, moveConnectionEnd, setAmount, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
     addConnectionType, updateConnectionType, deleteConnectionType
   };
 })();

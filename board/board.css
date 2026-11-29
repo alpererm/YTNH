@@ -92,6 +92,13 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .card .field { display: flex; gap: 5px; font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; }
 .card .field .k { opacity: .6; flex: none; }
 .card .field .v { overflow: hidden; text-overflow: ellipsis; }
+/* #108: amounts per period, each under its column */
+.card .field .v.periods { flex: 1; height: 18px; }
+.card .field .v.periods > span { position: absolute; text-align: center; font-variant-numeric: tabular-nums; }
+.amounts { display: grid; gap: 4px; }
+.amount { display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; align-items: center; }
+.amount .k { font-size: 12px; }
+.amount.stray { grid-template-columns: 1fr 1fr auto; opacity: .7; }
 .card .tag { background: #0000000f; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
 .card .thumb { position: absolute; right: 8px; top: 8px; width: 38px; height: 38px; object-fit: cover; border-radius: 5px; box-shadow: 0 0 0 1px #0000001a; pointer-events: none; }
 .card:has(.thumb) .title { padding-right: 42px; }

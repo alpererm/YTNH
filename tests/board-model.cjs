@@ -431,6 +431,44 @@ test('#102 moving an end of an arrow to another card or side', () => {
   assert.equal(k.to, c);
 });
 
+test('#108 amounts per period: a card gets one amount per year its dates cover; totals count them per year', () => {
+  const doc = M.blank();
+  const due = M.addProperty(doc, 'Due', 'date'), cost = M.addProperty(doc, 'Cost', 'number');
+  M.updateProperty(doc, due.id, { bin: 'year' });
+  M.updateProperty(doc, cost.id, { per: due.id });
+  assert.equal(M.prop(doc, cost.id).per, due.id);
+  const c = M.addCard(doc, { [due.id]: { from: '2026-03-01', to: '2028-06-30' }, title: 'Project' });
+  const other = M.addCard(doc, { [due.id]: '2027-05-05', [cost.id]: 7 });
+  assert.deepEqual(Q.periodAmounts(doc, cost, c).map(a => a.key), ['2026', '2027', '2028']);
+  M.setAmount(doc, c.id, cost.id, '2026', '100');
+  M.setAmount(doc, c.id, cost.id, '2027', 50);
+  M.setAmount(doc, c.id, cost.id, '2028', 25);
+  assert.equal(c.values[cost.id], 175, 'the card value is the sum');
+  const view = M.activeView(doc);
+  Object.assign(view, { x: due.id, y: null, total: cost.id });
+  const t = Q.totals(doc, view, doc.cards);
+  assert.deepEqual([t.cols['2026'], t.cols['2027'], t.cols['2028']], [100, 57, 25], 'each year counts its own amount');
+  assert.equal(t.all, 182);
+  // Status as columns: the card counts its sum.
+  view.x = doc.properties[1].id;
+  assert.equal(Q.totals(doc, view, doc.cards).cols.todo, 182);
+  // Clearing an amount, typing one value for the whole card, saving and loading.
+  M.setAmount(doc, c.id, cost.id, '2028', '');
+  assert.equal(c.values[cost.id], 150);
+  const back = M.validate(JSON.parse(JSON.stringify(doc)));
+  assert.deepEqual(back.cards.find(x => x.id === c.id).amounts, { [cost.id]: { 2026: 100, 2027: 50 } });
+  M.setValue(doc, c.id, cost.id, 30);
+  assert.equal(c.amounts, undefined, 'one value for the whole card replaces the amounts');
+  // Counting per another date property drops amounts that no longer fit.
+  M.setAmount(doc, c.id, cost.id, '2026', 9);
+  M.updateProperty(doc, cost.id, { per: null });
+  assert.equal(c.amounts, undefined);
+  assert.equal(c.values[cost.id], 9);
+  M.updateProperty(doc, cost.id, { per: due.id });
+  M.deleteProperty(doc, due.id);
+  assert.equal(M.prop(doc, cost.id).per, null, 'deleting the date property turns it off');
+});
+
 test('arrows: model keeps them consistent', () => {
   const doc = M.sample();
   const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;
