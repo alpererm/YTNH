@@ -1,0 +1,422 @@
+{
+ "A bold toggle no selection": [
+  {
+   "blocks": [
+    "p:a bold plain"
+   ],
+   "md": "a** bold** plain"
+  },
+  {
+   "blocks": [
+    "p:a bold plain"
+   ],
+   "md": "a** bold** plain"
+  }
+ ],
+ "A2 bold toggle no selection, no leading space": [
+  {
+   "blocks": [
+    "p:a bold plain"
+   ],
+   "md": "a **bold** plain"
+  },
+  {
+   "blocks": [
+    "p:a bold plain"
+   ],
+   "md": "a **bold** plain"
+  }
+ ],
+ "B literal 2*3*4": [
+  {
+   "blocks": [
+    "p:234 = 24"
+   ],
+   "md": "2*3*4 = 24"
+  },
+  {
+   "blocks": [
+    "p:234 = 24"
+   ],
+   "md": "2*3*4 = 24"
+  }
+ ],
+ "C list then paragraph": [
+  {
+   "blocks": [
+    "ul:a",
+    "ul:b",
+    "p:p"
+   ],
+   "md": "- a\n- b\np"
+  },
+  {
+   "blocks": [
+    "ul:a",
+    "ul:b",
+    "p:p"
+   ],
+   "md": "- a\n- b\np"
+  }
+ ],
+ "D quote then paragraph": [
+  {
+   "blocks": [
+    "quote:a",
+    "quote:b",
+    "p:p"
+   ],
+   "md": "> a\n> b\np"
+  },
+  {
+   "blocks": [
+    "quote:a",
+    "quote:b",
+    "p:p"
+   ],
+   "md": "> a\n> b\np"
+  }
+ ],
+ "E paste into code block": [
+  {
+   "blocks": [
+    "code:x\n**y**\n- z\n\\`\\`\\`"
+   ],
+   "md": "```\nx\n**y**\n- z\n\\`\\`\\`"
+  },
+  {
+   "blocks": [
+    "code:x\n**y**\n- z\n\\`\\`\\`"
+   ],
+   "md": "```\nx\n**y**\n- z\n\\`\\`\\`"
+  }
+ ],
+ "E2 paste one line into code block": [
+  {
+   "blocks": [
+    "code:x **y**"
+   ],
+   "md": "```\nx **y**\n```"
+  },
+  {
+   "blocks": [
+    "code:x **y**"
+   ],
+   "md": "```\nx **y**\n```"
+  }
+ ],
+ "E3 paste two lines into code block (no leading newline)": [
+  {
+   "blocks": [
+    "code:xy1\ny2\n\\`\\`\\`"
+   ],
+   "md": "```\nxy1\ny2\n\\`\\`\\`"
+  },
+  {
+   "blocks": [
+    "code:xy1\ny2\n\\`\\`\\`"
+   ],
+   "md": "```\nxy1\ny2\n\\`\\`\\`"
+  }
+ ],
+ "F paste list into empty note": [
+  {
+   "blocks": [
+    "p:\n",
+    "ul:a",
+    "ul:b",
+    "ul:c"
+   ],
+   "md": "\n- a\n- b\n- c"
+  },
+  {
+   "blocks": [
+    "p:\n",
+    "ul:a",
+    "ul:b",
+    "ul:c"
+   ],
+   "md": "\n- a\n- b\n- c"
+  }
+ ],
+ "G type after embed at end": [
+  {
+   "blocks": [
+    "p:intro",
+    "p:\n",
+    "p:↳ \n Emb\nemb body\nEdit source",
+    "p:tail"
+   ],
+   "md": "intro\n\n![[@{4c7c7668-d6eb-4b6c-9fc9-9297328c8221}]]\ntail"
+  },
+  {
+   "blocks": [
+    "p:intro",
+    "p:\n",
+    "p:↳ \n Emb\nemb body\nEdit source",
+    "p:tail"
+   ],
+   "md": "intro\n\n![[@{8817faae-cb50-4225-b0ca-6abc878eb023}]]\ntail"
+  }
+ ],
+ "H a < b and c > d": [
+  {
+   "created": 1,
+   "blocks": [
+    "p:if a b and c d ok"
+   ],
+   "md": "if a <span data-inline-todo=\"94669676-a174-4b29-9dd3-882b56891fa2\" data-occurrence=\"f4d1e3d4-2ea6-4974-a46f-a752e107ffe1\">b and c</span> d ok"
+  },
+  {
+   "created": 1,
+   "blocks": [
+    "p:if a b and c d ok"
+   ],
+   "md": "if a <span data-inline-todo=\"91a46d85-25a5-4dba-beb7-3289038129a3\" data-occurrence=\"9d373e73-b640-42f5-9dbf-2ba1e5abac36\">b and c</span> d ok"
+  }
+ ],
+ "H2 x<y and y>z (no spaces)": [
+  {
+   "created": 0,
+   "blocks": [
+    "p:when x<y and y>z"
+   ],
+   "md": "when x<y and y>z"
+  },
+  {
+   "created": 0,
+   "blocks": [
+    "p:when x<y and y>z"
+   ],
+   "md": "when x<y and y>z"
+  }
+ ],
+ "I source edit round trip": [
+  {
+   "v": "",
+   "after": {
+    "blocks": [
+     "p:a b"
+    ],
+    "md": "**a** b"
+   },
+   "afterUndo": ""
+  },
+  {
+   "v": "",
+   "after": {
+    "blocks": [
+     "p:a b"
+    ],
+    "md": "**a** b"
+   },
+   "afterUndo": ""
+  }
+ ],
+ "J undo/redo 14 ops": [
+  {
+   "final": "Hello\n- a\n    - b\n**x**\n# H\nend",
+   "empty": "",
+   "back": "Hello\n- a\n    - b\n**x**\n# H\nend",
+   "distinctUndoStates": 18
+  },
+  {
+   "final": "Hello\n- a\n    - b\n**x**\n# H\nend",
+   "empty": "",
+   "back": "Hello\n- a\n    - b\n**x**\n# H\nend",
+   "distinctUndoStates": 18
+  }
+ ],
+ "K undo caret": [
+  {
+   "text": "second line",
+   "offset": 11,
+   "active": "richEditor"
+  },
+  {
+   "text": "second line",
+   "offset": 11,
+   "active": "richEditor"
+  }
+ ],
+ "L switch item by clicking Outline mid-typing": [
+  "unsaved words",
+  "unsaved words"
+ ],
+ "M title keys": [
+  {
+   "enter": "richEditor",
+   "backspace": "editorTitle",
+   "up": "editorTitle",
+   "title": "Editor test"
+  },
+  {
+   "enter": "richEditor",
+   "backspace": "editorTitle",
+   "up": "editorTitle",
+   "title": "Editor test"
+  }
+ ],
+ "N narrow 520": [
+  [
+   {
+    "label": "Properties",
+    "right": 553
+   },
+   {
+    "label": "Outline",
+    "right": 587
+   },
+   {
+    "label": "Files",
+    "right": 621
+   },
+   {
+    "label": "Details",
+    "right": 655
+   }
+  ],
+  [
+   {
+    "label": "Properties",
+    "right": 553
+   },
+   {
+    "label": "Outline",
+    "right": 587
+   },
+   {
+    "label": "Files",
+    "right": 621
+   },
+   {
+    "label": "Details",
+    "right": 655
+   }
+  ]
+ ],
+ "N2 narrow 700": [
+  [],
+  []
+ ],
+ "O divider two backspaces": [
+  {
+   "m1": "a\n\n---\nb",
+   "m2": "a\n\n---"
+  },
+  {
+   "m1": "a\n\n---\nb",
+   "m2": "a\n\n---"
+  }
+ ],
+ "P state after replace-all in link then set": [
+  {
+   "m": "[cow](https://cat.test)",
+   "m2": "fresh content"
+  },
+  {
+   "m": "[cow](https://cat.test)",
+   "m2": "fresh content"
+  }
+ ],
+ "P2 replace-all via button then Escape": [
+  {
+   "m": "[cow](https://cat.test) cow",
+   "barVisible": true,
+   "active": ""
+  },
+  {
+   "m": "[cow](https://cat.test) cow",
+   "barVisible": true,
+   "active": ""
+  }
+ ],
+ "Q ArrowDown at end of last code block": [
+  {
+   "down": "```\nxafter\n```",
+   "right": "```\nxR\n```"
+  },
+  {
+   "down": "```\nxafter\n```",
+   "right": "```\nxR\n```"
+  }
+ ],
+ "R document outline": [
+  [
+   "BUTTON.:One",
+   "BUTTON.current:Two"
+  ],
+  [
+   "BUTTON.:One",
+   "BUTTON.current:Two"
+  ]
+ ],
+ "S IME composition": [
+  {
+   "blocks": [
+    "p:a日本"
+   ],
+   "md": "a日本"
+  },
+  {
+   "blocks": [
+    "p:a日本"
+   ],
+   "md": "a日本"
+  }
+ ],
+ "T Enter keeps indent in code": [
+  "```\n    x\ny\n```",
+  "```\n    x\ny\n```"
+ ],
+ "U underscore italic": [
+  {
+   "blocks": [
+    "p:an _ital_ word"
+   ],
+   "md": "an _ital_ word"
+  },
+  {
+   "blocks": [
+    "p:an _ital_ word"
+   ],
+   "md": "an _ital_ word"
+  }
+ ],
+ "V Mod+K dialog on selection": [
+  {
+   "vis": true,
+   "md": "a [bc](https://k.test) d"
+  },
+  {
+   "vis": true,
+   "md": "a [bc](https://k.test) d"
+  }
+ ],
+ "W select-all delete then type": [
+  {
+   "blocks": [
+    "h1:fresh"
+   ],
+   "md": "# fresh"
+  },
+  {
+   "blocks": [
+    "h1:fresh"
+   ],
+   "md": "# fresh"
+  }
+ ],
+ "X long note typing latency": [
+  {
+   "loadMs": 84,
+   "msPerKey": 90,
+   "findMs": 226
+  },
+  {
+   "loadMs": 64,
+   "msPerKey": 89.85,
+   "findMs": 191
+  }
+ ]
+}

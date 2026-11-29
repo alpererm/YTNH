@@ -31,20 +31,50 @@ function serializeInline(node){
   if(tag==="BR")return "\n";
   return inner;
 }
+// Long notes: each block's Markdown is kept until something inside that block changes, so a keystroke
+// re-serializes one paragraph instead of the whole note. A MutationObserver marks changed blocks.
+let blockMarkdownCache=new WeakMap(),blockMarkdownObserver=null,blockMarkdownRoot=null;
+function trackBlockMarkdown(root){
+ if(blockMarkdownRoot===root)return true;
+ if(typeof MutationObserver!=='function'||!root)return false;
+ blockMarkdownObserver?.disconnect();blockMarkdownCache=new WeakMap();blockMarkdownRoot=root;
+ blockMarkdownObserver=new MutationObserver(forgetChangedBlocks);
+ blockMarkdownObserver.observe(root,{subtree:true,childList:true,characterData:true,attributes:true});return true;
+}
+function forgetChangedBlocks(records){
+ for(const record of records){
+   let n=record.target.nodeType===Node.TEXT_NODE?record.target.parentElement:record.target;
+   while(n&&n.parentElement&&n.parentElement!==blockMarkdownRoot)n=n.parentElement;
+   if(n&&n!==blockMarkdownRoot)blockMarkdownCache.delete(n);
+ }
+}
 function editorHTMLToMarkdown(e=$("richEditor")){
   const parts=[];
   const nodes=[...e.childNodes];
+  const cached=e===$("richEditor")&&trackBlockMarkdown(e);
+  if(cached)forgetChangedBlocks(blockMarkdownObserver.takeRecords());
   for(let idx=0;idx<nodes.length;idx++){
     const n=nodes[idx];
     if(n.nodeType===Node.TEXT_NODE){parts.push(n.nodeValue||"");continue}
+    // A divider depends on the block above it and a checklist on its checkbox's state, so those are always redone.
+    const kind=n.dataset?.mdblock||"p",reuse=cached&&kind!=="hr"&&kind!=="check"&&n.dataset?.autoLine===undefined;
+    if(reuse&&blockMarkdownCache.has(n)){parts.push(blockMarkdownCache.get(n));continue}
+    const before=parts.length;
+    serializeEditorBlock(n,parts);
+    if(reuse&&parts.length===before+1)blockMarkdownCache.set(n,parts[before]);
+  }
+  return parts.join("\n");
+}
+function serializeEditorBlock(n,parts){
+  {
     // The editor's own empty line after a trailing link/embed (#62) isn't part of the note until used.
-    if(n.dataset?.autoLine!==undefined&&!n.textContent.replace(/\u200b/g,'').trim())continue;
+    if(n.dataset?.autoLine!==undefined&&!n.textContent.replace(/\u200b/g,'').trim())return;
     const block=n.dataset?.mdblock||"p";
-    if(block==="image" && managedImageLine(n.dataset.imageSource||'')){const image=managedImageLine(n.dataset.imageSource),caption=n.querySelector("figcaption"),width=parseFloat(n.querySelector("figure")?.style.width)||image.width;parts.push(width!==image.width||caption&&caption.textContent!==image.caption?imageSource({...image,width,caption:caption?.textContent??image.caption}):n.dataset.imageSource);continue}
-    if(block==="code"){parts.push(n.textContent.replace(/\u200b/g,""));continue}
-    if(block==="table"){parts.push(tableMarkdown(n));continue}
+    if(block==="image" && managedImageLine(n.dataset.imageSource||'')){const image=managedImageLine(n.dataset.imageSource),caption=n.querySelector("figcaption"),width=parseFloat(n.querySelector("figure")?.style.width)||image.width;parts.push(width!==image.width||caption&&caption.textContent!==image.caption?imageSource({...image,width,caption:caption?.textContent??image.caption}):n.dataset.imageSource);return}
+    if(block==="code"){parts.push(n.textContent.replace(/\u200b/g,""));return}
+    if(block==="table"){parts.push(tableMarkdown(n));return}
     // Directly under a line of text, "---" would turn that line into a heading in other Markdown readers.
-    if(block==="hr"){const prev=n.previousElementSibling;parts.push(prev&&(prev.dataset.mdblock||"p")==="p"&&prev.textContent.replace(/\u200b/g,"").trim()?"***":"---");continue}
+    if(block==="hr"){const prev=n.previousElementSibling;parts.push(prev&&(prev.dataset.mdblock||"p")==="p"&&prev.textContent.replace(/\u200b/g,"").trim()?"***":"---");return}
     let children=[...n.childNodes].filter(x=>!(x.nodeType===Node.ELEMENT_NODE&&(x.classList?.contains("md-check")||x.classList?.contains("md-list-marker"))));
     let inner=children.map(serializeInline).join("").replace(/\n$/,"");
     let prefix="";
@@ -56,7 +86,6 @@ function editorHTMLToMarkdown(e=$("richEditor")){
     else if(block==="check")prefix=`- [${n.querySelector(".md-check")?.checked?"x":" "}] `;
     parts.push((isEditorList(n)?n.dataset.mdindent||"":"")+prefix+(block==="check"&&n.dataset.checkHeading?(n.dataset.checkHeading==="quote"?"> ":"#".repeat(Number(n.dataset.checkHeading[1]))+" "):"")+inner);
   }
-  return parts.join("\n");
 }
 
 function editEmbeddedSource(id){
@@ -116,7 +145,7 @@ function setEditorDepth(block,depth){block.dataset.mddepth=String(depth);block.d
 function normalizeEditorLists(){
  const {records}=editorStructure();
  for(const entry of records.values()){
-   const b=entry.block;if(!isEditorList(b)){b.style.removeProperty('margin-left');b.style.removeProperty('padding-left');continue}
+   const b=entry.block;if(!isEditorList(b)){if(b.style.marginLeft||b.style.paddingLeft){b.style.removeProperty('margin-left');b.style.removeProperty('padding-left')}continue}
    if(editorListDepth(b)!==entry.depth)setEditorDepth(b,entry.depth);
    const siblings=entry.parent?entry.parent.children:entry.run.roots,index=siblings.indexOf(entry);
    let first=index;while(first>0&&siblings[first-1].block.dataset.mdblock===b.dataset.mdblock)first--;
@@ -797,7 +826,7 @@ function captureEditorSelection(){
  const state={id:selected,mode:sourceMode(),control:active?.id};
  if(active===$('editorTitle')||active===$('content'))return {...state,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection};
  const sel=window.getSelection();if(!sel?.rangeCount||!rangeBelongsToRichEditor(sel.getRangeAt(0)))return state;
- const path=node=>{const out=[];while(node&&node!==$('richEditor')){out.unshift([...node.parentNode.childNodes].indexOf(node));node=node.parentNode}return out};
+ const path=node=>{const out=[];while(node&&node!==$('richEditor')){out.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes,node));node=node.parentNode}return out};
  const r=sel.getRangeAt(0);return {...state,control:'richEditor',startPath:path(r.startContainer),start:r.startOffset,endPath:path(r.endContainer),end:r.endOffset,backward:!r.collapsed&&sel.focusNode===r.startContainer&&sel.focusOffset===r.startOffset};
 }
 function restoreEditorSelection(state){

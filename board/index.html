@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board</title>
+<link rel="stylesheet" href="board.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="logo" aria-hidden="true">▦</span><b id="docName">Board</b><span id="saveState" class="savestate"></span></div>
+  <div class="group">
+    <button id="addCard" class="primary" title="Add a card (Ctrl/⌘ I)">+ Card</button>
+    <button id="undo" title="Undo (Ctrl/⌘ Z)" aria-label="Undo">↶</button>
+    <button id="redo" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo">↷</button>
+  </div>
+  <div class="group">
+    <button id="zoomOut" title="Zoom out (Ctrl/⌘ −)" aria-label="Zoom out">−</button>
+    <button id="zoomFit" title="Fit to window (Ctrl/⌘ 0)">Fit</button>
+    <button id="zoomIn" title="Zoom in (Ctrl/⌘ +)" aria-label="Zoom in">+</button>
+  </div>
+  <div class="group">
+    <button id="fileBtn" title="Open, save, import and export">File ▾</button>
+    <button id="themeBtn" title="Light or dark theme" aria-label="Toggle theme">◐</button>
+    <button id="paneBtn" title="Show or hide the settings pane (Ctrl/⌘ .)">Pane</button>
+  </div>
+</header>
+<main class="main" id="main">
+  <div id="scroller" class="scroller" tabindex="-1"><div id="sizer" class="sizer"><div id="canvas" class="canvas"></div></div></div>
+  <div id="paneResize" class="pane-resize" title="Drag to resize"></div>
+  <aside id="pane" class="pane" aria-label="Settings"></aside>
+</main>
+<footer class="statusbar"><span id="status"></span><span id="hint" class="hint"></span></footer>
+<div id="menu" class="menu" hidden></div>
+<dialog id="dialog"></dialog>
+<script src="board-model.js"></script>
+<script src="board-query.js"></script>
+<script src="board-layout.js"></script>
+<script src="board-router.js"></script>
+<script src="board-io.js"></script>
+<script src="board-export.js"></script>
+<script src="board-storage.js"></script>
+<script src="board-ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+editor-audit.cjs: editor audit: ok 
+editor-calendar-fixes.cjs: PASS plain-click day filter, Ctrl/Command-click scheduling, faded parents, immediate completion hiding and next selection PASS plain/formatted paste caret scrolling and checklist caret boundary with functioning checkbox 
+editor-control-layout.cjs: PASS Find field alignment, available width and triple-click paragraph replacement 
+editor-first-deletion.cjs: PASS Editor First deletion, cancellation, subtree/promotion, last item, undo/redo, linked deletion and Calendar First 
+editor-focus-return.cjs: PASS shortcut focus return, unchanged document nodes, empty/paragraph/checklist/table typing, raw-text normalization and Source caret 
+editor-folding.cjs: editor folding: ok 
+editor-identity-row.cjs: PASS title/icon/indicator first-line alignment, Focus Mode document anchoring, unchanged upper controls, responsive width and text-only collapsible pins 
+editor-popovers.cjs: PASS slash menu, [[ suggestions at the caret, selection toolbar 
+editor-properties.cjs: PASS typed link/embed triggers use picker and replace trigger text PASS Source and title selection retention PASS pane-width responsive layout, direct date input, content-sized properties, dark week picker and preserved recurrence/occurrence data 
+editor-sidebar.cjs: PASS sidebar tabs, reused properties/details, H1-H6 navigation/collapse, caret preservation, floating layout, Focus Mode, Source and preference persistence 
+editor-structure.cjs: PASS moving paragraphs leaves unrelated numbered start values intact PASS deleting a nested sibling recalculates following decimal labels 35 editor structure checks passed 
+editor-surface.cjs: PASS single-click switching from body/title preserves edits; blank writing area supports empty/formatted/list documents and Focus Mode 
+editor-toprow.cjs: PASS editable header, automatic picker dates, keyboard Enter, chip location/removal, undo/redo and responsive sidebar properties 
+editor-width.cjs: PASS shared header/body width, 900px limit, borderless editor, focus/sidebar combinations and narrow window 
+code-blocks.cjs: PASS code blocks hide fences, keep Markdown and support typing shortcuts 
+copy-formatting.cjs: PASS editor copy: standard formatting, readable text and exact Markdown for YTNH (#65) 
+document-find.cjs: PASS find, formatted replacements, links, source, undo and switching 
+embed-at-end.cjs: PASS trailing embeds and links: write after, select, Backspace and Delete (#62) 
+format-palette.cjs: PASS mixed selection, caret, keyboard menu focus PASS all command entry points PASS source round trip, keyboard formats, themes and narrow viewport 
+headings.cjs: PASS headings: collapse, keyboard, drag with section, no scheduling, H key, conversions 
+heading-editing.cjs: PASS headings open, edit and rename like other items 
+heading-list-toolbars.cjs: PASS heading list selection/colours, toolbar scale and SVG icons, softer separators, scroll past end 
+image-blocks.cjs: PASS managed image reference and missing-image round trip 
+image-caption-enter.cjs: PASS image captions: visible cursor on Add/Edit caption; Enter in a caption or on a selected image continues below the image 
+image-editing.cjs: PASS occurrence-local caption, Alt text, alignment, source round trip, deletion and undo 
+image-import.cjs: PASS clipboard image insertion at caret, display, surrounding text and undo 
+inline-creation.cjs: PASS ordinary tag-name words, formatted paste, repeated creation in headings/lists/checklists, Source/reopen and protected literal syntax 
+inline-todos.cjs:     at /Users/alper/code/YTNH/tests/inline-todos.cjs:9:9 {   name: 'TimeoutError' } 
+inline-todos-edge.cjs: PASS inline literal/code safety, scheduling suggestions/Escape, contextual/global search, modifier navigation, partial copy, unlink/deletion and undo 
+item-files.cjs: PASS Files tab: matching icon, pictures and file links, stored Notes/From, library columns, dates, reveal and open 
+linked-locations.cjs: PASS linked subtree, codes, picker, selection, shared edits, grouping, calendar, movement, removal, promotion, deletion, validation and undo 
+numbered-list-start.cjs: PASS numbered lists start at the typed number and continue in sequence 
+paste-position.cjs: PASS paste position (#60), no added spaces (#64) and pasted references become links (#61) 
+source-menu.cjs: PASS header title, available writing width with reserved space, deliberate narrow-width rejection and Source/Rich round trip 
+tables.cjs: PASS table creation, navigation, multiline, structure actions, headers, special characters, Markdown roundtrip, deletion safety, history and JSON 
+tags-inline-nested.cjs: PASS tags in the text are own tags (#51); nested tags found at any level (#53) 
+writing-border.cjs: PASS borderless writing area and content in both themes, empty/long documents, narrow/wide panes, focus colors and Source scrolling 
+focus-and-alignment.cjs: PASS hidden caret, Focus Mode Esc in editor-first, row/planner alignment, Note colour, button order 

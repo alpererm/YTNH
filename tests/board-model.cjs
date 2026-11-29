@@ -1,0 +1,915 @@
+// Pure checks for the stand-alone Board (board/*.js): model, query, layout and CSV.
+// Run: node tests/board-model.cjs
+'use strict';
+const assert = require('assert/strict');
+const M = require('../board/board-model.js');
+const Q = require('../board/board-query.js');
+const L = require('../board/board-layout.js');
+const R = require('../board/board-router.js');
+const IO = require('../board/board-io.js');
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; } catch (e) { console.error('FAIL ' + name + '\n', e); process.exitCode = 1; }
+}
+const byName = (doc, name) => doc.properties.find(p => p.name === name);
+const titled = (doc, t) => doc.cards.find(c => c.values.title === t);
+
+test('normalize converts input per type', () => {
+  assert.equal(M.normalize('number', '3,5'), 3.5);
+  assert.equal(M.normalize('number', ''), null);
+  assert.equal(M.normalize('date', '20/04/2015'), '2015-04-20');
+  assert.equal(M.normalize('date', '2015-02-30'), '');
+  assert.deepEqual(M.normalize('tags', 'a, b; a'), ['a', 'b']);
+  assert.equal(M.normalize('checkbox', 'yes'), true);
+});
+
+test('sample validates and round-trips through JSON', () => {
+  const doc = M.sample();
+  const again = IO.fromJSON(IO.toJSON(doc));
+  assert.deepEqual(again, doc);
+  assert.throws(() => IO.fromJSON('{"version":99}'), /unsupported version/);
+});
+
+test('axis keys: predefined order, then extras, then empty', () => {
+  const doc = M.sample();
+  const status = byName(doc, 'Status');
+  M.addCard(doc, { title: 'x', [status.id]: 'zzz' });
+  M.addCard(doc, { title: 'y', [status.id]: '' });
+  assert.deepEqual(Q.axisKeys(status, doc.cards), ['todo', 'doing', 'done', 'blocked', 'zzz', '']);
+  const cost = byName(doc, 'Cost');
+  assert.deepEqual(Q.axisKeys(cost, doc.cards).slice(0, 3), ['0', '80', '120']);
+});
+
+test('filter text and terms', () => {
+  const doc = M.sample();
+  const status = byName(doc, 'Status'), cost = byName(doc, 'Cost');
+  const view = M.activeView(doc);
+  view.filter = { text: 'api', terms: [] };
+  assert.deepEqual(Q.visibleCards(doc, view).map(c => c.values.title), ['Build API']);
+  view.filter = { text: '', terms: [{ prop: status.id, op: 'isnot', value: 'done' }, { prop: cost.id, op: 'gt', value: '140' }] };
+  assert.deepEqual(Q.visibleCards(doc, view).map(c => c.values.title).sort(), ['Build API', 'Design login page', 'Set up CI']);
+});
+
+test('totals by column, row and box', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const t = Q.totals(doc, view, doc.cards);
+  assert.equal(t.all, 1350);
+  assert.equal(t.cols.doing, 650);
+  assert.equal(t.rows.Alice, 420);
+  assert.equal(t.boxes['doing\u0001Bob'], 500);
+});
+
+test('layout: every visible card lies inside its box and cards do not overlap', () => {
+  const doc = M.sample();
+  for (let i = 0; i < 9; i++) M.addCard(doc, { title: 'extra ' + i, [byName(doc, 'Status').id]: 'todo', [byName(doc, 'Assigned to').id]: 'Alice' });
+  const lay = L.compute(doc, M.activeView(doc));
+  const rects = [...lay.cards.values()];
+  for (const r of rects) {
+    const b = lay.boxes.get(r.box);
+    assert.ok(r.x >= b.x && r.y >= b.y && r.x + r.w <= b.x + b.w && r.y + r.h <= b.y + b.h, 'card inside its box');
+  }
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) assert.ok(!L.overlaps(rects[i], rects[j]), 'no overlap');
+});
+
+const slotX = (lay, id) => { const r = lay.cards.get(id), b = lay.boxes.get(r.box); return (r.x - b.x - b.ox) / (lay.cardW + L.G.GAP); };
+const slotY = (lay, id) => { const r = lay.cards.get(id), b = lay.boxes.get(r.box); return (r.y - b.y - b.oy) / (lay.cardH + L.G.GAP); };
+
+test('#74 manual slots are kept per axis pair and survive a swap and back', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const card = titled(doc, 'Build API');
+  M.setPosition(view, card.id, { c: 2, r: 1 });
+  let lay = L.compute(doc, view);
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [2, 1], 'sits exactly in its slot');
+  assert.ok(lay.boxes.get(lay.cards.get(card.id).box).w >= L.G.PAD * 2 + 3 * lay.cardW + 2 * L.G.GAP, 'box grows to hold the slot');
+  [view.x, view.y] = [view.y, view.x];
+  lay = L.compute(doc, view);
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [0, 0], 'no slot stored for the swapped pair: packed automatically');
+  [view.x, view.y] = [view.y, view.x];
+  lay = L.compute(doc, view);
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [2, 1]);
+});
+
+test('#74 #75 every card sits in a slot and no two cards share one or overlap', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const a = M.addCard(doc, { title: 'a', [status.id]: 'todo', [who.id]: 'Bob' });
+  const b = M.addCard(doc, { title: 'b', [status.id]: 'todo', [who.id]: 'Bob' });
+  M.setPosition(view, a.id, { c: 0, r: 0 });
+  M.setPosition(view, b.id, { c: 0, r: 0 }); // same slot asked twice
+  view.positions[M.positionKey(view)][titled(doc, 'Review copy').id] = { dx: 230, dy: 20 }; // an older pixel position
+  const lay = L.compute(doc, view);
+  const rects = [...lay.cards.values()];
+  for (const [id] of lay.cards) assert.ok(Number.isInteger(slotX(lay, id)) && Number.isInteger(slotY(lay, id)), 'on the grid');
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) assert.ok(!L.overlaps(rects[i], rects[j]), 'no overlap');
+  assert.deepEqual([slotX(lay, a.id), slotY(lay, a.id)], [0, 0]);
+  assert.notDeepEqual([slotX(lay, b.id), slotY(lay, b.id)], [0, 0], 'the second one moves to a free slot');
+  assert.deepEqual([slotX(lay, titled(doc, 'Review copy').id), slotY(lay, titled(doc, 'Review copy').id)], [1, 0], 'pixel position becomes the nearest slot');
+});
+
+test('#75 dropping onto a taken slot uses the nearest free one', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const lay = L.compute(doc, view);
+  const id = titled(doc, 'Build API').id;
+  const r = lay.cards.get(id), box = lay.boxes.get(r.box);
+  const other = M.addCard(doc, {}); void other;
+  const pos = L.slotFor(lay, box, r.x + 5, r.y + 5); // onto Build API's own slot, not moving it
+  assert.notDeepEqual(pos, { c: 0, r: 0 });
+  assert.deepEqual(L.slotFor(lay, box, r.x + 5, r.y + 5, new Set([id])), { c: 0, r: 0 }, 'its own slot is free while it moves');
+  const taken = new Set();
+  const first = L.slotFor(lay, box, r.x, r.y, new Set([id]), taken), second = L.slotFor(lay, box, r.x, r.y, new Set([id]), taken);
+  assert.notDeepEqual(first, second, 'two cards dropped together get two slots');
+});
+
+test('sorting inside boxes ignores manual slots without deleting them', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const card = titled(doc, 'Build API');
+  M.setPosition(view, card.id, { c: 2, r: 2 });
+  view.inBox = byName(doc, 'Priority').id;
+  const lay = L.compute(doc, view);
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [0, 0]);
+  assert.ok(view.positions[M.positionKey(view)][card.id]);
+});
+
+test('rename, reorder and delete properties keep views consistent', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status');
+  M.renameValue(doc, status.id, 'doing', 'in progress');
+  assert.equal(titled(doc, 'Build API').values[status.id], 'in progress');
+  assert.equal(status.values[1], 'in progress');
+  M.setValueOrder(doc, status.id, ['done', 'todo', 'in progress', 'blocked']);
+  assert.deepEqual(Q.axisKeys(status, doc.cards), ['done', 'todo', 'in progress', 'blocked']);
+  M.deleteProperty(doc, status.id);
+  assert.equal(view.x, null);
+  assert.ok(!(status.id in doc.cards[0].values));
+  assert.throws(() => M.deleteProperty(doc, 'title'));
+});
+
+test('changing a property type converts card values', () => {
+  const doc = M.sample();
+  const cost = byName(doc, 'Cost');
+  M.updateProperty(doc, cost.id, { type: 'text' });
+  assert.equal(titled(doc, 'Build API').values[cost.id], '500');
+  M.updateProperty(doc, cost.id, { type: 'number' });
+  assert.equal(titled(doc, 'Build API').values[cost.id], 500);
+});
+
+test('history undo and redo', () => {
+  let doc = M.sample();
+  const hist = M.History();
+  hist.record(doc);
+  M.deleteCards(doc, [doc.cards[0].id]);
+  assert.equal(doc.cards.length, 5);
+  doc = hist.undo(doc);
+  assert.equal(doc.cards.length, 6);
+  doc = hist.redo(doc);
+  assert.equal(doc.cards.length, 5);
+});
+
+test('CSV import (Hyper Plan sample shape), merge and export', () => {
+  const csv = 'Name,Person,Status,Priority,Duration,Due,Notes,Links\r\n' +
+    'office floor plan,Andy,done,low,4.5,20/04/2015,"Has a ""quote"", and comma",\r\n' +
+    'review staff benefits,Claire,doing,low,4.5,,,\r\n';
+  const doc = IO.importCSV(csv);
+  assert.equal(doc.properties[0].name, 'Name');
+  assert.equal(byName(doc, 'Duration').type, 'number');
+  assert.equal(byName(doc, 'Due').type, 'date');
+  assert.equal(doc.cards[0].values[byName(doc, 'Due').id], '2015-04-20');
+  assert.equal(doc.cards[0].notes, 'Has a "quote", and comma');
+  assert.deepEqual(byName(doc, 'Person').values, ['Andy', 'Claire']);
+  IO.importCSV('Name,Person,Extra\r\nnew task,Bob,1\r\n', doc);
+  assert.equal(doc.cards.length, 3);
+  assert.equal(doc.cards[2].values[byName(doc, 'Person').id], 'Bob');
+  assert.ok(byName(doc, 'Extra'));
+  const again = IO.importCSV(IO.exportCSV(doc));
+  assert.equal(again.cards.length, 3);
+  assert.equal(again.cards[0].notes, 'Has a "quote", and comma');
+  M.validate(doc);
+});
+
+// ---- Spanning cards (range values) ----
+function spanBoard() {
+  const doc = M.sample();
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  return { doc, status, who, view: M.activeView(doc) };
+}
+
+test('range values normalize: order, collapse and unsupported types', () => {
+  assert.deepEqual(M.normalize('number', { from: '5', to: '2' }), { from: 2, to: 5 });
+  assert.equal(M.normalize('date', { from: '2026-01-05', to: '2026-01-05' }), '2026-01-05');
+  assert.equal(M.normalize('text', { from: 'todo', to: '' }), 'todo');
+  assert.deepEqual(M.normalize('text', { from: 'done', to: 'todo' }), { from: 'done', to: 'todo' }, 'text keeps axis order');
+  assert.equal(M.normalize('checkbox', { from: true, to: false }), true);
+});
+
+test('a card spanning columns covers the right keys and sits in a track above single cards', () => {
+  const { doc, status, who, view } = spanBoard();
+  const c = titled(doc, 'Build API');
+  M.setValue(doc, c.id, status.id, { from: 'doing', to: 'blocked' });
+  const under = M.addCard(doc, { title: 'under', [status.id]: 'done', [who.id]: 'Bob' });
+  const lay = L.compute(doc, view);
+  const r = lay.cards.get(c.id);
+  assert.deepEqual(Q.cardKeys(status, c, lay.xKeys), ['doing', 'done', 'blocked']);
+  assert.deepEqual([r.span.x0, r.span.x1], [1, 3]);
+  const first = lay.cols[1], last = lay.cols[3];
+  const mid = col => col.x + col.w / 2;
+  assert.equal(r.x, mid(first), '#82 starts in the middle of the first cell');
+  assert.equal(r.x + r.w, mid(last), '#82 ends in the middle of the last cell');
+  assert.ok(r.w > lay.cols[2].w, 'stretches across three columns');
+  const bob = lay.rows[lay.yKeys.indexOf('Bob')];
+  assert.ok(r.y >= bob.y && r.y + r.h <= bob.y + bob.h, 'inside the Bob row');
+  assert.ok(lay.cards.get(under.id).y >= r.y + r.h, 'a single card in a covered box goes below the track');
+  assert.equal(lay.cards.get(titled(doc, 'Review copy').id).y, bob.y + L.G.PAD, 'a box the span does not cover is not pushed down');
+  assert.equal(Q.keyOf(who, c.values[who.id]), 'Bob');
+});
+
+test('spans in one row share tracks when they do not overlap, stack when they do', () => {
+  const { doc, status, who, view } = spanBoard();
+  const a = M.addCard(doc, { title: 'a', [status.id]: { from: 'todo', to: 'doing' }, [who.id]: 'Alice' });
+  const b = M.addCard(doc, { title: 'b', [status.id]: { from: 'done', to: 'blocked' }, [who.id]: 'Alice' });
+  const c = M.addCard(doc, { title: 'c', [status.id]: { from: 'doing', to: 'done' }, [who.id]: 'Alice' });
+  const lay = L.compute(doc, view);
+  const [ra, rb, rc] = [a, b, c].map(x => lay.cards.get(x.id));
+  assert.equal(ra.y, rb.y, 'a and b share a track');
+  assert.ok(rc.y > ra.y, 'c overlaps both, so it gets the next track');
+  const all = [...lay.cards.values()];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!L.overlaps(all[i], all[j]), 'no overlap');
+});
+
+test('a card spanning rows uses a lane and leaves room for single cards', () => {
+  const { doc, who, view } = spanBoard();
+  const c = titled(doc, 'Design login page');
+  M.setValue(doc, c.id, who.id, { from: 'Alice', to: 'Charlie' });
+  const lay = L.compute(doc, view);
+  const r = lay.cards.get(c.id);
+  assert.deepEqual([r.span.y0, r.span.y1], [0, 2]);
+  assert.equal(r.kind, 'down');
+  assert.ok(r.h > lay.rows[1].h, 'stretches across the middle row');
+  assert.ok(r.y > lay.rows[0].y + lay.rows[0].h / 2 - 1 && r.y + r.h < lay.rows[2].y + lay.rows[2].h / 2 + 1, 'from the middle of the first row to the middle of the last');
+  assert.deepEqual(L.check(lay), []);
+  for (const [id, rect] of lay.cards) if (id !== c.id && rect.span.x0 === 0) assert.ok(rect.x >= r.x + r.w || rect.x + rect.w <= r.x, 'cards in the column use the other cell column');
+});
+
+test('#75 spanning columns and rows: one rectangle across the shared corner, covering no other card', () => {
+  const { doc, status, who, view } = spanBoard();
+  const c = M.addCard(doc, { title: 'big', [status.id]: { from: 'todo', to: 'doing' }, [who.id]: { from: 'Alice', to: 'Bob' } });
+  const lay = L.compute(doc, view);
+  const pieces = [...lay.cards.values()].filter(r => r.card === c.id);
+  assert.equal(pieces.length, 1);
+  assert.equal(pieces[0].kind, 'rect');
+  const r = pieces[0];
+  assert.ok(r.x < lay.cols[1].x && r.x + r.w > lay.cols[1].x, 'sits across the column border');
+  assert.ok(r.y < lay.rows[1].y && r.y + r.h > lay.rows[1].y, 'sits across the row border');
+  assert.deepEqual(L.check(lay), [], 'covers no other card');
+  // Around a box that has cards of its own (in the middle of a 3×3 stretch) it becomes linked copies.
+  const big = M.addCard(doc, { title: 'huge', [status.id]: { from: 'todo', to: 'done' }, [who.id]: { from: 'Alice', to: 'Charlie' } });
+  const lay2 = L.compute(doc, view);
+  assert.ok([...lay2.cards.values()].filter(x => x.card === big.id).length > 1, 'falls back to copies');
+  assert.deepEqual(L.check(lay2), []);
+});
+
+test('totals count a spanning card fully per box, or split when the property says so', () => {
+  const { doc, status, view } = spanBoard();
+  const cost = byName(doc, 'Cost');
+  const c = titled(doc, 'Build API'); // 500, Bob
+  M.setValue(doc, c.id, status.id, { from: 'todo', to: 'done' });
+  let t = Q.totals(doc, view, doc.cards);
+  assert.equal(t.cols.todo, 300 + 80 + 500);
+  assert.equal(t.boxes['done\u0001Bob'], 500);
+  assert.equal(t.rows.Bob, 500 + 80, 'row counts it once');
+  assert.equal(t.all, 1350);
+  M.updateProperty(doc, cost.id, { totalSplit: true });
+  t = Q.totals(doc, view, doc.cards);
+  assert.ok(Math.abs(t.boxes['done\u0001Bob'] - 500 / 3) < 1e-9);
+  assert.ok(Math.abs(t.cols.todo - (380 + 500 / 3)) < 1e-9);
+});
+
+test('filters, sorting and renames handle ranges', () => {
+  const { doc, status, view } = spanBoard();
+  const c = titled(doc, 'Build API');
+  M.setValue(doc, c.id, status.id, { from: 'todo', to: 'done' });
+  view.filter = { text: '', terms: [{ prop: status.id, op: 'is', value: 'done' }] };
+  assert.ok(Q.visibleCards(doc, view).includes(c));
+  M.renameValue(doc, status.id, 'done', 'finished');
+  assert.deepEqual(c.values[status.id], { from: 'todo', to: 'finished' });
+  const due = byName(doc, 'Due');
+  M.setValue(doc, c.id, due.id, { from: '2026-12-10', to: '2026-12-01' });
+  assert.deepEqual(c.values[due.id], { from: '2026-12-01', to: '2026-12-10' });
+  view.filter = { text: '', terms: [{ prop: due.id, op: 'gt', value: '2026-12-05' }] };
+  assert.ok(Q.visibleCards(doc, view).includes(c), 'after: by the end of the range');
+});
+
+test('CSV round-trips ranges', () => {
+  const { doc, status } = spanBoard();
+  const c = titled(doc, 'Build API');
+  M.setValue(doc, c.id, status.id, { from: 'todo', to: 'done' });
+  M.setValue(doc, c.id, byName(doc, 'Due').id, { from: '2026-12-01', to: '2026-12-09' });
+  const csv = IO.exportCSV(doc);
+  assert.match(csv, /todo\.\.done/);
+  const again = IO.importCSV(csv);
+  const c2 = again.cards.find(x => x.values.title === 'Build API');
+  assert.deepEqual(c2.values[byName(again, 'Status').id], { from: 'todo', to: 'done' });
+  assert.equal(byName(again, 'Due').type, 'date');
+  assert.deepEqual(c2.values[byName(again, 'Due').id], { from: '2026-12-01', to: '2026-12-09' });
+});
+
+// ---- Date grouping ----
+test('ISO weeks, bin starts and ends, month shifts', () => {
+  assert.equal(Q.binKey('week', '2026-12-28'), '2026-W53');
+  assert.equal(Q.binKey('week', '2027-01-03'), '2026-W53');
+  assert.equal(Q.binKey('week', '2027-01-04'), '2027-W01');
+  assert.equal(Q.binStart('week', '2026-W49'), '2026-11-30');
+  assert.equal(Q.binEnd('week', '2026-W49'), '2026-12-06');
+  assert.equal(Q.binEnd('quarter', '2026-Q4'), '2026-12-31');
+  assert.equal(Q.binEnd('month', '2028-02'), '2028-02-29');
+  assert.equal(Q.shiftDate('month', '2026-01-31', 1), '2026-02-28');
+});
+
+test('a grouped date axis is a continuous timeline with readable labels', () => {
+  const doc = M.sample();
+  const due = byName(doc, 'Due');
+  M.addCard(doc, { title: 'later', [due.id]: '2027-01-20' });
+  const keys = Q.axisKeys(due, doc.cards);
+  assert.equal(keys[0], '2026-W48');
+  assert.equal(keys[keys.length - 1], '2027-W03');
+  assert.equal(keys.length, 9, 'W48–W53 of 2026 and W01–W03 of 2027, gaps included');
+  assert.equal(Q.label(due, '2026-W49'), 'W49 2026');
+  assert.equal(Q.display(due, '2026-12-02').includes('2026'), true, 'cards still show the exact date');
+  M.updateProperty(doc, due.id, { bin: 'month' });
+  assert.deepEqual(Q.axisKeys(due, doc.cards), ['2026-11', '2026-12', '2027-01']);
+});
+
+test('ranges span bins; moving keeps exact days; stretching keeps the unchanged end', () => {
+  const doc = M.sample();
+  const due = byName(doc, 'Due');
+  const view = doc.views.find(v => v.name === 'Timeline by week');
+  const lay = L.compute(doc, view);
+  const api = titled(doc, 'Build API'); // 2026-11-30 .. 2026-12-11 = W49..W50
+  const r = lay.cards.get(api.id);
+  assert.deepEqual([lay.xKeys[r.span.x0], lay.xKeys[r.span.x1]], ['2026-W49', '2026-W50']);
+  // Move one week right: both ends shift by 7 days.
+  assert.deepEqual(Q.shiftValue(due, lay.xKeys, api.values[due.id], r.span.x0, r.span.x1, 1), { from: '2026-12-07', to: '2026-12-18' });
+  // Stretch the right edge to W51: start kept, end becomes the last day of W51.
+  assert.deepEqual(Q.spanValue(due, lay.xKeys, api.values[due.id], r.span.x0, r.span.x0 + 2), { from: '2026-11-30', to: '2026-12-20' });
+  // Shrink back to one week: the exact start date stays.
+  assert.equal(Q.spanValue(due, lay.xKeys, api.values[due.id], r.span.x0, r.span.x0), '2026-11-30');
+  // A single date moved two weeks keeps its weekday.
+  assert.equal(Q.shiftValue(due, lay.xKeys, '2026-12-02', 1, 1, 2), '2026-12-16');
+  // Dropping a dateless card into a week gives it that week's Monday.
+  assert.equal(Q.keyToValue(due, '2026-W50'), '2026-12-07');
+});
+
+// ---- Arrows ----
+const hits = (a, b, r) => a.y === b.y
+  ? a.y > r.y && a.y < r.y + r.h && Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.w
+  : a.x > r.x && a.x < r.x + r.w && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.h;
+function checkRoutes(lay, routes) {
+  for (const rt of routes) {
+    const pts = rt.points;
+    for (let s = 0; s < pts.length - 1; s++) {
+      assert.ok(pts[s].x === pts[s + 1].x || pts[s].y === pts[s + 1].y, 'segments are horizontal or vertical');
+      const through = [...lay.cards].filter(([id, r]) => id !== rt.from && id !== rt.to && hits(pts[s], pts[s + 1], L.solid(r)));
+      assert.equal(through.length > 0, rt.crossing.includes(s), 'a segment is flagged exactly when it passes through a card');
+    }
+    // #86: away from every other card by at least the clearance (except where flagged as crossing).
+    for (let s = 0; s < pts.length - 1; s++) {
+      if (rt.crossing.includes(s)) continue;
+      for (const [id, r] of lay.cards) {
+        if (id === rt.from || id === rt.to || r.card === rt.from || r.card === rt.to) continue;
+        const m = R.MARGIN - 1, q = L.solid(r);
+        assert.ok(!hits(pts[s], pts[s + 1], { x: q.x - m, y: q.y - m, w: q.w + 2 * m, h: q.h + 2 * m }), 'keeps clear of other cards');
+      }
+    }
+    // #73: the piece into the target card is straight for a while, so the arrowhead sits on a line.
+    const last = Math.abs(pts[pts.length - 1].x - pts[pts.length - 2].x) + Math.abs(pts[pts.length - 1].y - pts[pts.length - 2].y);
+    if (!rt.crossing.length) assert.ok(last >= R.STUB_MIN, 'straight end of ' + last + 'px');
+    const onEdge = (p, r) => (p.x === r.x || p.x === r.x + r.w) && p.y >= r.y && p.y <= r.y + r.h || (p.y === r.y || p.y === r.y + r.h) && p.x >= r.x && p.x <= r.x + r.w;
+    assert.ok(onEdge(pts[0], L.solid(lay.cards.get(rt.from))), 'starts on the edge of its card');
+    assert.ok(onEdge(pts[pts.length - 1], L.solid(lay.cards.get(rt.to))), 'ends on the edge of its card');
+  }
+}
+
+test('arrows: model keeps them consistent', () => {
+  const doc = M.sample();
+  const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;
+  const n = doc.connections.length;
+  assert.equal(M.addConnection(doc, a, a, 'before'), null, 'no arrow to itself');
+  const k = M.addConnection(doc, a, b, 'before');
+  assert.equal(M.addConnection(doc, a, b, 'before'), k, 'no duplicate of the same type');
+  M.reverseConnection(doc, k.id);
+  assert.deepEqual([k.from, k.to], [b, a]);
+  M.deleteCards(doc, [a]);
+  assert.equal(doc.connections.length, n, 'deleting a card removes its arrows');
+  M.deleteConnectionType(doc, 'relates');
+  assert.ok(doc.connections.every(x => x.type !== 'relates'));
+  const bad = M.clone(doc);
+  bad.connections.push({ id: 'x', type: 'before', from: 'missing', to: b });
+  assert.equal(M.validate(bad).connections.length, doc.connections.length, 'dangling arrows are dropped on load');
+});
+
+test('arrows route around cards on the sample views', () => {
+  const doc = M.sample();
+  for (const v of doc.views) {
+    const lay = L.compute(doc, v);
+    const { routes, crossing } = R.route(lay, doc.connections);
+    assert.equal(routes.length, doc.connections.length);
+    assert.equal(crossing, 0, 'sample arrows never need to cross a card');
+    checkRoutes(lay, routes);
+  }
+});
+
+test('arrows on a crowded board stay out of cards', () => {
+  const doc = M.sample();
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const extra = [];
+  for (const s of status.values) for (const p of who.values) for (let i = 0; i < 3; i++) extra.push(M.addCard(doc, { title: s + p + i, [status.id]: s, [who.id]: p }));
+  for (let i = 0; i < extra.length; i += 5) M.addConnection(doc, extra[i].id, extra[(i * 7 + 11) % extra.length].id, 'before');
+  const lay = L.compute(doc, M.activeView(doc));
+  const { routes, crossing } = R.route(lay, doc.connections);
+  assert.equal(crossing, 0);
+  checkRoutes(lay, routes);
+});
+
+test('an arrow from a boxed-in card is flagged where it crosses', () => {
+  // The slot grid never packs cards this tightly, so build the layout by hand: a card with eight
+  // neighbours touching it on every side, and a far target.
+  const W = 168, H = 76, cards = new Map();
+  const rect = (id, x, y) => cards.set(id, { x, y, w: W, h: H, box: 'b', span: { x0: 0, x1: 0, y0: 0, y1: 0 }, card: id });
+  rect('center', 400, 400);
+  let n = 0;
+  for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) rect('wall' + n++, 400 + dx * W, 400 + dy * H);
+  rect('far', 1200, 1200);
+  const lay = { cards, cols: [{ key: '*', x: 0, w: 1500 }], rows: [{ key: '*', y: 0, h: 1400 }], left: 0, top: 0, width: 1500, height: 1400 };
+  const { routes, crossing } = R.route(lay, [{ id: 'k', type: 'before', from: 'center', to: 'far' }]);
+  assert.equal(crossing, 1, 'the boxed-in arrow is flagged');
+  assert.ok(routes[0].crossing.length > 0);
+});
+
+test('parallel arrows sharing a gutter get separate lanes', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const a1 = M.addCard(doc, { title: 'a1', [status.id]: 'todo', [who.id]: 'Charlie' });
+  const a2 = M.addCard(doc, { title: 'a2', [status.id]: 'todo', [who.id]: 'Charlie' });
+  const b1 = M.addCard(doc, { title: 'b1', [status.id]: 'blocked', [who.id]: 'Alice' });
+  const b2 = M.addCard(doc, { title: 'b2', [status.id]: 'blocked', [who.id]: 'Bob' });
+  doc.connections = [];
+  M.addConnection(doc, a1.id, b1.id, 'before');
+  M.addConnection(doc, a2.id, b2.id, 'before');
+  const lay = L.compute(doc, view);
+  const { routes } = R.route(lay, doc.connections);
+  const segs = rt => rt.points.slice(0, -1).map((p, s) => ({ p, q: rt.points[s + 1] }));
+  // No two arrows share any stretch of the same line.
+  for (const s1 of segs(routes[0])) for (const s2 of segs(routes[1])) {
+    const sameH = s1.p.y === s1.q.y && s2.p.y === s2.q.y && s1.p.y === s2.p.y;
+    const sameV = s1.p.x === s1.q.x && s2.p.x === s2.q.x && s1.p.x === s2.p.x;
+    const overlap = (a, b, c, d) => Math.min(Math.max(a, b), Math.max(c, d)) - Math.max(Math.min(a, b), Math.min(c, d)) > 1;
+    assert.ok(!(sameH && overlap(s1.p.x, s1.q.x, s2.p.x, s2.q.x)) && !(sameV && overlap(s1.p.y, s1.q.y, s2.p.y, s2.q.y)), 'no shared stretch');
+  }
+});
+
+test('arrows meeting the same side of a card get separate entry points', () => {
+  const doc = M.sample();
+  const lay = L.compute(doc, M.activeView(doc));
+  const { routes } = R.route(lay, doc.connections.filter(k => k.type === 'before')); // both point to Write tests
+  const ends = routes.map(rt => rt.points[rt.points.length - 1]);
+  assert.equal(routes.length, 2);
+  assert.ok(ends[0].x !== ends[1].x || ends[0].y !== ends[1].y, 'different entry points');
+  checkRoutes(lay, routes);
+});
+
+test('routing stays fast on a large board', () => {
+  const doc = M.sample();
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const cards = [];
+  for (let i = 0; i < 1500; i++) cards.push(M.addCard(doc, { title: 'c' + i, [status.id]: status.values[i % 4], [who.id]: who.values[i % 3] }));
+  for (let i = 0; i < 200; i++) M.addConnection(doc, cards[i * 7].id, cards[(i * 13 + 5) % 1500].id, 'before');
+  const lay = L.compute(doc, M.activeView(doc));
+  const t = Date.now();
+  const { routes } = R.route(lay, doc.connections);
+  const ms = Date.now() - t;
+  assert.equal(routes.length, doc.connections.length);
+  assert.ok(ms < 4000, 'routed ' + routes.length + ' arrows among 1500 cards in ' + ms + ' ms');
+  console.log('  (routing 200 arrows among 1500 cards: ' + ms + ' ms)');
+});
+
+test('#72 an arrow between facing cards with nothing in between is one straight line', () => {
+  const doc = M.sample();
+  const lay = L.compute(doc, M.activeView(doc));
+  const k = doc.connections.find(x => x.type === 'relates'); // Design login page → Fix sign-up bug, same row
+  const { routes } = R.route(lay, [k]);
+  assert.equal(routes[0].points.length, 2);
+  assert.equal(routes[0].points[0].y, routes[0].points[1].y);
+  // With a card in the way it is routed around instead.
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  M.addCard(doc, { title: 'blocker', [status.id]: 'doing', [who.id]: 'Alice' });
+  const lay2 = L.compute(doc, M.activeView(doc));
+  const r2 = R.route(lay2, [k]).routes[0];
+  assert.ok(r2.points.length > 2);
+  checkRoutes(lay2, [r2]);
+});
+
+test('#76 #77 #78 arrow sides, several arrows from one card, both-ends arrowheads', () => {
+  const doc = M.sample();
+  const lay = L.compute(doc, M.activeView(doc));
+  const api = titled(doc, 'Build API'), tests = titled(doc, 'Write tests'), review = titled(doc, 'Review copy');
+  // #77: a card that already has an outgoing arrow can get another one.
+  const before = doc.connections.length;
+  const k = M.addConnection(doc, api.id, review.id, 'before', { fromSide: 't', toSide: 'r' });
+  assert.equal(doc.connections.length, before + 1);
+  assert.deepEqual([k.fromSide, k.toSide], ['t', 'r']);
+  // #76: the route leaves from the chosen side and enters at the chosen side.
+  const rt = R.route(lay, [k]).routes[0];
+  const a = L.solid(lay.cards.get(api.id)), b = L.solid(lay.cards.get(review.id));
+  assert.equal(rt.points[0].y, a.y, 'leaves from the top');
+  assert.equal(rt.points[rt.points.length - 1].x, b.x + b.w, 'enters at the right side');
+  M.reverseConnection(doc, k.id);
+  assert.deepEqual([k.from, k.to, k.fromSide, k.toSide], [review.id, api.id, 'r', 't'], 'reversing swaps the sides too');
+  M.setConnectionSides(k, { fromSide: null });
+  assert.equal(k.fromSide, undefined, 'back to automatic');
+  const bad = M.clone(doc);
+  bad.connections[0].toSide = 'sideways';
+  assert.equal(M.validate(bad).connections[0].toSide, undefined);
+  // #78
+  M.updateConnectionType(doc, 'before', { heads: 'both' });
+  assert.equal(M.arrowType(doc, 'before').heads, 'both');
+  const X = require('../board/board-export.js');
+  assert.ok(X.toSVG(doc, M.activeView(doc)).includes('marker-start='));
+  void tests;
+});
+
+test('#83 #84 header sizes and text directions are kept per view and checked on load', () => {
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  view.headers = { colAxisH: 40, colHeadH: 120, rowAxisW: 60, rowHeadW: 200, rot: { xValues: 'v', yName: 'h' } };
+  const lay = L.compute(doc, view);
+  assert.equal(lay.top, 160);
+  assert.equal(lay.left, 260);
+  assert.equal(lay.cols[0].x, 260, 'boxes start after the resized headers');
+  const bad = M.clone(doc);
+  M.activeView(bad).headers = { colAxisH: 5, rowHeadW: 'wide', rot: { xValues: 'diagonal', yValues: 'v' } };
+  assert.deepEqual(M.activeView(M.validate(bad)).headers, { colAxisH: 18, rot: { yValues: 'v' } });
+});
+
+test('#88 saving a changed view as a new view leaves the original as it was saved', () => {
+  const doc = M.sample();
+  const original = M.activeView(doc);
+  const before = { x: original.x, y: original.y, color: original.color };
+  assert.equal(M.isModified(original), false);
+  original.y = null;
+  original.color = byName(doc, 'Status').id;
+  assert.equal(M.isModified(original), true);
+  M.setPosition(original, doc.cards[0].id, { c: 1, r: 0 }); // arranging cards is not a settings change
+  const copy = M.saveViewAs(doc, 'Status only');
+  assert.equal(doc.activeView, copy.id, 'the new view is shown');
+  assert.deepEqual([copy.y, copy.color], [null, byName(doc, 'Status').id], 'the new view has the changes');
+  assert.equal(M.isModified(copy), false);
+  assert.deepEqual({ x: original.x, y: original.y, color: original.color }, before, 'the original went back to how it was saved');
+  assert.equal(M.isModified(original), false);
+  // Save and revert.
+  copy.labels = [];
+  M.markSaved(copy);
+  copy.labels = [byName(doc, 'Cost').id];
+  M.revertView(copy);
+  assert.deepEqual(copy.labels, []);
+  const loaded = M.validate(JSON.parse(JSON.stringify(doc)));
+  assert.ok(loaded.views.every(v => !M.isModified(v)));
+});
+
+// ---- Random boards: the layout rules hold whatever the cards are ----
+function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+function randomBoard(seed) {
+  const rand = rng(seed), pick = list => list[Math.floor(rand() * list.length)], chance = p => rand() < p;
+  const doc = M.blank();
+  const status = byName(doc, 'Status');
+  M.updateProperty(doc, status.id, { values: ['a', 'b', 'c', 'd'] });
+  const who = M.addProperty(doc, 'Who', 'text', { values: ['p', 'q', 'r'] });
+  const area = M.addProperty(doc, 'Area', 'tags', { values: ['t1', 't2', 't3', 't4'] });
+  const due = M.addProperty(doc, 'Due', 'date', { bin: pick(['day', 'week', 'month']) });
+  const cost = M.addProperty(doc, 'Cost', 'number');
+  const textValue = list => chance(0.25) ? (() => { const i = Math.floor(rand() * list.length), j = Math.floor(rand() * list.length); return { from: list[Math.min(i, j)], to: list[Math.max(i, j)] }; })() : chance(0.1) ? '' : pick(list);
+  const n = 3 + Math.floor(rand() * 35);
+  for (let i = 0; i < n; i++) {
+    const day = () => '2026-' + String(1 + Math.floor(rand() * 3)).padStart(2, '0') + '-' + String(1 + Math.floor(rand() * 27)).padStart(2, '0');
+    M.addCard(doc, {
+      title: 'c' + i, [status.id]: textValue(['a', 'b', 'c', 'd']), [who.id]: textValue(['p', 'q', 'r']),
+      [area.id]: ['t1', 't2', 't3', 't4'].filter(() => chance(0.3)), [due.id]: chance(0.2) ? { from: day(), to: day() } : day(), [cost.id]: Math.floor(rand() * 9)
+    });
+  }
+  for (let i = 0; i < n / 2; i++) M.addConnection(doc, pick(doc.cards).id, pick(doc.cards).id, 'before');
+  const view = M.activeView(doc);
+  const axes = [status.id, who.id, area.id, due.id, 'arrows:before', null];
+  view.x = pick(axes); view.y = pick(axes.filter(a => a !== view.x));
+  view.inBox = chance(0.8) ? 'manual' : pick([status.id, cost.id]);
+  view.labels = chance(0.5) ? [status.id] : [];
+  if (chance(0.3)) view.total = cost.id;
+  for (const c of doc.cards) if (chance(0.3)) M.setPosition(view, c.id, { c: Math.floor(rand() * 4), r: Math.floor(rand() * 3) });
+  if (chance(0.2)) view.filter = { text: '', terms: [{ prop: status.id, op: 'isnot', value: 'a' }], match: 'all' };
+  return { doc, view };
+}
+
+test('random boards: no card ever overlaps another, every single card sits on the grid', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const { doc, view } = randomBoard(seed);
+    const lay = L.compute(doc, view);
+    const problems = L.check(lay);
+    assert.deepEqual(problems, [], 'board ' + seed + ' (' + view.x + ' × ' + view.y + '): ' + problems.slice(0, 3).join('; '));
+    // Every visible card is shown at least once.
+    for (const c of lay.visible) assert.ok([...lay.cards.values()].some(r => r.card === c.id), 'board ' + seed + ': card ' + c.values.title + ' is missing');
+  }
+});
+
+// A hairpin: a short piece between two pieces going opposite ways (the "spike" in the screenshots).
+function hairpins(rt) {
+  const p = rt.points, out = [];
+  for (let s = 0; s + 3 < p.length; s++) {
+    const d1 = { x: Math.sign(p[s + 1].x - p[s].x), y: Math.sign(p[s + 1].y - p[s].y) };
+    const d3 = { x: Math.sign(p[s + 3].x - p[s + 2].x), y: Math.sign(p[s + 3].y - p[s + 2].y) };
+    const mid = Math.abs(p[s + 2].x - p[s + 1].x) + Math.abs(p[s + 2].y - p[s + 1].y);
+    if (d1.x === -d3.x && d1.y === -d3.y && mid < 24) out.push(s);
+  }
+  return out;
+}
+
+test('random boards: arrows are orthogonal, keep clear of cards, end straight, never fold back', () => {
+  for (let seed = 1; seed <= 120; seed++) {
+    const { doc, view } = randomBoard(seed);
+    const lay = L.compute(doc, view);
+    const { routes } = R.route(lay, doc.connections);
+    for (const rt of routes) {
+      for (let s = 0; s + 1 < rt.points.length; s++) assert.ok(rt.points[s].x !== rt.points[s + 1].x || rt.points[s].y !== rt.points[s + 1].y, 'board ' + seed + ': empty segment');
+      assert.deepEqual(hairpins(rt), [], 'board ' + seed + ': hairpin in ' + JSON.stringify(rt.points));
+    }
+    try { checkRoutes(lay, routes); } catch (e) { e.message = 'board ' + seed + ': ' + e.message; throw e; }
+  }
+});
+
+test('screenshot cases: crossing stretched cards never overlap; arrows between neighbours have no spike', () => {
+  // 3rd screenshot: one card stretched across done–blocked in Alice's row, another down Alice–Charlie in
+  // the blocked column.
+  const doc = M.sample();
+  const view = M.activeView(doc);
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  M.setValue(doc, titled(doc, 'Fix sign-up bug').id, status.id, { from: 'done', to: 'blocked' });
+  const lane = M.addCard(doc, { title: 'Untitled', [status.id]: 'blocked', [who.id]: { from: 'Alice', to: 'Charlie' } });
+  const lay = L.compute(doc, view);
+  assert.deepEqual(L.check(lay), []);
+  assert.ok([...lay.cards.values()].some(r => r.card === lane.id));
+  // 1st and 2nd screenshots: an arrow to a card in the next box, with other arrows nearby.
+  const design = titled(doc, 'Design login page'), bug = titled(doc, 'Fix sign-up bug'), review = titled(doc, 'Review copy');
+  M.setValue(doc, design.id, status.id, 'doing');
+  M.setValue(doc, bug.id, status.id, 'todo');
+  M.addConnection(doc, design.id, bug.id, 'before');
+  M.addConnection(doc, review.id, bug.id, 'before');
+  M.addConnection(doc, design.id, review.id, 'relates');
+  const lay2 = L.compute(doc, view);
+  const { routes } = R.route(lay2, doc.connections);
+  for (const rt of routes) assert.deepEqual(hairpins(rt), [], JSON.stringify(rt.points));
+  checkRoutes(lay2, routes);
+});
+
+// ---- Steps along arrows, tracing, calculations ----
+function pertBoard() {
+  const doc = M.blank();
+  const dur = M.addProperty(doc, 'Days', 'number');
+  const make = (t, d) => M.addCard(doc, { title: t, [dur.id]: d });
+  const [A, B, C, D, E, F, lone] = [['A', 2], ['B', 4], ['C', 3], ['D', 5], ['E', 1], ['F', 1], ['lone', 9]].map(([t, d]) => make(t, d));
+  for (const [a, b] of [[A, B], [A, C], [B, D], [C, D], [E, F], [F, E]]) M.addConnection(doc, a.id, b.id, 'before');
+  return { doc, dur, A, B, C, D, E, F, lone };
+}
+
+test('steps along arrows: levels, labels, cycles and unconnected cards', () => {
+  const { doc, A, B, C, D, E, F, lone } = pertBoard();
+  const ax = Q.axisProp(doc, 'arrows:before');
+  assert.equal(ax.type, 'level');
+  const key = c => Q.cardKey(ax, c);
+  assert.deepEqual([A, B, C, D].map(key), ['1', '2', '2', '3']);
+  assert.deepEqual([E, F].map(key).sort(), ['1', '2'], 'a cycle is broken so both cards get a step');
+  assert.equal(key(lone), Q.EMPTY);
+  assert.deepEqual(Q.axisKeys(ax, doc.cards), ['1', '2', '3', Q.EMPTY]);
+  assert.equal(Q.label(ax, '2'), 'Step 2');
+  assert.equal(Q.keyToValue(ax, '2'), undefined, 'steps are read-only');
+  const view = M.activeView(doc);
+  view.x = 'arrows:before';
+  const lay = L.compute(doc, view);
+  assert.equal(lay.cols.length, 4);
+  assert.ok(lay.cards.get(D.id).x > lay.cards.get(B.id).x, 'later steps are further right');
+  assert.equal(M.validate(doc).views[0].x, 'arrows:before', 'a steps axis survives loading');
+  M.deleteConnectionType(doc, 'before');
+  assert.equal(view.x, null, 'deleting the arrow type clears the axis');
+});
+
+test('tracing reaches cards along arrows in both directions, up to a depth', () => {
+  const { doc, A, B, C, D, lone } = pertBoard();
+  const one = Q.reach(doc, B.id, 1);
+  assert.deepEqual([...one.keys()].sort(), [A.id, B.id, D.id].sort());
+  const all = Q.reach(doc, B.id, Infinity);
+  assert.ok(all.has(C.id) && !all.has(lone.id));
+  assert.equal(all.get(C.id), 2);
+});
+
+test('longest path: results, float and the critical path', () => {
+  const { doc, dur, A, B, C, D, E } = pertBoard();
+  const r = Q.propagate(doc, { prop: dur.id, arrows: 'before', mode: 'max', dir: 'forward' });
+  assert.deepEqual([A, B, C, D].map(c => r.values.get(c.id)), [2, 6, 5, 11]);
+  assert.equal(r.largest, 11);
+  assert.equal(r.float.get(C.id), 1);
+  assert.deepEqual([...r.critical].sort(), [A.id, B.id, D.id].sort());
+  assert.equal(r.criticalArrows.size, 2, 'A→B and B→D');
+  assert.equal(r.values.get(E.id), Infinity, 'cards in a cycle are ∞');
+  assert.equal(r.cycles, 2);
+});
+
+test('roll-up sum against the arrows, and shortest path', () => {
+  const doc = M.blank();
+  const cost = M.addProperty(doc, 'Cost', 'number');
+  const P = M.addCard(doc, { title: 'project', [cost.id]: 0 });
+  const X = M.addCard(doc, { title: 'x', [cost.id]: 10 });
+  const Y = M.addCard(doc, { title: 'y', [cost.id]: 5 });
+  const Z = M.addCard(doc, { title: 'z', [cost.id]: 1 });
+  for (const [a, b] of [[P, X], [P, Y], [X, Z]]) M.addConnection(doc, a.id, b.id, 'before'); // parent → part
+  const sum = Q.propagate(doc, { prop: cost.id, arrows: 'before', mode: 'sum', dir: 'backward' });
+  assert.equal(sum.values.get(X.id), 11);
+  assert.equal(sum.values.get(P.id), 16);
+  const min = Q.propagate(doc, { prop: cost.id, arrows: 'before', mode: 'min', dir: 'forward' });
+  assert.equal(min.values.get(Z.id), 11);
+  assert.equal(Q.propagate(doc, { prop: 'nope', arrows: 'before', mode: 'max', dir: 'forward' }), null);
+});
+
+// ---- Relative dates and any/all ----
+test('relative date conditions and matching any or all', () => {
+  const doc = M.blank();
+  const due = M.addProperty(doc, 'Due', 'date');
+  const today = Q.period('today')[0];
+  const d = n => Q.shiftDate('day', today, n);
+  const make = (t, v) => M.addCard(doc, { title: t, [due.id]: v });
+  const past = make('past', d(-3)), now = make('now', today), soon = make('soon', d(5)), later = make('later', d(30));
+  const span = make('span', { from: d(-10), to: d(2) }), none = make('none', '');
+  const view = M.activeView(doc);
+  const show = (...terms) => { view.filter = { text: '', terms, match: view.filter.match }; return Q.visibleCards(doc, view).map(c => c.values.title).sort(); };
+  view.filter.match = 'all';
+  assert.deepEqual(show({ prop: due.id, op: 'overdue' }), ['past']);
+  assert.deepEqual(show({ prop: due.id, op: 'today' }), ['now', 'span']);
+  assert.deepEqual(show({ prop: due.id, op: 'next7' }), ['now', 'soon', 'span']);
+  assert.deepEqual(show({ prop: due.id, op: 'last7' }), ['now', 'past', 'span']);
+  assert.ok(!show({ prop: due.id, op: 'thismonth' }).includes('none'));
+  view.filter.match = 'any';
+  assert.deepEqual(show({ prop: due.id, op: 'overdue' }, { prop: due.id, op: 'empty' }), ['none', 'past']);
+  view.filter.match = 'all';
+  assert.deepEqual(show({ prop: due.id, op: 'overdue' }, { prop: due.id, op: 'empty' }), []);
+  assert.equal(M.validate(doc).views[0].filter.match, 'all');
+  void [later, soon];
+});
+
+// ---- Links and images ----
+test('links: safe schemes only, names, search, CSV round trip; images are data URLs', () => {
+  const doc = M.sample();
+  const c = titled(doc, 'Build API');
+  assert.equal(M.normalizeUrl('javascript:alert(1)'), '');
+  assert.equal(M.normalizeUrl('data:text/html,hi'), '');
+  assert.equal(M.normalizeUrl('example.com/docs'), 'https://example.com/docs');
+  const link = M.addLink(doc, c.id, 'https://www.example.com/spec/');
+  assert.equal(link.name, 'example.com/spec');
+  assert.equal(M.addLink(doc, c.id, 'https://www.example.com/spec/'), null, 'no duplicates');
+  const view = M.activeView(doc);
+  view.filter = { text: 'example.com', terms: [], match: 'all' };
+  assert.deepEqual(Q.visibleCards(doc, view).map(x => x.values.title), ['Build API']);
+  const again = IO.importCSV(IO.exportCSV(doc));
+  assert.deepEqual(again.cards.find(x => x.values.title === 'Build API').links.map(l => l.url), ['https://www.example.com/spec/']);
+  assert.ok(!again.properties.some(p => p.name === 'Links'), 'the Links column is not a property');
+  M.setImage(doc, c.id, 'data:image/png;base64,AAAA');
+  assert.equal(c.image, 'data:image/png;base64,AAAA');
+  M.setImage(doc, c.id, 'https://example.com/x.png');
+  assert.equal(c.image, '', 'only embedded images');
+  const bad = M.clone(doc);
+  bad.cards[0].links = [{ url: 'javascript:alert(1)' }, { url: 'https://ok.example' }];
+  assert.deepEqual(M.validate(bad).cards[0].links.map(l => l.url), ['https://ok.example'], 'unsafe links are dropped on load');
+});
+
+// ---- Export ----
+test('SVG export draws every visible card, the headers and the arrows, and escapes text', () => {
+  const X = require('../board/board-export.js');
+  const doc = M.sample();
+  titled(doc, 'Build API').values.title = 'Build <API> & "docs"';
+  const view = M.activeView(doc);
+  const s = X.toSVG(doc, view);
+  assert.ok(s.startsWith('<svg') && s.endsWith('</svg>'));
+  assert.ok(s.includes('Build &lt;API&gt; &amp;') && !s.includes('<API>'), 'text is escaped');
+  for (const c of doc.cards) assert.ok(s.includes(X.fit(c.values.title, 148, 13, 600, 2)[0].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 6)), 'card ' + c.values.title);
+  assert.equal((s.match(/marker-end=/g) || []).length, doc.connections.length, 'one arrowhead per arrow');
+  view.arrows = { before: 'hide', relates: 'hide' };
+  assert.equal((X.toSVG(doc, view).match(/marker-end=/g) || []).length, 0, 'hidden arrow types are left out');
+  assert.deepEqual(X.fit('a very long title that needs wrapping into lines', 60, 13, 600, 2).length, 2);
+});
+
+// ---- Hyper Plan import ----
+test('imports a Hyper Plan .hp file: properties, cards, links, images, arrows, views', () => {
+  const png = '89504e470d0a1a0a';
+  const hp = `<!DOCTYPE hyperplan>
+<root>
+ <meta><version value="25"/></meta>
+ <view>
+  <x_property value="0"/><x_property_2 value="5"/><y_property value="3"/>
+  <background_color_property value="2"/><cell_order_property value="0"/><total_property value="0"/>
+  <property_visibility value="1,1,0,1"/>
+  <propagation_property value="4"/><propagation_connection_type value="0"/><propagation_forward value="1"/><propagation_calculation value="0"/>
+  <filter_terms><filter_term value="done" match_type="2" property="2"/></filter_terms>
+ </view>
+ <images><image value="${png}"/></images>
+ <properties>
+  <property><name value="Title"/><type value="1"/><predefined_values/></property>
+  <property><name value="Status"/><type value="1"/><default value="todo"/><predefined_values value="todo,doing,done"/>
+   <text_colors><text_color value="done" color="85%2C255%2C0"/></text_colors></property>
+  <property><name value="Who"/><type value="0"/></property>
+  <property><name value="Days"/><type value="2"/></property>
+ </properties>
+ <cards>
+  <card value="Plan%2C%20then%20build,todo,Ann,2" notes="first%20step" image="0">
+   <links><link value="https%3A%2F%2Fexample.com%2Fa" link_name="spec"/></links>
+  </card>
+  <card value="Build,doing,Ben,5" image="-1"/>
+  <card value="Ship,done,Ann,1" image="-1"/>
+ </cards>
+ <connection_types><connection_type color="59%2C59%2C59" thickness="5" style="2" name="Before"/></connection_types>
+ <connections><connection connection_type="0" start="0" end="1"/><connection connection_type="0" start="1" end="2"/></connections>
+ <stored_views><stored_view value="By%20status"><x_property value="2"/><y_property value="0"/><property_visibility value="1,0,0,0"/></stored_view></stored_views>
+</root>`;
+  const { doc, skipped } = IO.importHP(hp);
+  assert.deepEqual(doc.properties.map(p => p.name + ':' + p.type), ['Title:text', 'Status:text', 'Who:text', 'Days:number']);
+  const status = byName(doc, 'Status');
+  assert.deepEqual(status.values, ['todo', 'doing', 'done']);
+  assert.equal(status.colors.done, '#55ff00');
+  const first = doc.cards[0];
+  assert.equal(first.values.title, 'Plan, then build', 'encoded commas stay inside a value');
+  assert.equal(first.notes, 'first step');
+  assert.deepEqual(first.links, [{ url: 'https://example.com/a', name: 'spec' }]);
+  assert.ok(first.image.startsWith('data:image/png;base64,'));
+  assert.equal(doc.connections.length, 2);
+  assert.equal(doc.connectionTypes[0].dash, 'dashed');
+  assert.equal(doc.connectionTypes[0].color, '#3b3b3b');
+  const [main, stored] = doc.views;
+  assert.equal(main.x, 'arrows:' + doc.connectionTypes[0].id, 'columns by arrows');
+  assert.equal(main.y, byName(doc, 'Who').id);
+  assert.equal(main.color, status.id);
+  assert.deepEqual(main.labels, [status.id, byName(doc, 'Days').id]);
+  assert.deepEqual({ ...main.calc, prop: undefined, arrows: undefined }, { prop: undefined, arrows: undefined, mode: 'max', dir: 'forward' });
+  assert.equal(stored.name, 'By status');
+  assert.equal(stored.x, status.id);
+  assert.deepEqual(skipped, ['filters']);
+  assert.throws(() => IO.importHP('<html></html>'), /not a Hyper Plan file/);
+});
+
+// ---- Linked copies (tags axis) ----
+test('tags axis: neighbouring tags stretch, separate tags make linked copies', () => {
+  const doc = M.sample();
+  const view = doc.views.find(v => v.name === 'By area');
+  const area = byName(doc, 'Area');
+  const lay = L.compute(doc, view);
+  assert.deepEqual(lay.xKeys, ['frontend', 'backend', 'infra', 'docs']);
+  const bug = titled(doc, 'Fix sign-up bug'), api = titled(doc, 'Build API');
+  const bugPieces = [...lay.cards].filter(([, r]) => r.card === bug.id);
+  assert.equal(bugPieces.length, 2, 'frontend and infra are apart: two linked copies');
+  assert.deepEqual(bugPieces.map(([k, r]) => [k === bug.id, r.copy, r.copies]), [[true, 0, 2], [false, 1, 2]]);
+  assert.deepEqual(bugPieces.map(([, r]) => lay.xKeys[r.span.x0]), ['frontend', 'infra']);
+  const apiPieces = [...lay.cards].filter(([, r]) => r.card === api.id);
+  assert.equal(apiPieces.length, 1, 'backend and infra are neighbours: one card');
+  assert.deepEqual([apiPieces[0][1].span.x0, apiPieces[0][1].span.x1], [1, 2]);
+  const solids = [...lay.cards.values()].map(L.solid);
+  for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) assert.ok(!L.overlaps(solids[i], solids[j]), 'no overlap');
+  // Reordering the tag values joins the copies into one stretched card.
+  M.setValueOrder(doc, area.id, ['frontend', 'infra', 'backend', 'docs']);
+  assert.equal([...L.compute(doc, view).cards.values()].filter(r => r.card === bug.id).length, 1);
+  void area;
+});
+
+test('tags axis: totals per tag, moving and stretching one copy, renaming a tag', () => {
+  const doc = M.sample();
+  const view = doc.views.find(v => v.name === 'By area');
+  const area = byName(doc, 'Area'), cost = byName(doc, 'Cost');
+  view.total = cost.id;
+  const t = Q.totals(doc, view, doc.cards);
+  assert.equal(t.cols.frontend, 300 + 120);
+  assert.equal(t.cols.infra, 500 + 150 + 120, 'a card counts fully under each of its tags');
+  const keys = Q.axisKeys(area, doc.cards); // frontend, backend, infra, docs
+  const bug = titled(doc, 'Fix sign-up bug');
+  // Drag the infra copy to docs: infra is replaced by docs, frontend stays.
+  assert.deepEqual(Q.retag(area, keys, bug.values[area.id], 2, 2, 3, 3), ['frontend', 'docs']);
+  // Stretch the frontend copy right over backend: backend is added.
+  assert.deepEqual(Q.retag(area, keys, bug.values[area.id], 0, 0, 0, 1).sort(), ['backend', 'frontend', 'infra']);
+  // Into "(empty)": the dragged copy's tag is removed.
+  assert.deepEqual(Q.retag(area, keys, bug.values[area.id], 2, 2, 1, 0), ['frontend']);
+  M.renameValue(doc, area.id, 'infra', 'ops');
+  assert.deepEqual(bug.values[area.id], ['frontend', 'ops']);
+  assert.ok(area.values.includes('ops') && !area.values.includes('infra'));
+  const X = require('../board/board-export.js');
+  const svgText = X.toSVG(doc, view);
+  assert.equal((svgText.match(/Fix sign-up/g) || []).length, 2, 'export draws both copies');
+});
+
+console.log(passed + ' board checks passed' + (process.exitCode ? ', some failed' : ''));
