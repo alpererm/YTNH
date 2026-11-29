@@ -695,6 +695,18 @@ test('random boards: arrows are orthogonal, keep clear of cards, end straight, n
   }
 });
 
+test('#104 arrows sharing a card side rarely cross each other next to the card', () => {
+  // Arrows meeting the same side take its attachment points in the order they turn, so they don't cross
+  // right beside the card. A few cases remain (a straight arrow has no attachment point to move).
+  let crossings = 0;
+  for (let seed = 1; seed <= 120; seed++) {
+    const { doc, view } = randomBoard(seed);
+    const lay = L.compute(doc, view);
+    crossings += R.nearCrossings(lay, R.route(lay, doc.connections).routes);
+  }
+  assert.ok(crossings <= 6, crossings + ' crossings next to cards on 120 random boards (29 before #104)');
+});
+
 test('screenshot cases: crossing stretched cards never overlap; arrows between neighbours have no spike', () => {
   // 3rd screenshot: one card stretched across done–blocked in Alice's row, another down Alice–Charlie in
   // the blocked column.

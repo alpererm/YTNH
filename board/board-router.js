@@ -22,6 +22,7 @@ const BoardRouter = (() => {
   const PORT_OFF = 18;     // cost of an attachment point away from the middle of a side
   const PORT_USED = 260;   // cost of an attachment point another arrow already uses
   const SIDE_PEN = 400;    // cost of another side than the one chosen for the arrow
+  const HINT_PEN = 300;    // cost of another attachment point than the one a reorder pass gave the arrow (#104)
   const COST = { border: 1, inbox: 1.25, outer: 1.1, port: 1.8 }; // length multiplier per kind of line
   const MAX_POPS = 600000;
   const MAX_NODES = 250000;
@@ -134,7 +135,7 @@ const BoardRouter = (() => {
 
   // Attachment points of a card: on each side, at 50%, 30% and 70% of its length. The port node is where
   // a straight line out of that point meets the first lane at least STUB_MIN away.
-  function ports(grid, r, id, side, used) {
+  function ports(grid, r, id, side, used, hint = null) {
     const { X, Y, nx, kindX, kindY } = grid, out = [];
     const laneAfter = (arr, kinds, from, step) => {
       let i = step > 0 ? lowerIndex(arr, from) : lowerIndex(arr, from + 0.01) - 1;
@@ -153,7 +154,8 @@ const BoardRouter = (() => {
       for (const c of cands) {
         if (c.i < 0 || c.j < 0 || c.i >= nx || c.j >= grid.ny || Y[c.j] !== (c.dir < 2 ? py : Y[c.j]) || X[c.i] !== (c.dir < 2 ? X[c.i] : px)) continue;
         const key = id + SIDES[c.dir] + f;
-        const pen = (f === 0.5 ? 0 : PORT_OFF) + (used.has(key) ? PORT_USED : 0) + (side && SIDES[c.dir] !== side ? SIDE_PEN : 0);
+        // A hint (from the second pass, #104) names the point this arrow should use on its side.
+        const pen = (hint ? (f === hint ? 0 : HINT_PEN) : f === 0.5 ? 0 : PORT_OFF) + (used.has(key) && !(hint && f === hint) ? PORT_USED : 0) + (side && SIDES[c.dir] !== side ? SIDE_PEN : 0);
         out.push({ node: c.j * nx + c.i, dir: c.dir, edge: c.edge, pen, key });
       }
     }
@@ -171,7 +173,7 @@ const BoardRouter = (() => {
   function search(grid, from, to, k, occ) {
     const { X, Y, nx, ny, kindX, kindY, blocked, crossH, crossV, stamp, g, prev } = grid;
     const run = ++grid.run;
-    const starts = ports(grid, from, k.from, k.fromSide, occ.ports), goals = ports(grid, to, k.to, k.toSide, occ.ports);
+    const starts = ports(grid, from, k.from, k.fromSide, occ.ports, k.fromFrac), goals = ports(grid, to, k.to, k.toSide, occ.ports, k.toFrac);
     if (!starts.length || !goals.length) return null;
     const goalNode = new Map();
     for (const p of goals) if (!goalNode.has(p.node) || goalNode.get(p.node).pen > p.pen) goalNode.set(p.node, p);
@@ -329,6 +331,70 @@ const BoardRouter = (() => {
     return { id: k.id, type: k.type, from: k.from, to: k.to, points, ends };
   }
 
+  // #104: for each card side used by several arrows, the attachment points (30/50/70 %) in the order the
+  // arrows approach along that side. Returns route id -> { fromFrac, toFrac } where that changes anything.
+  // Counts pairs of arrows that meet the same side of a card and cross each other on their first two
+  // pieces next to it (#104).
+  function nearCrossings(layout, routes) {
+    const groups = new Map();
+    for (const rt of routes) for (const end of [0, 1]) {
+      const card = end === 0 ? rt.from : rt.to, r = layout.cards.get(card), pts = rt.points;
+      const p = end === 0 ? pts : pts.slice().reverse(), a = p[0];
+      const side = a.x === r.x + r.w ? 'r' : a.x === r.x ? 'l' : a.y === r.y + r.h ? 'b' : 't';
+      const segs = [[p[0], p[1]], [p[1], p[2]]].filter(([, b]) => b);
+      const g = card + side;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(segs);
+    }
+    const cross = ([a, b], [c, d]) => {
+      const h1 = a.y === b.y, h2 = c.y === d.y;
+      if (h1 === h2) return false;
+      const [hz, vt] = h1 ? [[a, b], [c, d]] : [[c, d], [a, b]];
+      const y = hz[0].y, x = vt[0].x;
+      return x > Math.min(hz[0].x, hz[1].x) && x < Math.max(hz[0].x, hz[1].x) && y > Math.min(vt[0].y, vt[1].y) && y < Math.max(vt[0].y, vt[1].y);
+    };
+    let n = 0;
+    for (const list of groups.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++)
+      if (list[i].some(s1 => list[j].some(s2 => cross(s1, s2)))) n++;
+    return n;
+  }
+
+  function orderPorts(routes) {
+    const groups = new Map();
+    for (const rt of routes) {
+      if (!rt.ends || rt.ends.length < 2) continue;
+      rt.ends.forEach((key, end) => {
+        const m = /^(.*)([rlbt])(0\.[357])$/.exec(key);
+        if (!m) return;
+        const [, card, side, frac] = m;
+        const p = end === 0 ? rt.points : rt.points.slice().reverse();
+        // The arrow leaves the side, turns after `dist` px and heads `dir` along the side (-1 up/left, 1 down/right).
+        // Arrows turning towards the top (left) come first, the one turning nearest the card at the top;
+        // then arrows going straight on; then those turning down (right), the one turning nearest at the bottom.
+        const across = side === 'r' || side === 'l';
+        const dist = p[1] ? Math.abs(across ? p[1].x - p[0].x : p[1].y - p[0].y) : 0;
+        const dir = p[2] ? Math.sign(across ? p[2].y - p[1].y : p[2].x - p[1].x) : 0;
+        const along = dir < 0 ? [0, dist] : dir > 0 ? [2, -dist] : [1, 0];
+        const g = card + side;
+        if (!groups.has(g)) groups.set(g, { side, members: [] });
+        groups.get(g).members.push({ id: rt.id, end, frac: +frac, along });
+      });
+    }
+    const hints = new Map();
+    for (const { members } of groups.values()) {
+      if (members.length < 2) continue;
+      const fracs = members.map(m => m.frac).sort((a, b) => a - b);
+      const ordered = members.slice().sort((a, b) => a.along[0] - b.along[0] || a.along[1] - b.along[1]);
+      if (ordered.every((m, i) => m.frac === fracs[i])) continue;
+      ordered.forEach((m, i) => {
+        const h = hints.get(m.id) || {};
+        h[m.end === 0 ? 'fromFrac' : 'toFrac'] = fracs[i];
+        hints.set(m.id, h);
+      });
+    }
+    return hints;
+  }
+
   // Records a route's stretches and attachment points, so later arrows take other lanes and points.
   function remember(occ, rt) {
     const pts = rt.points;
@@ -366,8 +432,27 @@ const BoardRouter = (() => {
     const usable = connections.filter(k => layout.cards.has(k.from) && layout.cards.has(k.to) && k.from !== k.to);
     if (!usable.length) return { routes: [], crossing: 0 };
     const index = buildIndex(layout);
-    const occ = { h: new Map(), v: new Map(), ports: new Set() };
-    const routes = usable.map(k => { const rt = routeOne(index, layout, k, occ); remember(occ, rt); return rt; });
+    const pass = list => {
+      const occ = { h: new Map(), v: new Map(), ports: new Set() };
+      return list.map(k => { const rt = routeOne(index, layout, k, occ); remember(occ, rt); return rt; });
+    };
+    let routes = pass(usable);
+    // #104: arrows meeting the same side of a card take its attachment points in the order they come
+    // from, so they don't cross right next to the card. A second pass routes them with those points.
+    if (usable.length <= 100) {
+      // A new pass can change where arrows come from, so reorder until it settles (at most three passes).
+      // Keeps the pass with the fewest such crossings.
+      let hinted = usable, best = routes, bestScore = nearCrossings(layout, routes);
+      for (let round = 0; round < 3 && bestScore; round++) {
+        const hints = orderPorts(routes);
+        if (!hints.size) break;
+        hinted = hinted.map(k => ({ ...k, ...hints.get(k.id) }));
+        routes = pass(hinted);
+        const score = nearCrossings(layout, routes);
+        if (score < bestScore) { best = routes; bestScore = score; }
+      }
+      routes = best;
+    }
     findHops(routes);
     let crossing = 0;
     for (const rt of routes) {
@@ -416,6 +501,6 @@ const BoardRouter = (() => {
     return out;
   }
 
-  return { route, pathD, runs, MARGIN, STUB_MIN };
+  return { route, pathD, runs, nearCrossings, MARGIN, STUB_MIN };
 })();
 if (typeof module !== 'undefined') module.exports = BoardRouter;
