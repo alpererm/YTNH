@@ -190,6 +190,12 @@ const BoardModel = (() => {
       // Optional settings, left out while they have their default value (so older saved views stay unchanged).
       if (record(v.hideEmpty) && (v.hideEmpty.x === true || v.hideEmpty.y === true)) v.hideEmpty = { x: v.hideEmpty.x === true, y: v.hideEmpty.y === true }; else delete v.hideEmpty;
       if (v.cardSize !== 'compact') delete v.cardSize;
+      // #115: text sizes, whole pixels from 9 to 32; left out when none is set.
+      if (record(v.fonts)) {
+        const f = {};
+        for (const k of ['axis', 'head', 'title', 'field']) if (Number.isInteger(v.fonts[k]) && v.fonts[k] >= 9 && v.fonts[k] <= 32) f[k] = v.fonts[k];
+        if (Object.keys(f).length) v.fonts = f; else delete v.fonts;
+      } else delete v.fonts;
       if (record(v.limits)) {
         const lim = {};
         for (const [k, n] of Object.entries(v.limits)) if (Number.isInteger(n) && n > 0) lim[k] = n;
@@ -319,7 +325,15 @@ const BoardModel = (() => {
       if (p.type !== 'date') for (const q of doc.properties) if (q.per === p.id) setPer(doc, q, null);
     }
     if (patch.default !== undefined) p.default = normalize(p.type, patch.default);
-    if (patch.values !== undefined) p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
+    if (patch.values !== undefined) {
+      // #114: a value without a colour of its own gets one from its place in the list; reordering keeps it.
+      const before = p.values.slice();
+      p.values = [...new Set(patch.values.map(s => String(s).trim()).filter(Boolean))];
+      if (p.type === 'text') for (const v of p.values) {
+        const was = before.indexOf(v);
+        if (was >= 0 && was !== p.values.indexOf(v) && !p.colors[v]) p.colors[v] = PALETTE[was % PALETTE.length];
+      }
+    }
     if (patch.colors !== undefined) p.colors = { ...patch.colors };
     if (patch.totalSplit !== undefined) p.totalSplit = !!patch.totalSplit;
     if (patch.deadline !== undefined) p.deadline = validDeadline(doc, p, patch.deadline);

@@ -70,6 +70,9 @@ const BoardDateField = (() => {
   }
   // A date field: shows DD/MM/YYYY, holds an ISO date as `value` and fires 'change' on itself.
   // Typing accepts D/M/YYYY or YYYY-MM-DD; the icon or Alt+↓ opens the calendar.
+  // When a Tab moved the focus last (and in which direction), for #120.
+  const lastTab = { at: 0, back: false };
+  document.addEventListener('keydown', e => { if (e.key === 'Tab') { lastTab.at = Date.now(); lastTab.back = e.shiftKey; } }, true);
   function dateField(value = '', { placeholder = 'DD/MM/YYYY', label = 'Date' } = {}) {
     const text = h('input', { type: 'text', class: 'datetext', placeholder, maxLength: 10, 'aria-label': label + ' (DD/MM/YYYY)', autocomplete: 'off' });
     const glyph = h('button', { type: 'button', class: 'dateglyph', title: 'Choose date (Alt+↓)', 'aria-label': 'Choose date', tabIndex: -1 });
@@ -89,7 +92,25 @@ const BoardDateField = (() => {
     };
     text.addEventListener('change', e => { e.stopPropagation(); if (read()) { text.value = displayDay(iso); field.dispatchEvent(new Event('change', { bubbles: true })); } else text.reportValidity(); });
     text.addEventListener('input', e => e.stopPropagation());
+    // #120: Tab and Shift+Tab move between day, month and year; past the year (or before the day) they
+    // leave the field as usual. Coming in with Tab selects the day, with Shift+Tab the year.
+    const segments = () => {
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{0,4})$/.exec(text.value);
+      if (!m) return null;
+      const a = m[1].length, b = a + 1 + m[2].length;
+      return [[0, a], [a + 1, b], [b + 1, text.value.length]];
+    };
+    const selectSegment = i => { const seg = segments(); if (seg) text.setSelectionRange(...seg[i]); };
+    text.addEventListener('focus', () => { if (Date.now() - lastTab.at < 200) requestAnimationFrame(() => selectSegment(lastTab.back ? 2 : 0)); });
     text.addEventListener('keydown', e => {
+      if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        const seg = segments();
+        if (seg) {
+          const at = text.selectionStart <= seg[0][1] ? 0 : text.selectionStart <= seg[1][1] ? 1 : 2;
+          const next = at + (e.shiftKey ? -1 : 1);
+          if (next >= 0 && next <= 2) { e.preventDefault(); e.stopPropagation(); selectSegment(next); return; }
+        }
+      }
       if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); datePopup(field); }
       else if (e.key === 'Enter' && !read()) { e.preventDefault(); e.stopPropagation(); text.reportValidity(); }
     });

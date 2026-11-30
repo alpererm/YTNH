@@ -22,15 +22,26 @@ const BoardLayout = (() => {
   const G = { PAD: 24, GAP: 44, CARD_W: 168, COL_AXIS_H: 28, COL_HEAD_H: 38, ROW_AXIS_W: 28, ROW_HEAD_W: 132, MAX_PER_ROW: 4 };
 
   // Room for the title, one line per shown property, and a line for a calculation result.
-  // Compact cards show their title on one line only.
-  const cardHeight = view => view.cardSize === 'compact' ? 34 + (view.calc ? 18 : 0) : 56 + 20 * view.labels.length + (view.calc ? 18 : 0);
+  // #115: text sizes of a view (px): property names on the axes, column and row values, card titles and
+  // the values on cards. Missing ones use these defaults.
+  const FONTS = { axis: 12, head: 13, title: 13, field: 11 };
+  const fonts = view => ({ ...FONTS, ...(view.fonts || {}) });
+  // A card fits two title lines and one line per shown value; compact cards show their title on one line.
+  // (At the default sizes: 56 px, plus 20 px per value.)
+  const cardHeight = view => {
+    const f = fonts(view), calc = view.calc ? 18 : 0;
+    if (view.cardSize === 'compact') return Math.round(17 + 1.3 * f.title) + calc;
+    return Math.round(22 + 2.6 * f.title) + view.labels.length * (Math.round(1.64 * f.field) + 2) + calc;
+  };
   // Header sizes of a view: the property name bars and the value headers can be resized.
   // #105: any of the four can be hidden (size 0): headers.hidden = { xName, xValues, yName, yValues }.
   const headerSizes = view => {
-    const hide = view.headers?.hidden || {};
+    const hide = view.headers?.hidden || {}, f = fonts(view);
+    // Headers that were not resized grow with their text size.
+    const ax = Math.max(1, f.axis / FONTS.axis), hd = Math.max(1, f.head / FONTS.head);
     return {
-      colAxisH: hide.xName ? 0 : view.headers?.colAxisH ?? G.COL_AXIS_H, colHeadH: hide.xValues ? 0 : view.headers?.colHeadH ?? G.COL_HEAD_H,
-      rowAxisW: hide.yName ? 0 : view.headers?.rowAxisW ?? G.ROW_AXIS_W, rowHeadW: hide.yValues ? 0 : view.headers?.rowHeadW ?? G.ROW_HEAD_W
+      colAxisH: hide.xName ? 0 : view.headers?.colAxisH ?? Math.round(G.COL_AXIS_H * ax), colHeadH: hide.xValues ? 0 : view.headers?.colHeadH ?? Math.round(G.COL_HEAD_H * hd),
+      rowAxisW: hide.yName ? 0 : view.headers?.rowAxisW ?? Math.round(G.ROW_AXIS_W * ax), rowHeadW: hide.yValues ? 0 : view.headers?.rowHeadW ?? Math.round(G.ROW_HEAD_W * hd)
     };
   };
   const boxKey = (xk, yk) => xk + '\u0001' + yk;
@@ -397,6 +408,6 @@ const BoardLayout = (() => {
     return problems;
   }
 
-  return { G, cardHeight, headerSizes, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
+  return { G, FONTS, fonts, cardHeight, headerSizes, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
 })();
 if (typeof module !== 'undefined') module.exports = BoardLayout;

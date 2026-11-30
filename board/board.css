@@ -64,7 +64,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 
 /* Grid */
 .axis, .colhead, .rowhead, .box, .card, .corner { position: absolute; }
-.axis { display: flex; align-items: center; justify-content: center; background: var(--head); border: 1px solid var(--grid); font-size: 12px; color: var(--muted); cursor: pointer; }
+.axis { display: flex; align-items: center; justify-content: center; background: var(--head); border: 1px solid var(--grid); font-size: var(--fs-axis, 12px); color: var(--muted); cursor: pointer; }
 .axis:hover { color: var(--accent); }
 /* Header text directions (#84) and resize handles (#83). Vertical text reads from bottom to top. */
 /* #92: header text wraps onto more lines; only what does not fit at all is cut off. */
@@ -80,7 +80,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .hresize:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .corner { display: flex; align-items: flex-end; justify-content: flex-end; padding: 6px; }
 .corner button { font-size: 12px; padding: 2px 7px; }
-.colhead, .rowhead { background: var(--head); border: 1px solid var(--grid); display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; font-size: 13px; font-weight: 600; overflow: hidden; }
+.colhead, .rowhead { background: var(--head); border: 1px solid var(--grid); display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; font-size: var(--fs-head, 13px); font-weight: 600; overflow: hidden; }
 .colhead { border-top: 0; }
 .rowhead { border-left: 0; flex-direction: column; text-align: center; }
 .colhead.draggable, .rowhead.draggable { cursor: grab; }
@@ -101,7 +101,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .frame.selected { border-style: solid; border-width: 3px; }
 .frame .frame-tab { position: absolute; left: 12px; top: -10px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; line-height: 16px; padding: 0 8px; border-radius: 8px; background: var(--panel); border: 1.5px solid var(--fc, var(--accent)); color: var(--ink); pointer-events: auto; cursor: pointer; }
 .card.framed { box-shadow: 0 0 0 2px var(--fc, var(--accent)), var(--shadow); }
-.card { background: var(--card); color: var(--ink); font-size: 13px; border-radius: 8px; box-shadow: var(--shadow); padding: 8px 10px; cursor: default; display: flex; flex-direction: column; gap: 2px; overflow: visible; border: 1px solid #00000014; }
+.card { background: var(--card); color: var(--ink); font-size: var(--fs-title, 13px); border-radius: 8px; box-shadow: var(--shadow); padding: 8px 10px; cursor: default; display: flex; flex-direction: column; gap: 2px; overflow: visible; border: 1px solid #00000014; }
 .card .field, .card .title { max-width: 100%; }
 .card.colored { color: #252722; }
 .card.colored.on-dark { color: #fff; }
@@ -110,7 +110,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .card.dragging { opacity: .85; z-index: 10; box-shadow: 0 6px 18px #0000003a; cursor: grabbing; }
 .card .title { font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; word-break: break-word; }
 .card .title[contenteditable=true] { -webkit-line-clamp: unset; display: block; overflow: auto; background: #ffffffcc; color: #252722; border-radius: 4px; outline: 2px solid var(--accent); user-select: text; cursor: text; }
-.card .field { display: flex; gap: 5px; font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; }
+.card .field { display: flex; gap: 5px; font-size: var(--fs-field, 11px); line-height: calc(var(--fs-field, 11px) * 1.64); white-space: nowrap; overflow: hidden; }
 .card .field .k { opacity: .6; flex: none; }
 .card .field .v { overflow: hidden; text-overflow: ellipsis; }
 /* #108: amounts per period, each under its column */
@@ -243,15 +243,13 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .editor .field > .name { color: var(--muted); font-size: 12px; cursor: pointer; justify-self: start; }
 .editor .field > .name:hover { color: var(--ink); text-decoration: underline; }
 .editor .field > :not(.name) { grid-column: 2; min-width: 0; }
-.editor .field > input:not([type=checkbox]), .editor .field > select, .editor .field > .inline > input, .editor .field > .inline > select, .editor .field .datetext { border-color: transparent; }
-.editor .field > input:not([type=checkbox]):is(:hover, :focus), .editor .field > select:is(:hover, :focus), .editor .field > .inline > :is(input, select):is(:hover, :focus), .editor .field .datetext:is(:hover, :focus) { border-color: var(--grid); }
+/* #117: every field you can type in or choose from shows its border */
 .editor .field > input[type=checkbox] { justify-self: start; width: 16px; height: 16px; }
 /* Long content (notes, links, image, amounts, arrows) takes the full width under its label. */
 .editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .notes-host), :has(> .inline > .muted:not([hidden]))) { grid-template-columns: 1fr; }
 .editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .term), :has(> .actions), :has(> img), :has(> .notes-host), :has(> .inline > .muted:not([hidden]))) > :not(.name) { grid-column: 1; }
 .editor textarea { min-height: 70px; resize: vertical; }
-.editor .titlebox { font-size: 17px; font-weight: 650; min-height: 0; height: auto; border-color: transparent; padding: 2px 6px; margin: 0 -6px; resize: none; line-height: 1.3; }
-.editor .titlebox:is(:hover, :focus) { border-color: var(--grid); }
+.editor .titlebox { font-size: 17px; font-weight: 650; min-height: 0; height: auto; padding: 4px 8px; resize: none; line-height: 1.3; }
 .editor .field:has(> .titlebox) { grid-template-columns: 1fr; }
 .editor .field:has(> .titlebox) > .name { display: none; }
 .editor .field:has(> .titlebox) > .titlebox { grid-column: 1; }
@@ -260,8 +258,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .arrowtype { display: grid; grid-template-columns: 16px 44px 1fr 84px; gap: 8px; align-items: center; min-height: 28px; }
 .arrow-sample svg { display: block; }
 .arrowtype .link { text-align: left; color: var(--ink); }
-.arrowtype select { min-height: 26px; border-color: transparent; }
-.arrowtype select:is(:hover, :focus) { border-color: var(--grid); }
+.arrowtype select { min-height: 26px; }
 
 /* Menu and dialog */
 .menu { position: fixed; z-index: 100; background: var(--panel); border: 1px solid var(--grid); border-radius: 8px; box-shadow: var(--menu-shadow); padding: 5px; min-width: 220px; }
@@ -343,3 +340,10 @@ dialog:has(.shortcuts) { width: min(640px, 94vw); }
 /* Reminder to save a board to a file */
 .reminder { color: var(--changed); white-space: nowrap; }
 .reminder button.link { padding: 0; font-size: 12px; }
+
+/* #113: value list in the property dialog, reordered by dragging the handle */
+.vrow { grid-template-columns: 18px 26px 1fr auto; }
+.vhandle { cursor: grab; color: var(--muted); text-align: center; letter-spacing: -3px; user-select: none; touch-action: none; line-height: 24px; }
+.vhandle:hover { color: var(--ink); }
+.vrow.dragging { opacity: .5; }
+.vdrop { height: 2px; background: var(--accent); border-radius: 1px; }

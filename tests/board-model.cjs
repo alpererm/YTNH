@@ -535,6 +535,21 @@ test('deadlines: late cards and arrows against the dates', () => {
   assert.deepEqual(M.prop(doc, due.id).deadline, { done: null, value: null }, 'deleting the done property keeps the deadline');
 });
 
+test('#114 reordering values keeps their colours; #115 text sizes size cards and headers', () => {
+  const doc = M.sample(), status = doc.properties.find(p => p.name === 'Status');
+  const before = Object.fromEntries(status.values.map(v => [v, Q.colorOf(status, v)]));
+  M.updateProperty(doc, status.id, { values: status.values.slice().reverse() });
+  for (const v of status.values) assert.equal(Q.colorOf(status, v), before[v], v + ' keeps its colour');
+  const v = M.activeView(doc);
+  const h0 = L.cardHeight(v), hd0 = L.headerSizes(v);
+  assert.equal(h0, 56 + 20 * v.labels.length, 'default card height unchanged');
+  v.fonts = { title: 20, field: 16, head: 26, axis: 24, bad: 99 };
+  assert.ok(L.cardHeight(v) > h0, 'bigger text, taller cards');
+  assert.ok(L.headerSizes(v).colHeadH > hd0.colHeadH && L.headerSizes(v).colAxisH > hd0.colAxisH, 'headers grow');
+  v.fonts.title = 99;
+  assert.deepEqual(M.activeView(M.validate(JSON.parse(JSON.stringify(doc)))).fonts, { axis: 24, head: 26, field: 16 }, 'sizes outside 9–32 are dropped');
+});
+
 test('arrows: model keeps them consistent', () => {
   const doc = M.sample();
   const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;

@@ -18,10 +18,8 @@ const BoardTutorial = (() => {
 • When you have tried a lesson, drag its card to the Done column.
 
 Your own boards are not touched: the tutorial is a board of its own. ≡ → Boards switches between your boards; ≡ → Start the tutorial over gives you a fresh copy of this one.`],
-    [0, 'Rename me', 1, `1. Double-click my title (or select me and press Enter or F2).
-2. Type a new title and press Enter. Esc cancels.
-
-You can also edit the title at the top of the side panel.`],
+    [0, 'Rename me', 1, `• Double-click me (or select me and press Enter): the side panel opens with my title ready to edit. Type and press Enter.
+• To rename me right here on the card instead, press F2 (or right-click → Rename). Enter keeps it, Esc cancels.`],
     [0, 'Add a card', 1, `• Double-click an empty spot in any box: a new card appears there, ready for its title.
 • Or press ${K('I')}, or the + button in the toolbar.
 
@@ -34,9 +32,11 @@ Right-click a card for the same commands.`],
     [0, 'Edit values in the side panel', 2, `With a card selected, the side panel lists all its values.
 • Values with a list (like Level) are dropdowns; "New value…" adds one to the list.
 • Dates have a calendar: click the calendar icon or press Alt+↓. Arrows move a day or a week, Page Up/Down a month, Enter picks.
+• In a date field, Tab and Shift+Tab move between day, month and year.
 • Select several cards (Shift-click or drag a frame around them) to change them all at once.`],
     [0, 'Paste a list', 1, `Copy a few lines of text (a list from an email or a note), click an empty spot in a box and paste (${K('V')}).
-Each line becomes a card in that box; bullets and numbers are left out. ${K('Z')} removes them again.`],
+Each line becomes a card in that box; bullets and numbers are left out. ${K('Z')} removes them again.
+Cells copied from a spreadsheet work too: one card per row. When the first row holds property names (Title, Level…), each column fills that property.`],
     [0, 'Notes, links and pictures', 2, `Select "Click my picture" in the Playground.
 • Its notes show web addresses as links: click one to open it, click anywhere else in the notes to edit them.
 • Click its picture (on the card or in the side panel) to see it large; a click or Esc closes it.
@@ -78,10 +78,11 @@ Grouped dates make a timeline: every week (month…) from the first to the last 
 Right-click a column header → Set a card limit…: the header then shows "cards/limit", in red when there are too many.`],
     [3, 'Sort inside boxes', 1, `Layout → In boxes: pick "Sort by Minutes" to order the cards in every box; "Manual" lets you place them yourself again.`],
 
-    [4, 'Colour by a property', 1, `Open "Colour and fields" in the side panel (click its label to unfold it).
+    [4, 'Colour by a property', 1, `Open "Colour, fields and text" in the side panel (click its label to unfold it).
 Colour by: Progress, then back to Level. Each value gets its own colour.`],
     [4, 'Choose colours', 1, `Under Colour by, click a colour square next to a value and pick another colour. "Reset colours" goes back to the defaults.`],
-    [4, 'Compact cards', 1, `"Colour and fields" → Card size: "Compact" shows titles only, so large boards fit on screen. Switch back to Normal.`],
+    [4, 'Compact cards', 1, `"Colour, fields and text" → Card size: "Compact" shows titles only, so large boards fit on screen. Switch back to Normal.`],
+    [4, 'Text sizes', 1, `"Colour, fields and text" → Text sizes: pick the size of the property names, the values in the headers, the card titles and the values on cards. Cards and headers grow to fit.`],
     [4, 'Show values on cards', 1, `"Show on cards" picks which values cards show under their title. Turn Due on, then off again.`],
 
     [5, 'Search', 1, `Type in the search field at the top of the side panel (${K('F')}). Matching cards stay, others fade.

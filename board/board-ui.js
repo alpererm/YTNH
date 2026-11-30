@@ -130,6 +130,8 @@
 
   function paint() {
     const v = view();
+    const fs = L.fonts(v);
+    for (const [k, n] of Object.entries(fs)) canvas.style.setProperty('--fs-' + k, n + 'px');
     const { G } = L, { xp, yp } = layout;
     const cull = culling(), vp = cull ? viewRect() : null;
     const seen = r => !cull || (r.x < vp.x1 && r.x + r.w > vp.x0 && r.y < vp.y1 && r.y + r.h > vp.y0);
@@ -535,7 +537,7 @@
   canvas.addEventListener('dblclick', e => {
     if (e.target.closest('[contenteditable=true],.colhead,.rowhead,.axis,[data-arrow]')) return;
     const p = toLayout(e), id = cardAt(p);
-    if (id) return editTitleInline(id);
+    if (id) return openInPane(id);
     const box = L.boxAt(layout, p.x, p.y);
     if (box) addCardInBox(box, p);
   });
@@ -581,7 +583,7 @@
     const start = toLayout(e);
     const pieces = new Map([...selected].filter(i => layout.cards.has(i)).map(i => [i, i]));
     if (layout.cards.has(piece)) pieces.set(id, piece);
-    drag = { kind: 'card', grab: id, ids: [...pieces.keys()], pieces, start, moved: false, target: null, thumb: !!e.target.closest?.('.thumb'),
+    drag = { kind: 'card', grab: id, ids: [...pieces.keys()], pieces, start, moved: false, target: null, thumb: !!e.target.closest?.('.thumb'), several: selected.size > 1,
       col: L.colIndexAt(layout, start.x), row: L.rowIndexAt(layout, start.y) };
     capture(e);
   }
@@ -830,6 +832,7 @@
     if (d.kind === 'marquee') { d.el?.remove(); renderPane(); return; }
     if (d.kind === 'connect') { if (!d.moved || cancelled) { d.layer.remove(); return; } return finishConnect(d, toLayout(e)); }
     if (d.kind === 'rewire') { if (!d.moved || cancelled) { d.layer.remove(); renderBoard(); return; } return finishRewire(d, toLayout(e)); }
+    if (d.kind === 'card' && d.several && !d.moved && !cancelled) { selected = new Set([d.grab]); renderSelection(); renderPane(); return; }
     if (d.kind === 'card' && d.thumb && !d.moved && !cancelled) { const c = M.card(doc, d.grab); if (c?.image) showImage(c.image, cardTitle(c.id)); return; }
     if (!d.moved || cancelled) { if (d.kind !== 'card' || d.moved) renderBoard(); return; }
     const p = toLayout(e);
@@ -950,6 +953,14 @@
   }
   // Renames a card on the board. Enter (or clicking elsewhere) keeps the new title; Esc cancels (#99).
   // For a card that was just created, Esc removes it again (#98), unless its title was already confirmed.
+  // Shows a card in the side panel (opening the panel if it is hidden) with its title ready to edit.
+  function openInPane(id) {
+    selected = new Set([id]); selectedArrow = null;
+    if (document.body.classList.contains('no-pane')) togglePane();
+    renderSelection(); renderPane();
+    const t = $('paneBody').querySelector('.editor .titlebox');
+    if (t) { $('paneBody').scrollTop = 0; t.focus(); t.select(); }
+  }
   function editTitleInline(id, { isNew = false } = {}) {
     const el = canvas.querySelector(`.card[data-id="${CSS.escape(id)}"] .title`);
     if (!el) return;
@@ -974,6 +985,11 @@
       if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
     el.addEventListener('blur', () => finish(true), { once: true });
+    el.addEventListener('paste', e => {
+      e.preventDefault();
+      const text = (e.clipboardData?.getData('text/plain') || '').replace(/\s+/g, ' ');
+      if (text) document.execCommand('insertText', false, text);
+    });
   }
   // ---------- keyboard: arrows move the selection; Alt+arrows move the selected cards to the next box ----------
   const ARROW_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -1020,11 +1036,11 @@
   function shortcutsDialog() {
     const m = k => modKey(k);
     const groups = [
-      ['Cards', [[m('I'), 'New card'], ['Double-click a box', 'New card there'], ['Enter or F2', 'Rename the selected card'], [m('D'), 'Duplicate'], ['Delete', 'Delete the selection'], [m('A'), 'Select all cards'], ['Esc', 'Clear the selection']]],
-      ['Moving', [['← → ↑ ↓', 'Select the next card'], ['Alt + ← → ↑ ↓', 'Move the selected cards to the next box'], ['Paste a list', 'One new card per line']]],
+      ['Cards', [[m('I'), 'New card'], ['Double-click a box', 'New card there'], ['Enter or double-click', 'Edit the card in the side panel'], ['F2', 'Rename the card in place'], [m('D'), 'Duplicate'], ['Delete', 'Delete the selection'], [m('A'), 'Select all cards'], ['Esc', 'Clear the selection']]],
+      ['Moving', [['← → ↑ ↓', 'Select the next card'], ['Alt + ← → ↑ ↓', 'Move the selected cards to the next box'], ['Paste a list or cells', 'One new card per line or row']]],
       ['Board', [[m('F'), 'Search'], ['Enter / Shift+Enter', 'Next / previous match'], [m('\\'), 'Swap columns and rows'], [m('+') + ' / ' + m('−'), 'Zoom in / out'], [m('0'), 'Fit to the window'], [m('.'), 'Show or hide the side panel']]],
       ['History and files', [[m('Z'), 'Undo'], [(isMac ? '⇧⌘' : 'Ctrl+Shift+') + 'Z', 'Redo'], [m('S'), 'Save to a file'], [m('O'), 'Open a file']]],
-      ['Dates', [['Alt + ↓', 'Open the calendar'], ['← → ↑ ↓', 'Day / week'], ['Page Up / Down', 'Month'], ['Enter', 'Pick the day']]]
+      ['Dates', [['Alt + ↓', 'Open the calendar'], ['← → ↑ ↓', 'Day / week'], ['Page Up / Down', 'Month'], ['Enter', 'Pick the day'], ['Tab / Shift+Tab', 'Day, month, year']]]
     ];
     openDialog([h('h2', {}, 'Keyboard shortcuts'),
       h('div', { class: 'shortcuts' }, groups.map(([name, rows]) => h('section', {}, h('h3', {}, name),
@@ -1346,12 +1362,36 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const list = h('div', { class: 'vlist' });
     const newValue = h('input', { placeholder: 'Add a value and press Enter' });
     const valuesBox = h('div', { class: 'form' }, h('label', {}, 'Values, in column/row order'), list, newValue);
+    // #114: a value without a colour of its own shows (and keeps) the colour of its original place.
+    const origIndex = new Map(p.values.map((v, i) => [v, i]));
+    const shownColor = val => colors[val] || (origIndex.has(val) ? M.PALETTE[origIndex.get(val) % M.PALETTE.length] : Q.colorOf({ ...p, values, colors: {} }, val)) || '#ffffff';
+    // #113: values are reordered by dragging the handle at the start of each row.
+    const dragRow = (e, i) => {
+      e.preventDefault();
+      const rows = [...list.querySelectorAll('.vrow')], row = rows[i];
+      row.classList.add('dragging');
+      const marker = h('div', { class: 'vdrop' });
+      let to = i;
+      const move = ev => {
+        to = rows.findIndex(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+        if (to < 0) to = rows.length;
+        const ref = rows[to];
+        if (ref) ref.before(marker); else list.append(marker);
+      };
+      const up = () => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+        marker.remove(); row.classList.remove('dragging');
+        const at = to > i ? to - 1 : to;
+        if (at !== i) { const [v] = values.splice(i, 1); values.splice(at, 0, v); }
+        drawValues();
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    };
     const drawValues = () => {
       list.replaceChildren(...values.map((val, i) => h('div', { class: 'vrow' },
-        h('input', { type: 'color', value: toHex(colors[val] || Q.colorOf({ ...p, values, colors: {} }, val) || '#ffffff'), title: 'Colour', oninput: e => { colors[val] = e.target.value; } }),
+        h('span', { class: 'vhandle', title: 'Drag to reorder', 'aria-label': 'Drag to reorder', onpointerdown: e => dragRow(e, i) }, '⋮⋮'),
+        h('input', { type: 'color', value: toHex(shownColor(val)), title: 'Colour', oninput: e => { colors[val] = e.target.value; } }),
         h('input', { value: val, onchange: e => { const nv = e.target.value.trim(); if (!nv || values.includes(nv)) { e.target.value = val; return; } renames.push([val, nv]); if (colors[val]) { colors[nv] = colors[val]; delete colors[val]; } values[i] = nv; drawValues(); } }),
-        h('button', { type: 'button', title: 'Move up', disabled: i === 0, onclick: () => { [values[i - 1], values[i]] = [values[i], values[i - 1]]; drawValues(); } }, '↑'),
-        h('button', { type: 'button', title: 'Move down', disabled: i === values.length - 1, onclick: () => { [values[i + 1], values[i]] = [values[i], values[i + 1]]; drawValues(); } }, '↓'),
         h('button', { type: 'button', title: 'Remove from list (cards keep their value)', onclick: () => { values.splice(i, 1); drawValues(); } }, '×'))));
       if (!values.length) list.append(h('div', { class: 'muted small' }, 'No fixed values. Columns/rows come from the values cards have.'));
     };
@@ -1414,6 +1454,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         for (const [from, to] of renames) M.renameValue(doc, id, from, to);
         M.updateProperty(doc, id, { name: name.value.trim(), type: type.value });
         const cur = M.prop(doc, id);
+        // #114: values that moved keep the colour they had.
+        if (cur.type === 'text') for (const v of values) if (!colors[v] && origIndex.has(v) && origIndex.get(v) !== values.indexOf(v)) colors[v] = shownColor(v);
         M.updateProperty(doc, id, { default: cur.type === 'date' ? defDate.value : def.value, values: cur.type === 'text' || cur.type === 'tags' ? values : [], colors: cur.type === p.type ? colors : {}, totalSplit: cur.type === 'number' && split.checked, per: cur.type === 'number' ? per.value || null : null,
           deadline: cur.type === 'date' && isDeadline.checked ? { done: doneProp.value || null, value: doneValue.value.trim() } : null });
         if (isNew) for (const c of doc.cards) c.values[id] = M.clone(cur.default);
@@ -1662,7 +1704,17 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       swatches];
 
     // Colour and what is shown on cards
-    const lookSection = fold('look', 'Colour and fields', null, ...colorRows,
+    // #115: text sizes for the parts of the board.
+    const SIZES = [9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32];
+    const f = L.fonts(v);
+    const sizeRow = (key, label) => h('div', { class: 'row' }, h('label', {}, label), h('select', { 'aria-label': label + ' text size', onchange: e => setView(x => {
+      const n = Number(e.target.value), next = { ...(x.fonts || {}) };
+      if (n === L.FONTS[key]) delete next[key]; else next[key] = n;
+      if (Object.keys(next).length) x.fonts = next; else delete x.fonts;
+    }) }, SIZES.map(n => h('option', { value: n, selected: n === f[key] }, n + ' px' + (n === L.FONTS[key] ? ' (default)' : '')))), h('span'));
+    const textRows = [h('div', { class: 'label-above muted small' }, 'Text sizes'),
+      sizeRow('axis', 'Property names'), sizeRow('head', 'Values in headers'), sizeRow('title', 'Card titles'), sizeRow('field', 'Values on cards')];
+    const lookSection = fold('look', 'Colour, fields and text', null, ...colorRows,
       h('div', { class: 'row' }, h('label', {}, 'Card size'), h('select', { onchange: e => setView(x => { if (e.target.value === 'compact') x.cardSize = 'compact'; else delete x.cardSize; }) },
         h('option', { value: 'normal', selected: v.cardSize !== 'compact' }, 'Normal'),
         h('option', { value: 'compact', selected: v.cardSize === 'compact' }, 'Compact: titles only')), h('span')),
@@ -1670,7 +1722,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       h('div', { class: 'chips' }, doc.properties.slice(1).map(p => h('button', {
         class: 'chip' + (v.labels.includes(p.id) ? ' on' : ''), 'aria-pressed': String(v.labels.includes(p.id)),
         onclick: () => setView(x => { x.labels = x.labels.includes(p.id) ? x.labels.filter(i => i !== p.id) : doc.properties.filter(q => q.id === p.id || x.labels.includes(q.id)).map(q => q.id); })
-      }, p.name))));
+      }, p.name))), ...textRows);
 
     // Filter
     const search = h('input', { type: 'search', placeholder: 'Show cards containing…', value: v.filter.text, oninput: e => {
@@ -1831,7 +1883,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   function cardEditor(cards) {
     const one = cards.length === 1;
     const ids = cards.map(c => c.id);
-    const commit = (propId, raw) => change(doc => { for (const id of ids) M.setValue(doc, id, propId, raw); }, { pane: false });
+    // The panel is redrawn only when the change affects other fields (#116: amounts per period of a date).
+    const commit = (propId, raw) => change(doc => { for (const id of ids) M.setValue(doc, id, propId, raw); }, { pane: doc.properties.some(q => q.per === propId) });
     const common = p => {
       const keys = new Set(cards.map(c => JSON.stringify(c.values[p.id])));
       return keys.size === 1 ? cards[0].values[p.id] : undefined;
@@ -1946,29 +1999,42 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   // the selected card or the box last under the pointer.
   let lastPoint = null;
   canvas.addEventListener('pointermove', e => { lastPoint = toLayout(e); });
+  // One card per line. Cells copied from a spreadsheet (tab-separated): when the first row names properties,
+  // each column fills that property; otherwise the first cell is the title and the others go to the notes.
   function pasteLines(text) {
-    const lines = text.split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•‣◦]|\d+[.)]|\[[ xX]?\])\s+/, '').trim()).filter(Boolean).slice(0, 500);
-    if (!lines.length) return false;
+    const rows = text.replace(/\r/g, '').split('\n').map(l => l.split('\t').map(c => c.trim())).filter(r => r.some(Boolean)).slice(0, 501);
+    if (!rows.length) return false;
+    const byName = new Map(doc.properties.map(p => [p.name.toLowerCase(), p]));
+    const header = rows.length > 1 && rows[0].length > 1 && rows[0].filter(Boolean).every(c => byName.has(c.toLowerCase())) ? rows.shift().map(c => byName.get(c.toLowerCase()) || null) : null;
     const ref = M.card(doc, [...selected][0]);
     const box = (ref && layout.boxes.get(pieceOf(ref.id)?.box)) || (lastPoint && L.boxAt(layout, lastPoint.x, lastPoint.y)) || null;
     const titleId = doc.properties[0].id, made = [];
+    const bullet = c => c.replace(/^(?:[-*•‣◦]|\d+[.)]|\[[ xX]?\])\s+/, '');
     change(doc => {
-      for (const line of lines) {
-        const values = { [titleId]: line };
+      for (const cells of rows.slice(0, 500)) {
+        const values = {};
         if (layout.xp && box && layout.xp.type !== 'level') values[layout.xp.id] = Q.keyToValue(layout.xp, box.xk);
         if (layout.yp && box && layout.yp.type !== 'level') values[layout.yp.id] = Q.keyToValue(layout.yp, box.yk);
-        made.push(M.addCard(doc, values).id);
+        let notes = '';
+        if (header) cells.forEach((c, i) => { if (header[i] && c) values[header[i].id] = c; });
+        else { values[titleId] = bullet(cells[0] || cells.find(Boolean)); notes = cells.slice(1).filter(Boolean).join(' · '); }
+        if (header && !values[titleId]) values[titleId] = cells.find(Boolean);
+        const c = M.addCard(doc, values);
+        if (notes) c.notes = notes;
+        made.push(c.id);
       }
     });
     selected = new Set(made); renderSelection(); renderPane();
-    toast(made.length + ' card' + (made.length > 1 ? 's' : '') + ' added from the pasted text. Undo removes them.');
+    toast(made.length + ' card' + (made.length > 1 ? 's' : '') + ' added from the pasted ' + (rows[0].length > 1 || header ? 'cells' : 'text') + '. Undo removes them.');
     return true;
   }
   document.addEventListener('paste', async e => {
     if (e.target.closest?.('input,textarea,select,[contenteditable=true]') || dialog.open) return;
     const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
-    if (!file) {
-      const text = e.clipboardData?.getData('text/plain') || '';
+    const text = e.clipboardData?.getData('text/plain') || '';
+    // Spreadsheets put a picture of the copied cells on the clipboard too; their text wins. A lone picture
+    // with no text, or with one line of text while one card is selected, becomes that card's image.
+    if (!file || /[\t\n]/.test(text.trim()) || (text.trim() && selected.size !== 1)) {
       if (text.trim() && pasteLines(text)) e.preventDefault();
       return;
     }
@@ -2053,7 +2119,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       if (selectedArrow) { selectedArrow = null; renderBoard(); renderPane(); }
       if (selected.size) { selected.clear(); renderSelection(); renderPane(); }
     }
-    else if ((k === 'enter' || k === 'f2') && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
+    else if (k === 'enter' && selected.size === 1) { e.preventDefault(); openInPane([...selected][0]); }
+    else if (k === 'f2' && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
     else if (ARROW_KEYS[e.key] && !mod) { e.preventDefault(); const [dx, dy] = ARROW_KEYS[e.key]; if (e.altKey) moveSelected(dx, dy); else stepSelection(dx, dy); }
     else if (e.key === '?' && !mod) { e.preventDefault(); shortcutsDialog(); }
   });

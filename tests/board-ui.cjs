@@ -214,6 +214,94 @@ async function main() {
     assert(await js(`return document.getElementById('fileReminder').hidden;`), 'no reminder on the tutorial');
   });
 
+  // ---- issues #113–#122 ----
+  await test('#118 double-click a card opens it in the side panel with the title ready; F2 renames on the card', async () => {
+    await menu('New sample board');
+    await until(`return document.title.startsWith('Sample board')`, 'a sample board');
+    const p = await center(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Review copy'))`);
+    await dblclick(p[0], p[1]);
+    await until(`return document.activeElement?.classList.contains('titlebox')`, 'the title field in the side panel');
+    assert(!(await js(`return !!document.querySelector('.card .title[contenteditable=true]');`)), 'no in-place editing');
+    await key('Escape');
+    await click(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Review copy'))`);
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+    await until(`return !!document.querySelector('.card .title[contenteditable=true]')`, 'in-place editing');
+    await key('Escape');
+  });
+
+  await test('#122 text pasted into a title on the card loses its formatting', async () => {
+    await click(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Review copy'))`);
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+    await until(`return !!document.querySelector('.card .title[contenteditable=true]')`, 'in-place editing');
+    await js(`const el = document.querySelector('.card .title[contenteditable=true]'); const dt = new DataTransfer(); dt.setData('text/html', '<b style="color:red">Bold</b> <i>text</i>'); dt.setData('text/plain', 'Bold text'); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true;`);
+    const html = await js(`return document.querySelector('.card .title[contenteditable=true]').innerHTML;`);
+    assert(!/<b|<i|style=/.test(html) && html.includes('Bold text'), html);
+    await key('Escape');
+  });
+
+  await test('#119 a plain click on one of several selected cards selects just that card', async () => {
+    const a = `[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Review copy'))`, b = `[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Set up CI'))`;
+    await click(a);
+    const pb = await center(b);
+    await mouse('mousePressed', pb[0], pb[1], { modifiers: 2 }); await mouse('mouseReleased', pb[0], pb[1], { modifiers: 2 }); await sleep(150);
+    assert(await js(`return boardApp.selected.length === 2;`), 'two selected');
+    await click(a);
+    const sel = await js(`return boardApp.selected.map(id => M.card(boardApp.doc, id).values.title);`);
+    assert(sel.length === 1 && sel[0] === 'Review copy', JSON.stringify(sel));
+  });
+
+  await test('#120 Tab and Shift+Tab move between day, month and year in a date field', async () => {
+    await click(`[...document.querySelectorAll('.editor .field')].find(f => f.querySelector('.name')?.textContent === 'Due').querySelector('.datetext')`);
+    await js(`const t = document.activeElement; t.setSelectionRange(0, 0); return true;`);
+    const sel = () => js(`const t = document.activeElement; return t.value.slice(t.selectionStart, t.selectionEnd);`);
+    const tab = async (shift = false) => { await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 }); await sleep(100); };
+    const value = await js(`return document.activeElement.value;`);
+    await tab(); const month = await sel();
+    await tab(); const year = await sel();
+    await tab(true); const back = await sel();
+    const [, m, y] = value.split('/');
+    assert(month === m && year === y && back === m, JSON.stringify({ value, month, year, back }));
+    await tab(); await tab();
+    assert(!(await js(`return document.activeElement.classList.contains('datetext') && document.activeElement.closest('.field')?.querySelector('.name')?.textContent === 'Due';`)), 'Tab after the year leaves the field');
+  });
+
+  await test('#121 cells pasted from a spreadsheet become cards; a header row fills properties', async () => {
+    await click(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Review copy'))`);
+    const n = await js(`return boardApp.doc.cards.length;`);
+    await js(`const dt = new DataTransfer(); dt.setData('text/plain', 'Title\\tPriority\\nCell one\\thigh\\nCell two\\tlow\\n'); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })); return true;`);
+    await sleep(300);
+    const r = await js(`const pr = boardApp.doc.properties.find(p => p.name === 'Priority').id; return boardApp.doc.cards.slice(${'${n}'}).map(c => [c.values.title, c.values[pr]]);`.replace('${n}', n));
+    assert(JSON.stringify(r) === JSON.stringify([['Cell one', 'high'], ['Cell two', 'low']]), JSON.stringify(r));
+  });
+
+  await test('#116 changing the dates in the side panel shows the amount for each new period at once', async () => {
+    await js(`const d = BoardModel.blank(); const due = BoardModel.addProperty(d, 'Due', 'date'); const cost = BoardModel.addProperty(d, 'Cost', 'number'); BoardModel.updateProperty(d, due.id, { bin: 'year' }); BoardModel.updateProperty(d, cost.id, { per: due.id }); BoardModel.addCard(d, { title: 'Project', [due.id]: '2026-03-01' }); boardApp.replaceDoc(d); return true;`);
+    await sleep(300);
+    await click(`document.querySelector('.card')`);
+    const count = () => js(`return document.querySelectorAll('.editor .amount').length;`);
+    assert(await count() === 1, 'one year');
+    await click(`[...document.querySelectorAll('.editor .field')].find(f => f.querySelector('.name')?.textContent === 'Due').querySelector('.link')`);
+    const to = `[...document.querySelectorAll('.editor .field')].find(f => f.querySelector('.name')?.textContent === 'Due').querySelectorAll('.datetext')[1]`;
+    await click(to);
+    await type('31/12/2028');
+    await key('Enter');
+    await until(`return document.querySelectorAll('.editor .amount').length === 3`, 'three years of amounts');
+  });
+
+  await test('#113 values in the property dialog are reordered by dragging their handle', async () => {
+    await menu('New sample board');
+    await until(`return document.title.startsWith('Sample board')`, 'a sample board');
+    await click(`[...document.querySelectorAll('.axis')].find(a => a.textContent === 'Status')`);
+    await until(`return document.querySelectorAll('dialog[open] .vhandle').length > 2`, 'the property dialog');
+    const from = await center(`document.querySelectorAll('dialog[open] .vhandle')[0]`);
+    const to = await js(`const r = document.querySelectorAll('dialog[open] .vrow')[2].getBoundingClientRect(); return [r.x + 8, r.y + r.height - 2];`);
+    await drag(from, to);
+    const order = await js(`return [...document.querySelectorAll('dialog[open] .vrow input:not([type=color])')].map(i => i.value);`);
+    assert(order[0] === 'doing' && order[2] === 'todo', JSON.stringify(order));
+    await js(`document.querySelector('dialog[open]').close(''); return true;`);
+  });
+
   close();
   if (errors.length) { failed++; console.log('FAIL the page had no errors\n      ' + errors.join('\n      ')); }
   console.log(failed ? failed + ' board UI checks failed, ' + passed + ' passed' : passed + ' board UI checks passed');
