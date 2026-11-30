@@ -47,10 +47,13 @@ const BoardExport = (() => {
     // Header sizes, text directions and hidden parts follow the view (#83, #84, #105); text wraps (#92).
     const hd = layout.hdr, rot = { xName: 'h', xValues: 'h', yName: 'v', yValues: 'h', ...(view.headers?.rot || {}) };
     // Wrapped label centred at (cx, cy): as many lines as fit across `depth` (the other direction).
+    // #115: the view's text sizes.
+    const FS = L.fonts(view);
     const label = (cx, cy, s, vertical, room, depth, opts) => {
-      const lines = fit(s, room, opts.size || 12, opts.weight || 400, Math.max(1, Math.floor((depth - 6) / 15)), measure);
+      const size = opts.size || 12, step = Math.round(size * 1.25);
+      const lines = fit(s, room, size, opts.weight || 400, Math.max(1, Math.floor((depth - 6) / step)), measure);
       lines.forEach((line, i) => {
-        const off = (i - (lines.length - 1) / 2) * 15;
+        const off = (i - (lines.length - 1) / 2) * step;
         if (vertical) out.push(`<text transform="translate(${cx + 4 + off},${cy}) rotate(-90)" font-size="${opts.size || 12}" font-weight="${opts.weight || 400}" fill="${C.ink}" text-anchor="middle"${opts.italic ? ' font-style="italic"' : ''}>${esc(line)}</text>`);
         else text(cx, cy + 4 + off, line, { ...opts, anchor: 'middle' });
       });
@@ -59,25 +62,25 @@ const BoardExport = (() => {
       if (hd.colAxisH) {
         rect({ x: layout.left, y: 0, w: layout.width - layout.left, h: hd.colAxisH }, C.head, C.grid);
         const v = rot.xName === 'v';
-        label(layout.left + (layout.width - layout.left) / 2, hd.colAxisH / 2, xp.name, v, (v ? hd.colAxisH : layout.width - layout.left) - 12, v ? layout.width - layout.left : hd.colAxisH, { weight: 700 });
+        label(layout.left + (layout.width - layout.left) / 2, hd.colAxisH / 2, xp.name, v, (v ? hd.colAxisH : layout.width - layout.left) - 12, v ? layout.width - layout.left : hd.colAxisH, { weight: 700, size: FS.axis });
       }
       if (hd.colHeadH) for (const col of layout.cols) {
         rect({ x: col.x, y: hd.colAxisH, w: col.w, h: hd.colHeadH }, C.head, C.grid);
         const t = totals?.cols[col.key] !== undefined ? '  ' + fmt(totals.cols[col.key]) : '';
         const v = rot.xValues === 'v';
-        label(col.x + col.w / 2, hd.colAxisH + hd.colHeadH / 2, Q.label(xp, col.key) + t, v, (v ? hd.colHeadH : col.w) - 12, v ? col.w : hd.colHeadH, { weight: 600, italic: col.key === Q.EMPTY });
+        label(col.x + col.w / 2, hd.colAxisH + hd.colHeadH / 2, Q.label(xp, col.key) + t, v, (v ? hd.colHeadH : col.w) - 12, v ? col.w : hd.colHeadH, { weight: 600, size: FS.head, italic: col.key === Q.EMPTY });
       }
     }
     if (yp) {
       if (hd.rowAxisW) {
         rect({ x: 0, y: layout.top, w: hd.rowAxisW, h: layout.height - layout.top }, C.head, C.grid);
         const v = rot.yName === 'v';
-        label(hd.rowAxisW / 2, layout.top + (layout.height - layout.top) / 2, yp.name, v, (v ? layout.height - layout.top : hd.rowAxisW) - 12, v ? hd.rowAxisW : layout.height - layout.top, { weight: 700 });
+        label(hd.rowAxisW / 2, layout.top + (layout.height - layout.top) / 2, yp.name, v, (v ? layout.height - layout.top : hd.rowAxisW) - 12, v ? hd.rowAxisW : layout.height - layout.top, { weight: 700, size: FS.axis });
       }
       if (hd.rowHeadW) for (const row of layout.rows) {
         rect({ x: hd.rowAxisW, y: row.y, w: hd.rowHeadW, h: row.h }, C.head, C.grid);
         const v = rot.yValues === 'v';
-        label(hd.rowAxisW + hd.rowHeadW / 2, row.y + row.h / 2 - 4, Q.label(yp, row.key), v, (v ? row.h : hd.rowHeadW) - 12, v ? hd.rowHeadW : row.h - 24, { weight: 600, italic: row.key === Q.EMPTY });
+        label(hd.rowAxisW + hd.rowHeadW / 2, row.y + row.h / 2 - 4, Q.label(yp, row.key), v, (v ? row.h : hd.rowHeadW) - 12, v ? hd.rowHeadW : row.h - 24, { weight: 600, size: FS.head, italic: row.key === Q.EMPTY });
         if (totals?.rows[row.key] !== undefined && !v) text(hd.rowAxisW + hd.rowHeadW / 2, row.y + row.h - 10, fmt(totals.rows[row.key]), { size: 11, weight: 600, fill: C.accent, anchor: 'middle' });
       }
     }
@@ -108,9 +111,10 @@ const BoardExport = (() => {
       rect(r, color, '#00000022', 8);
       const inner = r.w - 20 - (c.image ? 44 : 0);
       if (c.image) out.push(`<image x="${r.x + r.w - 46}" y="${r.y + 8}" width="38" height="38" href="${esc(c.image)}" preserveAspectRatio="xMidYMid slice"/>`);
-      let y = r.y + 22;
-      for (const line of fit(c.values[title.id] || 'Untitled', inner, 13, 600, view.cardSize === 'compact' ? 1 : 2, measure)) { text(r.x + 10, y, line, { size: 13, weight: 600 }); y += 17; }
-      y = r.y + 56;
+      const tLine = Math.round(FS.title * 1.3), fLine = Math.round(FS.field * 1.64) + 2;
+      let y = r.y + 9 + FS.title;
+      for (const line of fit(c.values[title.id] || 'Untitled', inner, FS.title, 600, view.cardSize === 'compact' ? 1 : 2, measure)) { text(r.x + 10, y, line, { size: FS.title, weight: 600 }); y += tLine; }
+      y = r.y + 10 + 2.6 * FS.title + FS.field + 2;
       for (const p of labels) {
         const v = c.values[p.id];
         // #108: amounts per period, each under its column when the date property is the columns.
@@ -118,20 +122,20 @@ const BoardExport = (() => {
         if (amounts?.length) {
           const amt = a => a?.n === undefined ? '—' : fmt(a.n);
           if (layout.xp?.id === p.per && r.span.x0 !== r.span.x1) {
-            text(r.x + 10, y, p.name, { size: 11, fill: C.ink });
+            text(r.x + 10, y, p.name, { size: FS.field, fill: C.ink });
             // Centred on the part of the card inside each column, clear of the property name.
             for (let i = r.span.x0; i <= r.span.x1; i++) {
               const col = layout.cols[i];
               const x0 = Math.max(col.x, i === r.span.x0 ? r.x + 14 + (measure ? measure(p.name, `400 11px ${FONT}`) : p.name.length * 6.2) : r.x), x1 = Math.min(col.x + col.w, r.x + r.w);
-              text((x0 + x1) / 2, y, amt(amounts.find(a => a.key === layout.xKeys[i])), { size: 11, fill: C.ink, anchor: 'middle' });
+              text((x0 + x1) / 2, y, amt(amounts.find(a => a.key === layout.xKeys[i])), { size: FS.field, fill: C.ink, anchor: 'middle' });
             }
-          } else text(r.x + 10, y, fit(p.name + '  ' + amounts.map(amt).join(' · '), r.w - 20, 11, 400, 1, measure)[0], { size: 11, fill: C.ink });
-          y += 20;
+          } else text(r.x + 10, y, fit(p.name + '  ' + amounts.map(amt).join(' · '), r.w - 20, FS.field, 400, 1, measure)[0], { size: FS.field, fill: C.ink });
+          y += fLine;
           continue;
         }
         const shown = p.type === 'checkbox' ? (v ? '✓' : '—') : M.isEmpty(v) ? '—' : p.type === 'tags' ? v.join(', ') : p.type === 'number' && !M.isRange(v) ? fmt(v) : Q.display(p, v);
-        text(r.x + 10, y, fit(p.name + '  ' + shown, r.w - 20, 11, 400, 1, measure)[0], { size: 11, fill: C.ink });
-        y += 20;
+        text(r.x + 10, y, fit(p.name + '  ' + shown, r.w - 20, FS.field, 400, 1, measure)[0], { size: FS.field, fill: C.ink });
+        y += fLine;
       }
     }
 
