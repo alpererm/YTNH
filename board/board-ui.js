@@ -199,7 +199,10 @@
       place(el, b);
       frag.append(el);
     }
-    const labels = v.labels.map(id => M.prop(doc, id)).filter(Boolean);
+    const labels = layout.labels || L.shownLabels(doc, v), showTitle = L.titleShown(v);
+    // #137: a card's tooltip: its title and every property with a value, one "Name: value" per line.
+    const tip = c => [doc.properties[0].name + ': ' + (c.values[title.id] || 'Untitled'),
+      ...doc.properties.slice(1).filter(p => p.type === 'checkbox' ? c.values[p.id] : !M.isEmpty(c.values[p.id])).map(p => p.name + ': ' + L.valueText(p, c.values[p.id]))].join('\n');
     const compact = v.cardSize === 'compact';
     const title = doc.properties[0];
     const stretchable = (prop, keys, a, b) => prop && (M.rangeTypes.includes(prop.type) || prop.type === 'tags') && keys[a] !== Q.EMPTY && keys[b] !== Q.EMPTY;
@@ -240,7 +243,7 @@
       const late = Q.lateBy(doc, c);
       const content = [
         c.image ? h('img', { class: 'thumb', src: c.image, alt: '', draggable: false }) : null,
-        h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')),
+        showTitle ? h('div', { class: 'title' }, c.values[title.id] || h('span', { class: 'muted' }, 'Untitled')) : null,
         compact ? null : labels.map(p => h('div', { class: 'field' + (late.includes(p) ? ' late' : '') }, h('span', { class: 'k' }, p.name), periodsText(p, c, r) || h('span', { class: 'v' }, fieldText(p, c.values[p.id])))),
         late.length ? h('span', { class: 'late-badge', title: late.map(p => p.name).join(', ') + ' has passed and the card is not done' }, 'Late') : null,
         c.notes || c.links?.length ? h('span', { class: 'notes-dot', title: [c.notes ? 'Has notes' : '', c.links?.length ? c.links.length + ' link' + (c.links.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') },
@@ -250,7 +253,7 @@
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
         + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (r.framed ? ' framed' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : '')
         + (hits ? (hits.has(c.id) ? ' search-hit' + (c.id === hits.current ? ' search-current' : '') : ' search-miss') : ''), 'data-id': c.id, 'data-piece': piece,
-        title: c.values[title.id] || 'Untitled' },
+        title: tip(c) },
         content,
         r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
         ['r', 'l', 't', 'b'].map(side => h('div', { class: 'connector c-' + side, 'data-side': side, title: 'Drag to another card to draw an arrow from this side' })),
@@ -1766,9 +1769,13 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       h('div', { class: 'row' }, h('label', {}, 'Card size'), h('select', { onchange: e => setView(x => { if (e.target.value === 'normal') delete x.cardSize; else x.cardSize = e.target.value; }) },
         h('option', { value: 'normal', selected: v.cardSize !== 'compact' }, 'Normal'),
         h('option', { value: 'compact', selected: v.cardSize === 'compact' }, 'Compact: titles only'),
-        h('option', { value: 'full', selected: v.cardSize === 'full' }, 'Complete title')), h('span')),
+        h('option', { value: 'full', selected: v.cardSize === 'full' }, 'Complete title'),
+        h('option', { value: 'all', selected: v.cardSize === 'all' }, 'Full: title and all values')), h('span')),
       h('div', { class: 'label-above muted small' }, 'Show on cards'),
-      h('div', { class: 'chips' }, doc.properties.slice(1).map(p => h('button', {
+      h('div', { class: 'chips' },
+        // #136: the title can be hidden too (compact cards always show it).
+        h('button', { class: 'chip' + (!v.hideTitle ? ' on' : ''), 'aria-pressed': String(!v.hideTitle), onclick: () => setView(x => { if (x.hideTitle) delete x.hideTitle; else x.hideTitle = true; }) }, doc.properties[0].name),
+        doc.properties.slice(1).map(p => h('button', {
         class: 'chip' + (v.labels.includes(p.id) ? ' on' : ''), 'aria-pressed': String(v.labels.includes(p.id)),
         onclick: () => setView(x => { x.labels = x.labels.includes(p.id) ? x.labels.filter(i => i !== p.id) : doc.properties.filter(q => q.id === p.id || x.labels.includes(q.id)).map(q => q.id); })
       }, p.name))), ...textRows);

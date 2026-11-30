@@ -84,7 +84,7 @@ Colour by: Progress, then back to Level. Each value gets its own colour.`],
     [4, 'Choose colours', 1, `Under Colour by, click a colour square next to a value and pick another colour. "Reset colours" goes back to the defaults.`],
     [4, 'Compact cards', 1, `"Colour, fields and text" → Card size: "Compact" shows titles only, so large boards fit on screen; "Complete title" makes cards tall enough for the longest title. Switch back to Normal.`],
     [4, 'Text sizes', 1, `"Colour, fields and text" → Text sizes: pick the size of the property names, the values in the headers, the card titles and the values on cards. Cards and headers grow to fit.`],
-    [4, 'Show values on cards', 1, `"Show on cards" picks which values cards show under their title. Turn Due on, then off again.`],
+    [4, 'Show values on cards', 1, `"Show on cards" picks which values cards show under their title; the Title chip hides or shows the titles themselves. Turn Due on, then off again. Long values wrap, and hovering a card lists all its values.`],
 
     [5, 'Search', 1, `Type in the search field at the top of the side panel (${K('F')}). Matching cards stay, others fade.
 Enter or ↓ jumps to the next match, Shift+Enter or ↑ to the previous one. Try searching for "kiwi". Esc clears it.`],

@@ -110,9 +110,9 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .card.dragging { opacity: .85; z-index: 10; box-shadow: 0 6px 18px #0000003a; cursor: grabbing; }
 .card .title { font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: var(--title-lines, 2); -webkit-box-orient: vertical; overflow: hidden; min-height: calc(1.3em * var(--title-lines, 2)); word-break: break-word; }
 .card .title[contenteditable=true] { -webkit-line-clamp: unset; display: block; overflow: auto; background: #ffffffcc; color: #252722; border-radius: 4px; outline: 2px solid var(--accent); user-select: text; cursor: text; }
-.card .field { display: flex; gap: 5px; font-size: var(--fs-field, 11px); line-height: calc(var(--fs-field, 11px) * 1.64); white-space: nowrap; overflow: hidden; }
-.card .field .k { opacity: .6; flex: none; }
-.card .field .v { overflow: hidden; text-overflow: ellipsis; }
+.card .field { display: block; font-size: var(--fs-field, 11px); line-height: calc(var(--fs-field, 11px) * 1.64); white-space: normal; overflow-wrap: anywhere; }
+.card .field .k { opacity: .6; margin-right: 5px; }
+.card .field:has(.periods) { display: flex; gap: 5px; white-space: nowrap; }
 /* #108: amounts per period, each under its column */
 .card .field .v.periods { flex: 1; height: 18px; }
 .card .field .v.periods > span { position: absolute; text-align: center; font-variant-numeric: tabular-nums; }

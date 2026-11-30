@@ -189,7 +189,8 @@ const BoardModel = (() => {
       for (const k of ['x', 'y', 'color', 'total']) if (v[k] && !ids.has(v[k]) && !(k !== 'color' && k !== 'total' && String(v[k]).startsWith('arrows:')) && !(k === 'total' && v[k] === COUNT)) v[k] = null;
       // Optional settings, left out while they have their default value (so older saved views stay unchanged).
       if (record(v.hideEmpty) && (v.hideEmpty.x === true || v.hideEmpty.y === true)) v.hideEmpty = { x: v.hideEmpty.x === true, y: v.hideEmpty.y === true }; else delete v.hideEmpty;
-      if (v.cardSize !== 'compact' && v.cardSize !== 'full') delete v.cardSize;
+      if (!['compact', 'full', 'all'].includes(v.cardSize)) delete v.cardSize;
+      if (v.hideTitle !== true) delete v.hideTitle;
       // #115: text sizes, whole pixels from 9 to 32; left out when none is set.
       if (record(v.fonts)) {
         const f = {};

@@ -322,7 +322,7 @@ async function main() {
 
   await test('#127 hovering a card shows its title', async () => {
     const t = await js(`return [...document.querySelectorAll('.card')].map(c => c.title);`);
-    assert(t.includes('Wide A') && t.includes('Wide B'), JSON.stringify(t));
+    assert(t.some(x => x.startsWith('Title: Wide A')) && t.some(x => x.startsWith('Title: Wide B')), JSON.stringify(t));
   });
 
   await test('#129 a card dropped onto a stretched card in its own box goes back to its place', async () => {
@@ -333,17 +333,17 @@ async function main() {
     await sleep(400);
     const where = () => js(`const c = boardApp.doc.cards.find(c => c.values.title === 'Small'); const r = boardApp.layout.cards.get(c.id); return [r.x, r.y];`);
     const before = await where();
-    const from = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small')`);
-    const to = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Wide')`);
+    const from = await center(`[...document.querySelectorAll('.card')].find(c => c.title.split('\\n')[0] === 'Title: Small')`);
+    const to = await center(`[...document.querySelectorAll('.card')].find(c => c.title.split('\\n')[0] === 'Title: Wide')`);
     await drag(from, [from[0], to[1]]);
     const after = await where();
     assert(JSON.stringify(before) === JSON.stringify(after), JSON.stringify({ before, after }));
   });
 
   await test('#131 drawing an arrow shows where it will attach on the target card', async () => {
-    await click(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small')`);
-    const dot = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small').querySelector('.connector.c-r')`);
-    const target = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small two')`);
+    await click(`[...document.querySelectorAll('.card')].find(c => c.title.split('\\n')[0] === 'Title: Small')`);
+    const dot = await center(`[...document.querySelectorAll('.card')].find(c => c.title.split('\\n')[0] === 'Title: Small').querySelector('.connector.c-r')`);
+    const target = await center(`[...document.querySelectorAll('.card')].find(c => c.title.split('\\n')[0] === 'Title: Small two')`);
     await mouse('mouseMoved', dot[0], dot[1], { buttons: 0 }); await mouse('mousePressed', dot[0], dot[1]);
     for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', dot[0] + (target[0] - dot[0]) * i / 8, dot[1] + (target[1] - dot[1]) * i / 8); await sleep(20); }
     const shown = await js(`return !!document.querySelector('.attach-dot');`);
@@ -357,6 +357,26 @@ async function main() {
     await sleep(400);
     const r = await js(`const el = [...document.querySelectorAll('.card .title')].find(t => t.textContent.startsWith('A very long')); return { fits: el.scrollHeight <= el.clientHeight + 1, lines: boardApp.layout.titleLines };`);
     assert(r.fits && r.lines > 2, JSON.stringify(r));
+  });
+
+  await test('#136 #137 #138 #139 titles can be hidden; tooltips list the values; Full shows them all, wrapped', async () => {
+    await js(`const d = BoardModel.sample(); const st = d.properties.find(p => p.name === 'Status'); d.cards[0].values[st.id] = 'todo';
+      const area = d.properties.find(p => p.name === 'Area'); d.cards[0].values[area.id] = ['frontend', 'backend', 'infra', 'docs'];
+      const v = BoardModel.activeView(d); v.labels = [area.id]; boardApp.replaceDoc(d); return true;`);
+    await sleep(400);
+    const tip = await js(`return document.querySelector('.card').title;`);
+    assert(/^Title: .+\n/.test(tip) && /\nStatus: todo/.test(tip), JSON.stringify(tip));
+    const wrapped = await js(`return [...document.querySelectorAll('.card .field')].every(f => f.scrollHeight <= f.clientHeight + 1 && f.getBoundingClientRect().bottom <= f.closest('.card').getBoundingClientRect().bottom + 1);`);
+    assert(wrapped, 'long values wrap inside the card');
+    await js(`const h = [...document.querySelectorAll('.sechead')].find(b => b.textContent.startsWith('Colour')); if (h.getAttribute('aria-expanded') === 'false') h.click(); return true;`);
+    await click(`[...document.querySelectorAll('.chip')].find(c => c.textContent === 'Title')`);
+    assert(await js(`return document.querySelectorAll('.card .title').length === 0 && BoardModel.activeView(boardApp.doc).hideTitle === true;`), 'titles hidden');
+    await click(`[...document.querySelectorAll('.chip')].find(c => c.textContent === 'Title')`);
+    assert(await js(`return document.querySelectorAll('.card .title').length > 0;`), 'titles back');
+    await js(`const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'all')); s.value = 'all'; s.dispatchEvent(new Event('change', { bubbles: true })); return true;`);
+    await sleep(300);
+    const n = await js(`return { fields: document.querySelector('.card').querySelectorAll('.field').length, props: boardApp.doc.properties.length - 1 };`);
+    assert(n.fields === n.props, JSON.stringify(n));
   });
 
   close();

@@ -28,15 +28,49 @@ const BoardLayout = (() => {
   const fonts = view => ({ ...FONTS, ...(view.fonts || {}) });
   // A card fits two title lines and one line per shown value; compact cards show their title on one line.
   // (At the default sizes: 56 px, plus 20 px per value.)
-  const cardHeight = (view, titleLines = 2) => {
+  // `fieldLines`: lines per shown value (#139: long values wrap); a hidden title has 0 lines (#136).
+  const cardHeight = (view, titleLines = 2, fieldLines = view.labels.map(() => 1)) => {
     const f = fonts(view), calc = view.calc ? 18 : 0;
     if (view.cardSize === 'compact') return Math.round(17 + 1.3 * f.title) + calc;
-    return Math.round(22 + 1.3 * titleLines * f.title) + view.labels.length * (Math.round(1.64 * f.field) + 2) + calc;
+    const top = titleLines ? 22 + 1.3 * titleLines * f.title : 14;
+    return Math.round(top) + fieldLines.reduce((n, l) => n + l * Math.round(1.64 * f.field) + 2, 0) + calc;
   };
+  // The properties a card shows under its title: the view's choice, or all of them for card size "Full" (#138).
+  const shownLabels = (doc, view) => view.cardSize === 'compact' ? []
+    : view.cardSize === 'all' ? doc.properties.slice(1) : view.labels.map(id => doc.properties.find(p => p.id === id)).filter(Boolean);
+  const titleShown = view => !view.hideTitle || view.cardSize === 'compact';
+  // Words of `text` wrapped into lines of `perLine` characters: the number of lines.
+  function wrapCount(text, perLine) {
+    let lines = 1, used = 0;
+    for (const word of String(text).split(/\s+/).filter(Boolean)) {
+      if (word.length > perLine) { lines += (used ? 1 : 0) + Math.ceil(word.length / perLine) - 1; used = word.length % perLine || perLine; continue; }
+      if (used && used + 1 + word.length > perLine) { lines++; used = word.length; } else used = used ? used + 1 + word.length : word.length;
+    }
+    return lines;
+  }
+  // The text a value shows on a card.
+  function valueText(p, v) {
+    if (p.type === 'checkbox') return v ? '✓' : '—';
+    if (M.isEmpty(v)) return '—';
+    if (p.type === 'tags') return v.join(', ');
+    return Q.display(p, v);
+  }
+  // #139: lines each shown value needs on a card (name and value wrap together), the most any card needs;
+  // an estimate from the text length, a little generous so nothing is cut off. At most 8 per value.
+  function fieldLines(doc, view, labels, cards) {
+    const size = fonts(view).field, perLine = Math.max(6, Math.floor((G.CARD_W - 22) / (0.6 * size)));
+    return labels.map(p => {
+      if (p.type === 'number' && p.per) return 1;
+      let most = 1;
+      for (const c of cards) most = Math.max(most, Math.min(8, wrapCount(p.name + ' ' + valueText(p, c.values[p.id]), perLine)));
+      return most;
+    });
+  }
   // #133 "Complete title": how many lines the longest title needs on a card (an estimate from the text
   // length, a little generous so the title is never cut off), at least 2 and at most 12.
   function titleLines(doc, view, cards) {
-    if (view.cardSize !== 'full') return 2;
+    if (!titleShown(view)) return 0;
+    if (view.cardSize !== 'full' && view.cardSize !== 'all') return 2;
     const size = fonts(view).title, titleId = doc.properties[0].id;
     let most = 2;
     for (const c of cards) {
@@ -84,8 +118,8 @@ const BoardLayout = (() => {
     if (view.hideEmpty?.y) yKeys = Q.usedKeys(yp, yKeys, visible);
     const NX = xKeys.length, NY = yKeys.length;
     const stepAxis = [xp, yp].find(p => p && p.type === 'level');
-    const lines = titleLines(doc, view, visible);
-    const CW = G.CARD_W, CH = cardHeight(view, lines), { PAD, GAP } = G, SW = CW + GAP, SH = CH + GAP;
+    const lines = titleLines(doc, view, visible), labels = shownLabels(doc, view), fLines = fieldLines(doc, view, labels, visible);
+    const CW = G.CARD_W, CH = cardHeight(view, lines, fLines), { PAD, GAP } = G, SW = CW + GAP, SH = CH + GAP;
     const manual = view.inBox === 'manual';
     const sortProp = manual ? null : M.prop(doc, view.inBox);
     const positions = manual ? (view.positions[M.positionKey(view)] || {}) : {};
@@ -404,7 +438,7 @@ const BoardLayout = (() => {
         b.badge = { x: x - b.x, y: y - b.y, w: BW, h: BH, align };
       }
     }
-    return { xp, yp, xKeys, yKeys, cols, rows, boxes, cards, frames, left, top, width: x, height: y, cardW: CW, cardH: CH, titleLines: lines, visible, hdr };
+    return { xp, yp, xKeys, yKeys, cols, rows, boxes, cards, frames, left, top, width: x, height: y, cardW: CW, cardH: CH, titleLines: lines, labels, fieldLines: fLines, visible, hdr };
   }
 
   const indexAt = (list, pos, start, size) => {
@@ -473,6 +507,6 @@ const BoardLayout = (() => {
 
   // The remembered-spot signature of a stretched card's range: its first and last box.
   const spanSig = (layout, sp) => boxKey(layout.xKeys[sp.x0], layout.yKeys[sp.y0]) + '|' + boxKey(layout.xKeys[sp.x1], layout.yKeys[sp.y1]);
-  return { G, FONTS, fonts, cardHeight, titleLines, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
+  return { G, FONTS, fonts, cardHeight, titleLines, shownLabels, titleShown, valueText, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
 })();
 if (typeof module !== 'undefined') module.exports = BoardLayout;

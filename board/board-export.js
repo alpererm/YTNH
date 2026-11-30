@@ -93,7 +93,7 @@ const BoardExport = (() => {
     }
 
     const colorProp = M.prop(doc, view.color);
-    const labels = view.cardSize === 'compact' ? [] : view.labels.map(id => M.prop(doc, id)).filter(Boolean);
+    const labels = layout.labels || L.shownLabels(doc, view), fieldLines = layout.fieldLines || labels.map(() => 1);
     const title = doc.properties[0];
     // Frames around the boxes of stretched cards shown once.
     for (const f of layout.frames || []) {
@@ -112,10 +112,11 @@ const BoardExport = (() => {
       const inner = r.w - 20 - (c.image ? 44 : 0);
       if (c.image) out.push(`<image x="${r.x + r.w - 46}" y="${r.y + 8}" width="38" height="38" href="${esc(c.image)}" preserveAspectRatio="xMidYMid slice"/>`);
       const tLine = Math.round(FS.title * 1.3), fLine = Math.round(FS.field * 1.64) + 2;
+      const tLines = view.cardSize === 'compact' ? 1 : layout.titleLines ?? 2;
       let y = r.y + 9 + FS.title;
-      for (const line of fit(c.values[title.id] || 'Untitled', inner, FS.title, 600, view.cardSize === 'compact' ? 1 : layout.titleLines || 2, measure)) { text(r.x + 10, y, line, { size: FS.title, weight: 600 }); y += tLine; }
-      y = r.y + 10 + 1.3 * (layout.titleLines || 2) * FS.title + FS.field + 2;
-      for (const p of labels) {
+      if (tLines) for (const line of fit(c.values[title.id] || 'Untitled', inner, FS.title, 600, tLines, measure)) { text(r.x + 10, y, line, { size: FS.title, weight: 600 }); y += tLine; }
+      y = tLines ? r.y + 10 + 1.3 * tLines * FS.title + FS.field + 2 : r.y + 7 + FS.field;
+      for (const [li, p] of labels.entries()) {
         const v = c.values[p.id];
         // #108: amounts per period, each under its column when the date property is the columns.
         const amounts = c.amounts?.[p.id] && Q.periodAmounts(doc, p, c);
@@ -134,8 +135,10 @@ const BoardExport = (() => {
           continue;
         }
         const shown = p.type === 'checkbox' ? (v ? '✓' : '—') : M.isEmpty(v) ? '—' : p.type === 'tags' ? v.join(', ') : p.type === 'number' && !M.isRange(v) ? fmt(v) : Q.display(p, v);
-        text(r.x + 10, y, fit(p.name + '  ' + shown, r.w - 20, FS.field, 400, 1, measure)[0], { size: FS.field, fill: C.ink });
-        y += fLine;
+        // #139: long values wrap onto as many lines as the layout gave this property.
+        const rows = fit(p.name + '  ' + shown, r.w - 20, FS.field, 400, fieldLines[li] || 1, measure);
+        rows.forEach((line, i) => text(r.x + 10, y + i * (fLine - 2), line, { size: FS.field, fill: C.ink }));
+        y += (fieldLines[li] || 1) * (fLine - 2) + 2;
       }
     }
 
