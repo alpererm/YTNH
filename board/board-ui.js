@@ -879,6 +879,20 @@
         };
         if (layout.xp) M.setValue(doc, id, layout.xp.id, target(layout.xp, layout.xKeys, s.x0, s.x1, box.xk, dCol));
         if (layout.yp) M.setValue(doc, id, layout.yp.id, target(layout.yp, layout.yKeys, s.y0, s.y1, box.yk, dRow));
+        // A stretched card dropped inside its own boxes takes the line (across columns) or cell column
+        // (down rows) under it; a stretched card already there swaps with it, single cards make room.
+        if (spanning && manual && order.length === 1 && !dCol && !dRow && (r.kind === 'across' || r.kind === 'down')) {
+          const first = layout.boxes.get(L.boxKey(layout.xKeys[s.x0], layout.yKeys[s.y0]));
+          const cell = L.cellAt(layout, first, r.x + dx, r.y + dy), down = r.kind === 'down';
+          const want = down ? cell.c : cell.r;
+          if (want === r.track) continue;
+          const other = [...layout.cards.entries()].find(([k, o]) => k !== piece && o.kind === r.kind && o.track === want && (down
+            ? o.span.x0 === s.x0 && o.span.y0 <= s.y1 && o.span.y1 >= s.y0
+            : o.span.y0 === s.y0 && o.span.x0 <= s.x1 && o.span.x1 >= s.x0));
+          M.setSpanPlace(view(), piece, { [down ? 'lane' : 'row']: want, span: L.spanSig(layout, s) });
+          if (other) M.setSpanPlace(view(), other[0], { [down ? 'lane' : 'row']: r.track, span: L.spanSig(layout, other[1].span) });
+          continue;
+        }
         if (spanning || !manual) continue;
         // #93: one card dropped onto another in its own box: they swap places.
         const swap = order.length === 1 ? L.swapTarget(layout, box, piece, r.x + dx, r.y + dy) : null;

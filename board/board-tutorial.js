@@ -59,6 +59,7 @@ Layout → Tidy does it for the whole board.`],
 2. Drag the small bar on its bottom edge down into the next chapter's row.
 In the side panel its Chapter now shows a range ("from – to"). The ↔ button there switches between a single value and a range.`],
     [2, 'A card that spans two rows', 1, `"I span two chapters" covers rows 3 and 4. Drag its edges to make it shorter or longer, or drag the whole card to move it.
+To move it to another spot inside the boxes it covers, drag it sideways within its column (or, for a card stretched across columns, up or down within its row); a stretched card already there swaps places with it.
 When a stretched card cannot get the space it needs, it is shown once with a dashed frame around the boxes it covers.`],
     [2, 'Tags make linked copies', 2, `A tags property can put a card in several places at once.
 1. Open Layout and set Rows to "Tools".

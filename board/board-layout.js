@@ -121,10 +121,29 @@ const BoardLayout = (() => {
       return Math.max(wide, Math.min(G.MAX_PER_ROW, Math.max(1, Math.ceil(Math.sqrt(most))))) + (extraCols.get(xi) || 0);
     });
 
+    // A stretched card's remembered spot in its boxes: { lane } (stretched down rows: its cell column) or
+    // { row } (stretched across columns: its cell row). Kept with the boxes it covered when it was placed
+    // ("first|last"), so it is ignored once its range changes.
+    const spanSig = sp => boxKey(xKeys[sp.x0], yKeys[sp.y0]) + '|' + boxKey(xKeys[sp.x1], yKeys[sp.y1]);
+    const prefOf = p => {
+      for (const key of [p.c.id, p.c.id + '@' + boxKey(xKeys[p.span.x0], yKeys[p.span.y0])]) {
+        const pos = positions[key];
+        if (pos && pos.span === spanSig(p.span)) return pos;
+      }
+      return null;
+    };
+
     // ---- Lanes for cards stretched down rows: one cell column each, per value column. ----
     // A lane runs from the bottom row of its first box (half-step 2*y0+1) to the top row of its last (2*y1).
     const laneTracks = xKeys.map(() => []);
-    for (const p of down.sort((a, b) => a.span.y0 - b.span.y0 || (b.span.y1 - a.span.y1))) {
+    // Cards with a remembered lane take it first (when it is free), the others the first free lane.
+    const wantsLane = p => Number.isInteger(prefOf(p)?.lane) && prefOf(p).lane >= 0 && prefOf(p).lane < 40;
+    for (const p of down.filter(wantsLane).sort((a, b) => a.span.y0 - b.span.y0)) {
+      const tracks = laneTracks[p.span.x0], c = prefOf(p).lane, a = 2 * p.span.y0 + 1, b = 2 * p.span.y1;
+      while (tracks.length <= c) tracks.push([]);
+      if (tracks[c].every(([s0, e0]) => b < s0 || a > e0)) { tracks[c].push([a, b]); p.lane = c; }
+    }
+    for (const p of down.filter(p => p.lane === undefined).sort((a, b) => a.span.y0 - b.span.y0 || (b.span.y1 - a.span.y1))) {
       p.lane = assignTrack(laneTracks[p.span.x0], 2 * p.span.y0 + 1, 2 * p.span.y1);
     }
     // A column with lanes keeps at least one cell column free for its own cards.
@@ -202,7 +221,9 @@ const BoardLayout = (() => {
     // Stretched across columns: the first cell row where every needed cell is free.
     const placeAcross = p => {
       const { x0, x1, y0 } = p.span;
-      for (let r = 0; r < 500; r++) {
+      const want = prefOf(p)?.row;
+      const rows = Number.isInteger(want) && want >= 0 && want < 200 ? [want, ...Array.from({ length: 500 }, (_, i) => i).filter(i => i !== want)] : Array.from({ length: 500 }, (_, i) => i);
+      for (const r of rows) {
         const list = [];
         for (let xi = x0; xi <= x1; xi++) for (const c of spanCols(xi, x0, x1)) list.push({ xi, yi: y0, kind: 'cell', c, r });
         if (list.some(cl => O(cl.xi, cl.yi).full.has(cl.c))) return false; // a lane crosses it: no row works
@@ -213,7 +234,7 @@ const BoardLayout = (() => {
     // Bigger stretched cards first, so when two cross, the smaller one gives way.
     const boxesOf = p => (p.span.x1 - p.span.x0 + 1) * (p.span.y1 - p.span.y0 + 1);
     const stretched = [...down.map(p => [p, placeDown]), ...rects.map(p => [p, placeRect]), ...across.map(p => [p, placeAcross])]
-      .sort((a, b) => boxesOf(b[0]) - boxesOf(a[0]) || a[0].span.y0 - b[0].span.y0 || a[0].span.x0 - b[0].span.x0);
+      .sort((a, b) => (prefOf(b[0]) ? 1 : 0) - (prefOf(a[0]) ? 1 : 0) || boxesOf(b[0]) - boxesOf(a[0]) || a[0].span.y0 - b[0].span.y0 || a[0].span.x0 - b[0].span.x0);
     for (const [p, place] of stretched) {
       p.key = keyFor(p.c, p.span.x0, p.span.y0);
       if (!forceFrame.has(p.key) && place(p)) continue;
@@ -317,7 +338,8 @@ const BoardLayout = (() => {
         const [ay, ah] = extent(midY(y0, topRows[y0]), midY(y1, 0), CH);
         rect = { x: ax, y: ay, w: aw, h: ah };
       }
-      cards.set(p.key, { ...rect, box, span: p.span, kind: p.kind, ...info(p) });
+      // `track`: the lane (stretched down rows) or cell row (stretched across columns) the card takes.
+      cards.set(p.key, { ...rect, box, span: p.span, kind: p.kind, track: p.kind === 'down' ? p.col : p.kind === 'across' ? p.row : undefined, ...info(p) });
     }
     // Frames: an outline around the boxes a stretched card covers when it is shown as one normal card.
     const INSET = 3;
@@ -408,6 +430,8 @@ const BoardLayout = (() => {
     return problems;
   }
 
-  return { G, FONTS, fonts, cardHeight, headerSizes, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
+  // The remembered-spot signature of a stretched card's range: its first and last box.
+  const spanSig = (layout, sp) => boxKey(layout.xKeys[sp.x0], layout.yKeys[sp.y0]) + '|' + boxKey(layout.xKeys[sp.x1], layout.yKeys[sp.y1]);
+  return { G, FONTS, fonts, cardHeight, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
 })();
 if (typeof module !== 'undefined') module.exports = BoardLayout;

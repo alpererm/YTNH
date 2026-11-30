@@ -302,6 +302,24 @@ async function main() {
     await js(`document.querySelector('dialog[open]').close(''); return true;`);
   });
 
+  await test('a stretched card dragged inside its own boxes takes the line under it and swaps with the card there', async () => {
+    await js(`const d = BoardModel.blank(), st = d.properties[1]; BoardModel.updateProperty(d, st.id, { values: ['todo', 'doing', 'done'] });
+      const v = BoardModel.activeView(d); v.x = st.id; v.y = null;
+      BoardModel.addCard(d, { title: 'Wide A', [st.id]: { from: 'todo', to: 'doing' } }); BoardModel.addCard(d, { title: 'Wide B', [st.id]: { from: 'todo', to: 'doing' } });
+      boardApp.replaceDoc(d); return true;`);
+    await sleep(400);
+    const tracks = () => js(`const L = BoardLayout, lay = boardApp.layout; return boardApp.doc.cards.map(c => [c.values.title, lay.cards.get(c.id).track]);`);
+    const before = await tracks();
+    const a = await center(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Wide A'))`);
+    const b = await center(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Wide B'))`);
+    await drag(a, [a[0], b[1]]);
+    const after = await tracks();
+    const valuesSame = await js(`const st = boardApp.doc.properties[1].id; return boardApp.doc.cards.every(c => JSON.stringify(c.values[st]) === JSON.stringify({ from: 'todo', to: 'doing' }));`);
+    assert(JSON.stringify(before) === JSON.stringify([['Wide A', 0], ['Wide B', 1]]), 'before ' + JSON.stringify(before));
+    assert(JSON.stringify(after) === JSON.stringify([['Wide A', 1], ['Wide B', 0]]), 'after ' + JSON.stringify(after));
+    assert(valuesSame, 'the values did not change');
+  });
+
   close();
   if (errors.length) { failed++; console.log('FAIL the page had no errors\n      ' + errors.join('\n      ')); }
   console.log(failed ? failed + ' board UI checks failed, ' + passed + ' passed' : passed + ' board UI checks passed');

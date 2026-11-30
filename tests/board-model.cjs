@@ -550,6 +550,40 @@ test('#114 reordering values keeps their colours; #115 text sizes size cards and
   assert.deepEqual(M.activeView(M.validate(JSON.parse(JSON.stringify(doc)))).fonts, { axis: 24, head: 26, field: 16 }, 'sizes outside 9–32 are dropped');
 });
 
+test('stretched cards keep the line or lane they were placed in, and forget it when their range changes', () => {
+  const doc = M.blank(), status = doc.properties[1];
+  M.updateProperty(doc, status.id, { values: ['todo', 'doing', 'done'] });
+  const who = M.addProperty(doc, 'Who', 'text', { values: ['Alice', 'Bob', 'Charlie'] });
+  const v = M.activeView(doc); Object.assign(v, { x: status.id, y: who.id });
+  const across = t => M.addCard(doc, { title: t, [status.id]: { from: 'todo', to: 'doing' }, [who.id]: 'Alice' });
+  const a = across('A'), b = across('B');
+  const down = t => M.addCard(doc, { title: t, [status.id]: 'done', [who.id]: { from: 'Alice', to: 'Bob' } });
+  const c = down('C'), d = down('D');
+  const track = (lay, card) => lay.cards.get(card.id).track;
+  let lay = L.compute(doc, v);
+  assert.deepEqual([track(lay, a), track(lay, b)], [0, 1], 'across: first free lines');
+  assert.deepEqual([track(lay, c), track(lay, d)], [0, 1], 'down: first free lanes');
+  // Swap: A takes line 1, B line 0; D takes lane 0, C lane 1.
+  M.setSpanPlace(v, a.id, { row: 1, span: L.spanSig(lay, lay.cards.get(a.id).span) });
+  M.setSpanPlace(v, b.id, { row: 0, span: L.spanSig(lay, lay.cards.get(b.id).span) });
+  M.setSpanPlace(v, d.id, { lane: 0, span: L.spanSig(lay, lay.cards.get(d.id).span) });
+  M.setSpanPlace(v, c.id, { lane: 1, span: L.spanSig(lay, lay.cards.get(c.id).span) });
+  lay = L.compute(doc, v);
+  assert.deepEqual([track(lay, a), track(lay, b), track(lay, c), track(lay, d)], [1, 0, 1, 0], 'remembered spots are taken');
+  assert.deepEqual(L.check(lay), []);
+  // A single card in the way makes room.
+  M.addCard(doc, { title: 'single', [status.id]: 'todo', [who.id]: 'Alice' });
+  M.setSpanPlace(v, a.id, { row: 3, span: L.spanSig(lay, lay.cards.get(a.id).span) });
+  lay = L.compute(doc, v);
+  assert.equal(track(lay, a), 3);
+  assert.deepEqual(L.check(lay), []);
+  // Stretching A further: its range changes, so the old spot no longer applies.
+  M.setValue(doc, a.id, status.id, { from: 'todo', to: 'done' });
+  const back = L.compute(doc, M.activeView(M.validate(JSON.parse(JSON.stringify(doc)))));
+  assert.notEqual(back.cards.get(a.id).track, 3, 'spot forgotten after the range changed');
+  assert.deepEqual(L.check(back), []);
+});
+
 test('arrows: model keeps them consistent', () => {
   const doc = M.sample();
   const a = titled(doc, 'Review copy').id, b = titled(doc, 'Set up CI').id;

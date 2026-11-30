@@ -421,6 +421,16 @@ const BoardModel = (() => {
     if (pos) map[cardId] = { c: Math.max(0, Math.round(pos.c)), r: Math.max(0, Math.round(pos.r)) }; else delete map[cardId];
     if (!Object.keys(map).length) delete view.positions[key];
   }
+  // A stretched card's spot inside the boxes it covers: { lane } (stretched down rows) or { row }
+  // (stretched across columns), with `span` naming those boxes so the spot is dropped when they change.
+  function setSpanPlace(view, cardId, place) {
+    const key = positionKey(view);
+    const map = view.positions[key] ||= {};
+    const n = Math.max(0, Math.round(place?.lane ?? place?.row ?? -1));
+    if (place && typeof place.span === 'string' && (place.lane !== undefined || place.row !== undefined)) map[cardId] = { [place.lane !== undefined ? 'lane' : 'row']: n, span: place.span };
+    else delete map[cardId];
+    if (!Object.keys(map).length) delete view.positions[key];
+  }
 
   // ---- Saved views (#88) ----
   // A view's settings change as you work; `base` holds them as last saved. Card slots (positions) are an
@@ -569,7 +579,7 @@ const BoardModel = (() => {
     VERSION, TYPES, BINS, COUNT, PALETTE, uid, clone, emptyValue, isEmpty, isRange, rangeTypes, startOf, normalize, parseDate,
     createProperty, createView, blank, sample, validate, prop, card, activeView,
     addCard, setValue, deleteCards, duplicateCards, addProperty, updateProperty, deleteProperty, moveProperty,
-    renameValue, setValueOrder, setColor, positionKey, setPosition, addView, deleteView, History,
+    renameValue, setValueOrder, setColor, positionKey, setPosition, setSpanPlace, addView, deleteView, History,
     markSaved, isModified, revertView, saveViewAs,
     linkName, normalizeUrl, addLink, removeLink, setImage,
     DASHES, SIDES, setConnectionSides, moveConnectionEnd, setAmount, arrowType, addConnection, deleteConnections, reverseConnection, setConnectionType,
