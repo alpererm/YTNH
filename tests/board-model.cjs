@@ -80,16 +80,20 @@ test('#74 manual slots are kept per axis pair and survive a swap and back', () =
   const doc = M.sample();
   const view = M.activeView(doc);
   const card = titled(doc, 'Build API');
+  const status = byName(doc, 'Status'), who = byName(doc, 'Assigned to');
+  const other = M.addCard(doc, { title: 'other', [status.id]: card.values[status.id], [who.id]: card.values[who.id] });
+  M.setPosition(view, other.id, { c: 0, r: 0 });
   M.setPosition(view, card.id, { c: 2, r: 1 });
   let lay = L.compute(doc, view);
-  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [2, 1], 'sits exactly in its slot');
-  assert.ok(lay.boxes.get(lay.cards.get(card.id).box).w >= L.G.PAD * 2 + 3 * lay.cardW + 2 * L.G.GAP, 'box grows to hold the slot');
+  // #128: slots are packed without empty cells, keeping the order: column 2 becomes 1 (column 1 is unused).
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [1, 1], 'right of and below the other card');
+  assert.ok(lay.boxes.get(lay.cards.get(card.id).box).w >= L.G.PAD * 2 + 2 * lay.cardW + L.G.GAP, 'box grows to hold the slot');
   [view.x, view.y] = [view.y, view.x];
   lay = L.compute(doc, view);
-  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [0, 0], 'no slot stored for the swapped pair: packed automatically');
+  assert.ok(slotX(lay, card.id) <= 1 && slotY(lay, card.id) <= 1, 'no slot stored for the swapped pair: packed automatically');
   [view.x, view.y] = [view.y, view.x];
   lay = L.compute(doc, view);
-  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [2, 1]);
+  assert.deepEqual([slotX(lay, card.id), slotY(lay, card.id)], [1, 1]);
 });
 
 test('#74 #75 every card sits in a slot and no two cards share one or overlap', () => {
@@ -571,17 +575,28 @@ test('stretched cards keep the line or lane they were placed in, and forget it w
   lay = L.compute(doc, v);
   assert.deepEqual([track(lay, a), track(lay, b), track(lay, c), track(lay, d)], [1, 0, 1, 0], 'remembered spots are taken');
   assert.deepEqual(L.check(lay), []);
-  // A single card in the way makes room.
+  // A single card in the way makes room; a line below empty lines is not kept (#128).
   M.addCard(doc, { title: 'single', [status.id]: 'todo', [who.id]: 'Alice' });
-  M.setSpanPlace(v, a.id, { row: 3, span: L.spanSig(lay, lay.cards.get(a.id).span) });
+  M.setSpanPlace(v, a.id, { row: 5, span: L.spanSig(lay, lay.cards.get(a.id).span) });
   lay = L.compute(doc, v);
-  assert.equal(track(lay, a), 3);
+  assert.equal(track(lay, a), 2, 'below B and the single card, no empty lines');
   assert.deepEqual(L.check(lay), []);
   // Stretching A further: its range changes, so the old spot no longer applies.
   M.setValue(doc, a.id, status.id, { from: 'todo', to: 'done' });
   const back = L.compute(doc, M.activeView(M.validate(JSON.parse(JSON.stringify(doc)))));
   assert.notEqual(back.cards.get(a.id).track, 3, 'spot forgotten after the range changed');
   assert.deepEqual(L.check(back), []);
+});
+
+test('#133 "Complete title" makes cards tall enough for the longest title', () => {
+  const doc = M.sample(), v = M.activeView(doc);
+  const normal = L.compute(doc, v).cardH;
+  M.addCard(doc, { title: 'A very long title that will need quite a few lines on a card to be shown in full', [doc.properties[1].id]: 'todo' });
+  v.cardSize = 'full';
+  const lay = L.compute(doc, v);
+  assert.ok(lay.titleLines >= 4 && lay.cardH > normal, lay.titleLines + ' lines, ' + lay.cardH + ' px');
+  assert.deepEqual(L.check(lay), []);
+  assert.equal(M.activeView(M.validate(JSON.parse(JSON.stringify(doc)))).cardSize, 'full');
 });
 
 test('arrows: model keeps them consistent', () => {

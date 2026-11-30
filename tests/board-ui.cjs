@@ -320,6 +320,45 @@ async function main() {
     assert(valuesSame, 'the values did not change');
   });
 
+  await test('#127 hovering a card shows its title', async () => {
+    const t = await js(`return [...document.querySelectorAll('.card')].map(c => c.title);`);
+    assert(t.includes('Wide A') && t.includes('Wide B'), JSON.stringify(t));
+  });
+
+  await test('#129 a card dropped onto a stretched card in its own box goes back to its place', async () => {
+    await js(`const d = BoardModel.blank(), st = d.properties[1]; BoardModel.updateProperty(d, st.id, { values: ['todo', 'doing', 'done'] });
+      const v = BoardModel.activeView(d); v.x = st.id; v.y = null;
+      BoardModel.addCard(d, { title: 'Wide', [st.id]: { from: 'todo', to: 'doing' } }); BoardModel.addCard(d, { title: 'Small', [st.id]: 'todo' }); BoardModel.addCard(d, { title: 'Small two', [st.id]: 'todo' });
+      boardApp.replaceDoc(d); return true;`);
+    await sleep(400);
+    const where = () => js(`const c = boardApp.doc.cards.find(c => c.values.title === 'Small'); const r = boardApp.layout.cards.get(c.id); return [r.x, r.y];`);
+    const before = await where();
+    const from = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small')`);
+    const to = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Wide')`);
+    await drag(from, [from[0], to[1]]);
+    const after = await where();
+    assert(JSON.stringify(before) === JSON.stringify(after), JSON.stringify({ before, after }));
+  });
+
+  await test('#131 drawing an arrow shows where it will attach on the target card', async () => {
+    await click(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small')`);
+    const dot = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small').querySelector('.connector.c-r')`);
+    const target = await center(`[...document.querySelectorAll('.card')].find(c => c.title === 'Small two')`);
+    await mouse('mouseMoved', dot[0], dot[1], { buttons: 0 }); await mouse('mousePressed', dot[0], dot[1]);
+    for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', dot[0] + (target[0] - dot[0]) * i / 8, dot[1] + (target[1] - dot[1]) * i / 8); await sleep(20); }
+    const shown = await js(`return !!document.querySelector('.attach-dot');`);
+    await mouse('mouseReleased', target[0], target[1]); await sleep(300);
+    assert(shown, 'the attachment dot shows while dragging');
+    assert(await js(`return boardApp.doc.connections.length === 1;`), 'the arrow is drawn');
+  });
+
+  await test('#133 Complete title: cards grow and show long titles in full', async () => {
+    await js(`const d = BoardModel.clone(boardApp.doc); d.cards[1].values.title = 'A very long title that needs more than two lines on a card'; BoardModel.activeView(d).cardSize = 'full'; boardApp.replaceDoc(d); return true;`);
+    await sleep(400);
+    const r = await js(`const el = [...document.querySelectorAll('.card .title')].find(t => t.textContent.startsWith('A very long')); return { fits: el.scrollHeight <= el.clientHeight + 1, lines: boardApp.layout.titleLines };`);
+    assert(r.fits && r.lines > 2, JSON.stringify(r));
+  });
+
   close();
   if (errors.length) { failed++; console.log('FAIL the page had no errors\n      ' + errors.join('\n      ')); }
   console.log(failed ? failed + ' board UI checks failed, ' + passed + ' passed' : passed + ' board UI checks passed');

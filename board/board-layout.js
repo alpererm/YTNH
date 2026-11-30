@@ -28,11 +28,29 @@ const BoardLayout = (() => {
   const fonts = view => ({ ...FONTS, ...(view.fonts || {}) });
   // A card fits two title lines and one line per shown value; compact cards show their title on one line.
   // (At the default sizes: 56 px, plus 20 px per value.)
-  const cardHeight = view => {
+  const cardHeight = (view, titleLines = 2) => {
     const f = fonts(view), calc = view.calc ? 18 : 0;
     if (view.cardSize === 'compact') return Math.round(17 + 1.3 * f.title) + calc;
-    return Math.round(22 + 2.6 * f.title) + view.labels.length * (Math.round(1.64 * f.field) + 2) + calc;
+    return Math.round(22 + 1.3 * titleLines * f.title) + view.labels.length * (Math.round(1.64 * f.field) + 2) + calc;
   };
+  // #133 "Complete title": how many lines the longest title needs on a card (an estimate from the text
+  // length, a little generous so the title is never cut off), at least 2 and at most 12.
+  function titleLines(doc, view, cards) {
+    if (view.cardSize !== 'full') return 2;
+    const size = fonts(view).title, titleId = doc.properties[0].id;
+    let most = 2;
+    for (const c of cards) {
+      const room = G.CARD_W - 22 - (c.image ? 44 : 0), perLine = Math.max(4, Math.floor(room / (0.6 * size)));
+      let lines = 1, used = 0;
+      for (const word of String(c.values[titleId] || '').split(/\s+/).filter(Boolean)) {
+        const w = Math.min(word.length, perLine);
+        if (used && used + 1 + w > perLine) { lines += Math.ceil(word.length / perLine); used = word.length % perLine || perLine; }
+        else { if (!used && word.length > perLine) lines += Math.ceil(word.length / perLine) - 1; used = used ? used + 1 + w : w; }
+      }
+      most = Math.max(most, Math.min(12, lines));
+    }
+    return most;
+  }
   // Header sizes of a view: the property name bars and the value headers can be resized.
   // #105: any of the four can be hidden (size 0): headers.hidden = { xName, xValues, yName, yValues }.
   const headerSizes = view => {
@@ -66,7 +84,8 @@ const BoardLayout = (() => {
     if (view.hideEmpty?.y) yKeys = Q.usedKeys(yp, yKeys, visible);
     const NX = xKeys.length, NY = yKeys.length;
     const stepAxis = [xp, yp].find(p => p && p.type === 'level');
-    const CW = G.CARD_W, CH = cardHeight(view), { PAD, GAP } = G, SW = CW + GAP, SH = CH + GAP;
+    const lines = titleLines(doc, view, visible);
+    const CW = G.CARD_W, CH = cardHeight(view, lines), { PAD, GAP } = G, SW = CW + GAP, SH = CH + GAP;
     const manual = view.inBox === 'manual';
     const sortProp = manual ? null : M.prop(doc, view.inBox);
     const positions = manual ? (view.positions[M.positionKey(view)] || {}) : {};
@@ -104,12 +123,22 @@ const BoardLayout = (() => {
 
     // ---- Cell columns per value column: enough for its fullest box, its lanes and remembered slots. ----
     const inBox = (xi, yi) => singles.filter(p => (p.at ? p.at.xi : p.span.x0) === xi && (p.at ? p.at.yi : p.span.y0) === yi);
-    const slotOf = p => {
+    const rawSlot = p => {
       const pos = positions[p.key ?? p.c.id];
       if (!pos) return null;
       if (Number.isInteger(pos.c) && Number.isInteger(pos.r)) return { c: Math.max(0, pos.c), r: Math.max(0, pos.r) };
       if (typeof pos.dx === 'number') return { c: Math.max(0, Math.round((pos.dx - PAD) / SW)), r: Math.max(0, Math.round((pos.dy - PAD) / SH)) };
       return null;
+    };
+    // #128: remembered slots are packed per box: the cell columns and lines its cards use are numbered in
+    // order without gaps, so a card that moved away leaves no empty cells behind (the order is kept).
+    const slotOf = p => {
+      const raw = rawSlot(p);
+      if (!raw) return null;
+      const xi = p.at ? p.at.xi : p.span.x0, yi = p.at ? p.at.yi : p.span.y0;
+      const used = inBox(xi, yi).map(rawSlot).filter(Boolean);
+      const cols = [...new Set(used.map(u => u.c))].sort((a, b) => a - b), rows = [...new Set(used.map(u => u.r))].sort((a, b) => a - b);
+      return { c: cols.indexOf(raw.c), r: rows.indexOf(raw.r) };
     };
     const k = xKeys.map((xk, xi) => {
       let most = 0, wide = 1;
@@ -146,6 +175,13 @@ const BoardLayout = (() => {
     for (const p of down.filter(p => p.lane === undefined).sort((a, b) => a.span.y0 - b.span.y0 || (b.span.y1 - a.span.y1))) {
       p.lane = assignTrack(laneTracks[p.span.x0], 2 * p.span.y0 + 1, 2 * p.span.y1);
     }
+    // #128: no empty lanes (a remembered lane past the others is moved up next to them).
+    laneTracks.forEach((tracks, xi) => {
+      const keep = tracks.map((t, i) => t.length ? i : -1).filter(i => i >= 0);
+      if (keep.length === tracks.length) return;
+      for (const p of down) if (p.span.x0 === xi) p.lane = keep.indexOf(p.lane);
+      laneTracks[xi] = keep.map(i => tracks[i]);
+    });
     // A column with lanes keeps at least one cell column free for its own cards.
     laneTracks.forEach((lanes, xi) => {
       if (!lanes.length) return;
@@ -221,7 +257,12 @@ const BoardLayout = (() => {
     // Stretched across columns: the first cell row where every needed cell is free.
     const placeAcross = p => {
       const { x0, x1, y0 } = p.span;
-      const want = prefOf(p)?.row;
+      // A remembered line is never below empty ones (#128): at most the lines the other stretched cards
+      // and the single cards of these boxes need.
+      const others = across.filter(o => o !== p && o.span.y0 === y0 && o.span.x0 <= x1 && o.span.x1 >= x0).length;
+      let needed = 0;
+      for (let xi = x0; xi <= x1; xi++) needed = Math.max(needed, Math.ceil(inBox(xi, y0).length / k[xi]));
+      const want = prefOf(p)?.row === undefined ? undefined : Math.min(prefOf(p).row, others + needed);
       const rows = Number.isInteger(want) && want >= 0 && want < 200 ? [want, ...Array.from({ length: 500 }, (_, i) => i).filter(i => i !== want)] : Array.from({ length: 500 }, (_, i) => i);
       for (const r of rows) {
         const list = [];
@@ -363,7 +404,7 @@ const BoardLayout = (() => {
         b.badge = { x: x - b.x, y: y - b.y, w: BW, h: BH, align };
       }
     }
-    return { xp, yp, xKeys, yKeys, cols, rows, boxes, cards, frames, left, top, width: x, height: y, cardW: CW, cardH: CH, visible, hdr };
+    return { xp, yp, xKeys, yKeys, cols, rows, boxes, cards, frames, left, top, width: x, height: y, cardW: CW, cardH: CH, titleLines: lines, visible, hdr };
   }
 
   const indexAt = (list, pos, start, size) => {
@@ -432,6 +473,6 @@ const BoardLayout = (() => {
 
   // The remembered-spot signature of a stretched card's range: its first and last box.
   const spanSig = (layout, sp) => boxKey(layout.xKeys[sp.x0], layout.yKeys[sp.y0]) + '|' + boxKey(layout.xKeys[sp.x1], layout.yKeys[sp.y1]);
-  return { G, FONTS, fonts, cardHeight, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
+  return { G, FONTS, fonts, cardHeight, titleLines, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
 })();
 if (typeof module !== 'undefined') module.exports = BoardLayout;

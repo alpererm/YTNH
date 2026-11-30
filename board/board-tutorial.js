@@ -82,7 +82,7 @@ Right-click a column header → Set a card limit…: the header then shows "card
     [4, 'Colour by a property', 1, `Open "Colour, fields and text" in the side panel (click its label to unfold it).
 Colour by: Progress, then back to Level. Each value gets its own colour.`],
     [4, 'Choose colours', 1, `Under Colour by, click a colour square next to a value and pick another colour. "Reset colours" goes back to the defaults.`],
-    [4, 'Compact cards', 1, `"Colour, fields and text" → Card size: "Compact" shows titles only, so large boards fit on screen. Switch back to Normal.`],
+    [4, 'Compact cards', 1, `"Colour, fields and text" → Card size: "Compact" shows titles only, so large boards fit on screen; "Complete title" makes cards tall enough for the longest title. Switch back to Normal.`],
     [4, 'Text sizes', 1, `"Colour, fields and text" → Text sizes: pick the size of the property names, the values in the headers, the card titles and the values on cards. Cards and headers grow to fit.`],
     [4, 'Show values on cards', 1, `"Show on cards" picks which values cards show under their title. Turn Due on, then off again.`],
 

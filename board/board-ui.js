@@ -132,6 +132,7 @@
     const v = view();
     const fs = L.fonts(v);
     for (const [k, n] of Object.entries(fs)) canvas.style.setProperty('--fs-' + k, n + 'px');
+    canvas.style.setProperty('--title-lines', layout.titleLines || 2);
     const { G } = L, { xp, yp } = layout;
     const cull = culling(), vp = cull ? viewRect() : null;
     const seen = r => !cull || (r.x < vp.x1 && r.x + r.w > vp.x0 && r.y < vp.y1 && r.y + r.h > vp.y0);
@@ -248,7 +249,8 @@
       const el = h('div', { class: 'card' + (selected.has(c.id) ? ' selected' : '') + (compact ? ' compact' : '') + (late.length ? ' late' : '') + (color ? ' colored' : '') + (color && isDark(color) ? ' on-dark' : '') + (spanning ? ' spanning' : '')
         + (reached ? (reached.has(c.id) ? (c.id === trace.id ? ' trace-root' : '') : ' dim') : '')
         + (calcResult?.critical?.has(c.id) ? ' critical' : '') + (r.copies > 1 ? ' linked' : '') + (r.framed ? ' framed' : '') + (arrowEnds.has(c.id) ? ' arrow-end' : '')
-        + (hits ? (hits.has(c.id) ? ' search-hit' + (c.id === hits.current ? ' search-current' : '') : ' search-miss') : ''), 'data-id': c.id, 'data-piece': piece },
+        + (hits ? (hits.has(c.id) ? ' search-hit' + (c.id === hits.current ? ' search-current' : '') : ' search-miss') : ''), 'data-id': c.id, 'data-piece': piece,
+        title: c.values[title.id] || 'Untitled' },
         content,
         r.copies > 1 ? h('span', { class: 'copy-badge', title: 'Linked copy ' + (r.copy + 1) + ' of ' + r.copies + ': the same card, shown once for each separate place it belongs. Editing one edits all.' }, '⧉ ' + (r.copy + 1) + '/' + r.copies) : null,
         ['r', 'l', 't', 'b'].map(side => h('div', { class: 'connector c-' + side, 'data-side': side, title: 'Drag to another card to draw an arrow from this side' })),
@@ -616,11 +618,31 @@
     drag.line.setAttribute('x2', p.x);
     drag.line.setAttribute('y2', p.y);
     const target = cardAt(p);
+    showAttachPoint(target && target !== drag.from ? target : null, p);
     if (target !== drag.target) {
       canvas.querySelector('.card.connect-target')?.classList.remove('connect-target');
       if (target && target !== drag.from) canvas.querySelector(`.card[data-id="${CSS.escape(target)}"]`)?.classList.add('connect-target');
       drag.target = target;
     }
+  }
+  // #131: where the arrow will meet the target card, roughly: on the side near the pointer when it is
+  // close to an edge (that side is then chosen), else on the side facing the arrow's other card; at the
+  // attachment point (30, 50 or 70 %) nearest the pointer.
+  function showAttachPoint(target, p) {
+    let dot = drag.layer.querySelector('.attach-dot');
+    const r = target && [...layout.cards.values()].find(c => (c.card) === target && p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.h);
+    if (!r) { dot?.remove(); return; }
+    let side = dropSide(target, p);
+    if (!side) {
+      const from = pieceOf(drag.from), fx = from ? from.x + from.w / 2 : p.x, fy = from ? from.y + from.h / 2 : p.y;
+      const dx = fx - (r.x + r.w / 2), dy = fy - (r.y + r.h / 2);
+      side = Math.abs(dx) * r.h > Math.abs(dy) * r.w ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'b' : 't');
+    }
+    const along = side === 'l' || side === 'r' ? (p.y - r.y) / r.h : (p.x - r.x) / r.w;
+    const f = [0.3, 0.5, 0.7].sort((a, b) => Math.abs(a - along) - Math.abs(b - along))[0];
+    const x = side === 'l' ? r.x : side === 'r' ? r.x + r.w : r.x + r.w * f, y = side === 't' ? r.y : side === 'b' ? r.y + r.h : r.y + r.h * f;
+    if (!dot) drag.layer.append(dot = svg('circle', { class: 'attach-dot', r: 6 }));
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y);
   }
   function finishConnect(d, p) {
     d.layer.remove();
@@ -707,13 +729,22 @@
       canvas.append(el);
     }
   }
+  // A single card dropped at (x, y) in its own box lands on a stretched card's cell.
+  function onStretched(box, piece, x, y) {
+    const r = layout.cards.get(piece);
+    if (!r || r.kind !== 'single' || r.box !== box.key) return false;
+    const cell = L.cellAt(layout, box, x, y), owner = box.slots.get(L.slotKey(cell.c, cell.r));
+    const o = owner && layout.cards.get(owner);
+    return !!o && o.kind !== 'single';
+  }
   function showLanding(box, dx, dy) {
     let ghost = canvas.querySelector('.cell-landing');
     const grabbed = layout.cards.get(drag.pieces.get(drag.grab));
     const single = grabbed && grabbed.kind === 'single';
     if (!box || view().inBox !== 'manual' || !single) { ghost?.remove(); return; }
     const swap = drag.pieces.size === 1 ? L.swapTarget(layout, box, drag.pieces.get(drag.grab), grabbed.x + dx, grabbed.y + dy) : null;
-    const slot = swap ? swap.cell : L.slotFor(layout, box, grabbed.x + dx, grabbed.y + dy, new Set(drag.pieces.values()), new Set());
+    const back = drag.pieces.size === 1 && onStretched(box, drag.pieces.get(drag.grab), grabbed.x + dx, grabbed.y + dy);
+    const slot = back ? grabbed.slot : swap ? swap.cell : L.slotFor(layout, box, grabbed.x + dx, grabbed.y + dy, new Set(drag.pieces.values()), new Set());
     if (!ghost) canvas.append(ghost = h('div', { class: 'cell-landing' }));
     const SW = layout.cardW + L.G.GAP, SH = layout.cardH + L.G.GAP;
     place(ghost, { x: box.x + box.ox + slot.c * SW, y: box.y + box.oy + slot.r * SH, w: layout.cardW, h: layout.cardH });
@@ -894,6 +925,8 @@
           continue;
         }
         if (spanning || !manual) continue;
+        // #129: dropped onto a stretched card in its own box: the two cannot swap, so it stays where it was.
+        if (order.length === 1 && onStretched(box, piece, r.x + dx, r.y + dy)) continue;
         // #93: one card dropped onto another in its own box: they swap places.
         const swap = order.length === 1 ? L.swapTarget(layout, box, piece, r.x + dx, r.y + dy) : null;
         if (swap) {
@@ -1491,6 +1524,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const arrow = selectedArrow && doc.connections.find(k => k.id === selectedArrow);
     if (selectedArrow && !arrow) selectedArrow = null;
     $('paneBody').replaceChildren(...(arrow ? arrowEditor(arrow) : sel.length ? cardEditor(sel) : []), ...settings());
+    for (const ta of $('paneBody').querySelectorAll('.titlebox')) fitHeight(ta);
     updateSearchCount();
   }
 
@@ -1591,7 +1625,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         + (calcResult.cycles ? ' · ' + calcResult.cycles + ' card' + (calcResult.cycles > 1 ? 's are' : ' is') + ' in or after a cycle (∞)' : '')) : null,
       c.mode === 'max' && calcResult?.critical?.size ? h('button', { onclick: () => { selected = new Set(calcResult.critical); renderSelection(); renderPane(); } }, 'Select critical path') : null
     ] : [h('p', { class: 'small muted', style: { margin: 0 } }, numbers.length ? 'Add up or find the longest path of a number along arrows, e.g. durations for a PERT chart.' : 'Needs a number property.')];
-    return fold('calc', 'Calculate along arrows', null, h('label', { class: 'inline small' }, enable, 'Calculate'), ...body);
+    return fold('calc', 'Calculate along arrows', null, h('div', { class: 'row' }, h('label', {}, 'Calculate'), h('span', { class: 'checkcell' }, enable), h('span')), ...body);
   }
 
   // How an arrow type looks: its colour, line style and arrowheads, drawn small.
@@ -1729,9 +1763,10 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const textRows = [h('div', { class: 'label-above muted small' }, 'Text sizes'),
       sizeRow('axis', 'Property names'), sizeRow('head', 'Values in headers'), sizeRow('title', 'Card titles'), sizeRow('field', 'Values on cards')];
     const lookSection = fold('look', 'Colour, fields and text', null, ...colorRows,
-      h('div', { class: 'row' }, h('label', {}, 'Card size'), h('select', { onchange: e => setView(x => { if (e.target.value === 'compact') x.cardSize = 'compact'; else delete x.cardSize; }) },
+      h('div', { class: 'row' }, h('label', {}, 'Card size'), h('select', { onchange: e => setView(x => { if (e.target.value === 'normal') delete x.cardSize; else x.cardSize = e.target.value; }) },
         h('option', { value: 'normal', selected: v.cardSize !== 'compact' }, 'Normal'),
-        h('option', { value: 'compact', selected: v.cardSize === 'compact' }, 'Compact: titles only')), h('span')),
+        h('option', { value: 'compact', selected: v.cardSize === 'compact' }, 'Compact: titles only'),
+        h('option', { value: 'full', selected: v.cardSize === 'full' }, 'Complete title')), h('span')),
       h('div', { class: 'label-above muted small' }, 'Show on cards'),
       h('div', { class: 'chips' }, doc.properties.slice(1).map(p => h('button', {
         class: 'chip' + (v.labels.includes(p.id) ? ' on' : ''), 'aria-pressed': String(v.labels.includes(p.id)),
@@ -1894,6 +1929,8 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     return host;
   }
 
+  // #135: a text box as tall as its text (it can still be dragged taller).
+  const fitHeight = ta => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
   function cardEditor(cards) {
     const one = cards.length === 1;
     const ids = cards.map(c => c.id);
@@ -1913,7 +1950,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       } else if (one && Q.perProp(doc, p)) {
         return amountsField(cards[0], p, commit);
       } else if (i === 0) {
-        input = h('textarea', { class: 'titlebox', value: mixed ? '' : val, placeholder: mixed ? 'Mixed' : 'Title', onchange: e => commit(p.id, e.target.value.replace(/\s+/g, ' ').trim()),
+        input = h('textarea', { class: 'titlebox', rows: 1, value: mixed ? '' : val, placeholder: mixed ? 'Mixed' : 'Title', oninput: e => fitHeight(e.target), onchange: e => commit(p.id, e.target.value.replace(/\s+/g, ' ').trim()),
           onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });
       } else {
         const type = p.type === 'date' ? 'date' : p.type === 'number' ? 'number' : 'text';

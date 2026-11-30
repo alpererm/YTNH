@@ -113,8 +113,8 @@ const BoardExport = (() => {
       if (c.image) out.push(`<image x="${r.x + r.w - 46}" y="${r.y + 8}" width="38" height="38" href="${esc(c.image)}" preserveAspectRatio="xMidYMid slice"/>`);
       const tLine = Math.round(FS.title * 1.3), fLine = Math.round(FS.field * 1.64) + 2;
       let y = r.y + 9 + FS.title;
-      for (const line of fit(c.values[title.id] || 'Untitled', inner, FS.title, 600, view.cardSize === 'compact' ? 1 : 2, measure)) { text(r.x + 10, y, line, { size: FS.title, weight: 600 }); y += tLine; }
-      y = r.y + 10 + 2.6 * FS.title + FS.field + 2;
+      for (const line of fit(c.values[title.id] || 'Untitled', inner, FS.title, 600, view.cardSize === 'compact' ? 1 : layout.titleLines || 2, measure)) { text(r.x + 10, y, line, { size: FS.title, weight: 600 }); y += tLine; }
+      y = r.y + 10 + 1.3 * (layout.titleLines || 2) * FS.title + FS.field + 2;
       for (const p of labels) {
         const v = c.values[p.id];
         // #108: amounts per period, each under its column when the date property is the columns.
