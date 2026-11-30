@@ -35,6 +35,11 @@
       <button class="ib" id="searchPrev" title="Previous match (Shift+Enter)" aria-label="Previous match"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
       <button class="ib" id="searchNext" title="Next match (Enter)" aria-label="Next match"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     </div>
+    <div id="paneTabs" class="panetabs" role="tablist" aria-label="Side panel">
+      <button role="tab" data-tab="board" title="The board: view, filter, layout, look and properties"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/></svg>Board<span class="dot" hidden></span></button>
+      <button role="tab" data-tab="card" title="The selected card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></svg>Card<span class="badge" hidden></span></button>
+      <button role="tab" data-tab="arrows" title="The selected arrow, arrow types and calculations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h6a4 4 0 0 0 4-4V8a2 2 0 0 1 2-2h4"/><path d="m17 3 3 3-3 3"/></svg>Arrows</button>
+    </div>
     <div id="paneBody" class="pane-body"></div>
   </aside>
 </main>

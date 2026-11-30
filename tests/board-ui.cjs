@@ -379,6 +379,30 @@ async function main() {
     assert(n.fields === n.props, JSON.stringify(n));
   });
 
+  await test('side panel tabs: Board first; a card shows Card, an arrow Arrows; Esc goes back to Board', async () => {
+    await js(`boardApp.replaceDoc(BoardModel.sample()); return true;`);
+    await sleep(400);
+    const tab = () => js(`return document.querySelector('#paneTabs .on')?.dataset.tab;`);
+    const order = await js(`return [...document.querySelectorAll('#paneTabs [data-tab]')].map(b => b.dataset.tab).join(',');`);
+    assert(order === 'board,card,arrows', order);
+    assert(await tab() === 'board', 'starts on Board');
+    await click(`[...document.querySelectorAll('.card')].find(c => c.title.startsWith('Title: Review copy'))`);
+    assert(await tab() === 'card' && await js(`return !!document.querySelector('#paneBody .editor .titlebox');`), 'card shows the Card tab');
+    await click(`document.querySelector('#paneTabs [data-tab=board]')`);
+    await js(`boardApp.redo && 0; return true;`);
+    assert(await tab() === 'board', 'a tab chosen by hand stays while the selection is the same');
+    await key('Escape');
+    assert(await tab() === 'board' && await js(`return boardApp.selected.length === 0;`), 'Esc clears and stays on Board');
+    await click(`[...document.querySelectorAll('.card')].find(c => c.title.startsWith('Title: Review copy'))`);
+    await key('Escape');
+    assert(await tab() === 'board', 'Esc goes back to Board');
+    await js(`document.querySelector('.arrow-hit').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 })); return true;`);
+    await sleep(200);
+    assert(await tab() === 'arrows' && await js(`return /Arrow/.test(document.querySelector('#paneBody h3')?.textContent || '');`), 'an arrow shows the Arrows tab with its settings');
+    await key('Escape');
+    assert(await tab() === 'board', 'Esc from an arrow goes back to Board');
+  });
+
   close();
   if (errors.length) { failed++; console.log('FAIL the page had no errors\n      ' + errors.join('\n      ')); }
   console.log(failed ? failed + ' board UI checks failed, ' + passed + ' passed' : passed + ' board UI checks passed');

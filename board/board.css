@@ -356,3 +356,13 @@ dialog:has(.shortcuts) { width: min(640px, 94vw); }
 /* #134 a checkbox in a label/value row */
 .pane .row .checkcell { display: flex; align-items: center; }
 .pane .row .checkcell input { width: 16px; height: 16px; }
+
+/* Side panel tabs: Board, Card, Arrows */
+.panetabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0 14px 6px; border-bottom: 1px solid var(--grid); flex: none; }
+.panetabs button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; padding: 5px 2px 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+.panetabs button svg { width: 16px; height: 16px; }
+.panetabs button:hover { color: var(--ink); }
+.panetabs button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.panetabs .dot { position: absolute; top: 5px; right: calc(50% - 14px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.panetabs .badge { position: absolute; top: 2px; right: calc(50% - 20px); min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-size: 10px; line-height: 15px; }
+.tab-hint { padding: 18px 4px; text-align: center; }

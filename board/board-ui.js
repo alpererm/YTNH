@@ -1522,11 +1522,30 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
   }
 
   // ---------- right-hand pane ----------
+  // The pane has three tabs: Board (the view and its settings), Card (what is selected) and Arrows (the
+  // selected arrow, arrow types and calculations). Selecting a card or an arrow on the board shows its tab;
+  // clearing the selection (Esc, Done, clicking empty space) goes back to Board.
+  let paneTab = 'board', lastSelection = '';
+  function setPaneTab(tab) { paneTab = tab; renderPane(); }
   function renderPane() {
     const sel = [...selected].map(id => M.card(doc, id)).filter(Boolean);
     const arrow = selectedArrow && doc.connections.find(k => k.id === selectedArrow);
     if (selectedArrow && !arrow) selectedArrow = null;
-    $('paneBody').replaceChildren(...(arrow ? arrowEditor(arrow) : sel.length ? cardEditor(sel) : []), ...settings());
+    const now = arrow ? 'a:' + arrow.id : sel.map(c => c.id).sort().join(',');
+    if (now !== lastSelection) paneTab = arrow ? 'arrows' : sel.length ? 'card' : 'board';
+    lastSelection = now;
+    for (const b of document.querySelectorAll('#paneTabs [data-tab]')) {
+      const on = b.dataset.tab === paneTab;
+      b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
+    }
+    const badge = $('paneTabs').querySelector('[data-tab=card] .badge');
+    badge.textContent = sel.length > 1 ? sel.length : ''; badge.hidden = sel.length < 2;
+    $('paneTabs').querySelector('[data-tab=board] .dot').hidden = !(view().filter.text || view().filter.terms.length || M.isModified(view()));
+    const parts = settings(), hint = text => h('p', { class: 'hint-text tab-hint' }, text);
+    const content = paneTab === 'card' ? (sel.length ? cardEditor(sel) : [hint('Select a card on the board to see and edit it here. Double-click a card (or press Enter) to edit its title.')])
+      : paneTab === 'arrows' ? [...(arrow ? arrowEditor(arrow) : [hint('Click an arrow on the board to edit it. Draw one by dragging a dot on a card’s edge to another card.')]), ...parts.arrows]
+      : parts.board;
+    $('paneBody').replaceChildren(...[parts.trace, ...content].filter(Boolean));
     for (const ta of $('paneBody').querySelectorAll('.titlebox')) fitHeight(ta);
     updateSearchCount();
   }
@@ -1587,12 +1606,13 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     else if (e.key === 'ArrowUp') { e.preventDefault(); searchStep(-1); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.value = ''; setSearch(''); e.target.blur(); }
   });
+  for (const b of document.querySelectorAll('#paneTabs [data-tab]')) b.onclick = () => setPaneTab(b.dataset.tab);
   $('searchPrev').onclick = () => searchStep(-1);
   $('searchNext').onclick = () => searchStep(1);
   $('searchClear').onclick = () => { $('searchInput').value = ''; setSearch(''); $('searchInput').focus(); };
 
   // A folding section of the pane, like YTNH's section labels. Which ones are folded is remembered.
-  const FOLDED_DEFAULT = ['look', 'arrows', 'calc', 'props'];
+  const FOLDED_DEFAULT = ['look', 'props']; // the Arrows tab's sections start open
   const folded = new Set(JSON.parse(localStorage.getItem('board.folded') || 'null') || FOLDED_DEFAULT);
   function fold(key, label, extra, ...body) {
     const open = !folded.has(key);
@@ -1628,7 +1648,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
         + (calcResult.cycles ? ' · ' + calcResult.cycles + ' card' + (calcResult.cycles > 1 ? 's are' : ' is') + ' in or after a cycle (∞)' : '')) : null,
       c.mode === 'max' && calcResult?.critical?.size ? h('button', { onclick: () => { selected = new Set(calcResult.critical); renderSelection(); renderPane(); } }, 'Select critical path') : null
     ] : [h('p', { class: 'small muted', style: { margin: 0 } }, numbers.length ? 'Add up or find the longest path of a number along arrows, e.g. durations for a PERT chart.' : 'Needs a number property.')];
-    return fold('calc', 'Calculate along arrows', null, h('div', { class: 'row' }, h('label', {}, 'Calculate'), h('span', { class: 'checkcell' }, enable), h('span')), ...body);
+    return fold('calculate', 'Calculate along arrows', null, h('div', { class: 'row' }, h('label', {}, 'Calculate'), h('span', { class: 'checkcell' }, enable), h('span')), ...body);
   }
 
   // How an arrow type looks: its colour, line style and arrowheads, drawn small.
@@ -1660,7 +1680,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       ]) }, t.name),
       h('select', { title: 'Show, fade or hide ' + t.name + ' arrows in this view', onchange: e => setView(x => { x.arrows[t.id] = e.target.value; }) },
         ['show', 'fade', 'hide'].map(o => h('option', { value: o, selected: arrowVis(v, t.id) === o }, o[0].toUpperCase() + o.slice(1))))));
-    return fold('arrows', 'Arrows', null,
+    return fold('arrowtypes', 'Arrow types', null,
       h('div', { class: 'swatches' }, rows),
       h('button', { class: 'link', style: { alignSelf: 'flex-start' }, onclick: async () => {
         const n = await ask('Name for the new arrow type', '');
@@ -1809,7 +1829,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
     const traceSection = traced() ? h('div', { class: 'notice' }, h('span', {}, 'Tracing arrows from “' + cardTitle(trace.id) + '”'),
       h('button', { onclick: () => { trace = null; renderBoard(); renderPane(); } }, 'Stop')) : null;
     // Most used first: filter, view and layout open; the rest folds.
-    return [traceSection, filterSection, viewSection, layoutSection, lookSection, arrowsSection(v), calcSection(v), propsSection].filter(Boolean);
+    return { trace: traceSection, board: [filterSection, viewSection, layoutSection, lookSection, propsSection], arrows: [arrowsSection(v), calcSection(v)] };
   }
 
   function termForm(close) {
@@ -2176,6 +2196,7 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       closeMenu();
       if (selectedArrow) { selectedArrow = null; renderBoard(); renderPane(); }
       if (selected.size) { selected.clear(); renderSelection(); renderPane(); }
+      if (paneTab !== 'board') setPaneTab('board'); // Esc always comes back to the Board tab
     }
     else if (k === 'enter' && selected.size === 1) { e.preventDefault(); openInPane([...selected][0]); }
     else if (k === 'f2' && selected.size === 1) { e.preventDefault(); editTitleInline([...selected][0]); }
