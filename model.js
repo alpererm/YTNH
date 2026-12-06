@@ -150,6 +150,7 @@ function validateItem(i){
  if(!["Note","Todo"].includes(i.type)||typeof i.title!=="string"||typeof i.content!=="string")throw new Error("Invalid item fields.");
  if(!Number.isSafeInteger(i.order)||i.order<1)throw new Error("Invalid sibling order.");
  if(!Array.isArray(i.scheduledDates)||i.scheduledDates.some(d=>!validDate(d)))throw new Error("Invalid scheduled dates.");
+ if(i.dueDate!==undefined&&i.dueDate!==null&&!validDate(i.dueDate))throw new Error("Invalid due date.");
  if(!Array.isArray(i.explicitTags)||i.explicitTags.some(t=>typeof t!=="string"))throw new Error("Invalid tags.");
  if(i.tagExclusions!==undefined&&(!Array.isArray(i.tagExclusions)||i.tagExclusions.some(t=>typeof t!=="string")))throw new Error("Invalid inherited-tag exclusions.");
  if(!Array.isArray(i.codeAliases)||i.codeAliases.some(t=>typeof t!=="string"))throw new Error("Invalid code aliases.");

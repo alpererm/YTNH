@@ -178,6 +178,13 @@ function bindCalendarInteractions(w){
    day.ondrop=ev=>{
      ev.preventDefault();ev.stopPropagation();day.classList.remove("drop-target");
      const targetDate=day.dataset.date;
+     if(calendarDropSetsDue(ev)){
+       const ids=draggedCalendarIds();clearDueDrag();draggedItemId=null;draggedItemIds=[];calendarDraggedItemId=null;calendarDraggedFromDate=null;
+       if(ids.length)setDueDates(ids,targetDate);
+       return;
+     }
+     // A due item dropped on a day is scheduled there as well; its other days and due date stay.
+     if(dueDraggedId){const id=dueDraggedId;clearDueDrag();draggedItemId=null;selected=id;scheduleDroppedItems([id],targetDate,{add:true});return}
 
      if(calendarDraggedItemId&&calendarDraggedFromDate){
        const item=itemById(db,calendarDraggedItemId);
@@ -204,23 +211,24 @@ const CALENDAR_DAY_VISIBLE=5;
 
 function renderWeekCalendar(w){
  const state=calendarSharedFilterState(),milestonesByWeek=new Map();
- for(const item of activeItems(db))if(isMilestone(item)&&calendarItemMatchesTextTags(item,state)&&calendarItemMatchesType(item,state)&&calendarStatusMatches(item,item.status,state)){
+ for(const item of activeItems(db))if(isMilestone(item)&&calendarItemMatchesType(item,state)&&calendarStatusMatches(item,item.status,state)){
    const key=item.milestone.targetWeek;if(!milestonesByWeek.has(key))milestonesByWeek.set(key,[]);milestonesByWeek.get(key).push(item);
  }
  const days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],anchor=clampCalendarDate(weekAnchor),start=weekWindowStart(anchor);
+ const lastDay=new Date(start);lastDay.setDate(start.getDate()+21*7-1);const dueByDay=dueEntriesForRange(iso(start),iso(lastDay));
  let h=`<div class="weekview ${weekendsHidden()&&!(selected&&calendarSelectionDate&&isWeekendDateString(calendarSelectionDate))&&!(calendarNavigationReveal?.owner===db&&calendarNavigationReveal.date===calendarCursorDate&&isWeekendDateString(calendarCursorDate))?"hide-weekends":""}"><div class="weekheader"><div>Week</div>${days.map(x=>`<div>${x}</div>`).join("")}</div>`;
  for(let widx=0;widx<21;widx++){
    const mon=new Date(start);mon.setDate(start.getDate()+widx*7);const key=iso(mon),expanded=expandedWeeks.has(key),dayData=[];
    let total=0;
    for(let j=0;j<7;j++){const d=new Date(mon);d.setDate(mon.getDate()+j);const entries=inCalendarRangeDate(d)?calendarEntries(iso(d)):[];dayData.push({d,entries});total+=entries.length}
-   const overflow=dayData.some(x=>x.entries.length>CALENDAR_DAY_VISIBLE);
+   const weekDays=dayData.map(x=>x.d),overflow=dayData.some(x=>x.entries.length>CALENDAR_DAY_VISIBLE)||dueOverflow(weekDays,dueByDay),dueStrip=dueStripHTML(weekDays,dueByDay,expanded);
    const milestoneWeek=isoWeekKey(key),milestones=milestonesByWeek.get(milestoneWeek)||[];
-   const currentWeekKey=iso(mondayOf(new Date()));h+=`<div class="weekrow ${milestones.length?"has-milestones":""} ${expanded?"expanded":""} ${key===currentWeekKey?"current-week":""}" data-week="${key}"><div class="weeknum weekcontrol"><strong>${isoWeek(mon)}</strong>${isoWeek(mon)===1?`<small class="weekYear">${new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+3).getFullYear()}</small>`:""}${overflow?`<button data-expand-week="${key}" aria-label="${expanded?"Collapse":"Expand"} busy week" title="${expanded?"Show at most "+CALENDAR_DAY_VISIBLE+" items per day":"Show all items this week"}">${expanded?"−":"+"}</button>`:""}</div>`;
+   const currentWeekKey=iso(mondayOf(new Date()));h+=`<div class="weekrow ${milestones.length?"has-milestones":""} ${dueStrip?"has-due":""} ${expanded?"expanded":""} ${key===currentWeekKey?"current-week":""}" data-week="${key}"><div class="weeknum weekcontrol"><strong>${isoWeek(mon)}</strong>${isoWeek(mon)===1?`<small class="weekYear">${new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+3).getFullYear()}</small>`:""}${overflow?`<button data-expand-week="${key}" aria-label="${expanded?"Collapse":"Expand"} busy week" title="${expanded?"Show fewer items":"Show all items this week"}">${expanded?"−":"+"}</button>`:""}</div>`;
    dayData.forEach(({d,entries},idx)=>{
      const shown=expanded?entries:entries.slice(0,CALENDAR_DAY_VISIBLE),hidden=entries.length-shown.length;
      h+=calendarDayHTML(d,{entries:shown,limit:Infinity,hiddenCount:hidden,weekKey:key,showMonth:widx===0}) // the month only where it changes (and on the first row)
    });
-   h+=milestoneStripHTML(milestoneWeek,milestones)+"</div>"
+   h+=milestoneStripHTML(milestoneWeek,milestones)+dueStrip+"</div>"
  }
  w.innerHTML=h+"</div>";
  $("weeksEarlier").disabled=anchor<=CAL_MIN_DATE;
@@ -228,7 +236,7 @@ function renderWeekCalendar(w){
  $("weeksEarlier").onclick=()=>{const d=new Date(anchor);d.setDate(d.getDate()-10*7);weekAnchor=clampCalendarDate(d);calendarCursorDate=iso(weekAnchor);$("jumpDate").value=calendarCursorDate;renderCalendar()};
  $("weeksLater").onclick=()=>{const d=new Date(anchor);d.setDate(d.getDate()+10*7);weekAnchor=clampCalendarDate(d);calendarCursorDate=iso(weekAnchor);$("jumpDate").value=calendarCursorDate;renderCalendar()};
  w.querySelectorAll("[data-expand-week]").forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.expandWeek;expandedWeeks.has(k)?expandedWeeks.delete(k):expandedWeeks.add(k);renderCalendar()});
- bindCalendarInteractions(w);bindMilestoneInteractions(w)
+ bindCalendarInteractions(w);bindMilestoneInteractions(w);bindDueStripInteractions(w)
 }
 function assignTargetLanes(items){
  const lanes=new Map(),ends=[];
@@ -258,7 +266,7 @@ function targetSegmentsForYear(items,year,laneMap=assignTargetLanes(items)){
 }
 function yearsFilteredTargets(){
  // Calendar's item-level predicate deliberately excludes scheduled-date ranges.
- const state=calendarSharedFilterState();return activeItems(db).filter(i=>i.type==='Todo'&&i.target&&calendarItemMatchesTextTags(i,state)&&calendarItemMatchesType(i,state)&&calendarStatusMatches(i,i.status,state));
+ const state=calendarSharedFilterState();return activeItems(db).filter(i=>i.type==='Todo'&&i.target&&calendarItemMatchesType(i,state)&&calendarStatusMatches(i,i.status,state));
 }
 function setYearsPage(year){yearsPageStart=Math.max(1,Math.min(9995,year));renderCalendar();focusPane('calendar')}
 function renderYearsCalendar(w){

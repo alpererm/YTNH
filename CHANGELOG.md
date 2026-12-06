@@ -2,6 +2,17 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.12.0 — 2026-12-06
+
+- **Due dates:** a Todo can have a due date, separate from the days it's scheduled. Set it under **Due** in Properties, or type `!friday` in a title or inside an inline Todo's brackets. A flag at the right of the Outline row turns amber the day before and red once it's overdue; hover it for the date and click it to see the item on the Calendar. **Group by → Due date** lists Todos by due date.
+- **Due strip:** each Calendar week shows its due Todos in a strip under the days, up to 3 a day. Click one to highlight the days it's scheduled (Escape clears it). Drag a Todo into a day's Due box, or hold Ctrl/Cmd+Shift while dropping it on a day, to set its due date; drag a Todo onto a week number to make it a Milestone in that week. Settings → Calendar shows the strip in weeks with due items, always or never.
+- **Calendar:** a day shows up to 5 items and then ···; the + and − beside the week number show or hide everything in that week. Searching or zooming into a branch dims Calendar items that don't match instead of hiding them; Filters still hide.
+- **Date picker:** every date field opens the same small calendar, with a month and year overview (click the month name), a Today button and keys for days, months and years.
+- **Lists at the cursor:** `[` inside an inline Todo, `!<` and `>>` in a title open a small list at the cursor, like `[[`, and typing after `!<` searches every Todo. These lists, the search field and other search boxes are no longer autocorrected by the system.
+- **Search:** Down moves from the search field into the results, and moving through them keeps the search, however it was opened.
+- **Files pane:** files are shown as cards with a date and fields you add for the whole library; Attach file copies any file into the library, and the side panel can be resized.
+- **Formatting toolbar:** the small toolbar over selected text uses the same icons as the Formatting menu, adds highlight, and hides while the menu is open.
+
 ## 11.11.0 — 2026-11-28
 
 - **Files tab:** the paperclip tab in the side panel lists an item's pictures and the files on your computer it links to, with the date each was added. Notes, From and any column you add are yours to fill in; click a file to show it in the note, double-click to open it. Alt+F opens the tab.

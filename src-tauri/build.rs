@@ -26,6 +26,7 @@ fn main() {
         "search.js",
         "archive.js",
         "help-details.js",
+        "due-dates.js",
         "calendar.js",
         "ui-setup.js",
         "commands.js",

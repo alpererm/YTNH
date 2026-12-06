@@ -127,6 +127,7 @@ When you type the closing \`>\`, the words become a **Todo** (a child of this no
 Inside the brackets, before typing \`>\`:
 
 - **A date:** type \`@\` followed by a day: \`<send the summary @tomorrow>\`. Pick a suggestion such as *today*, *tomorrow* or *next monday*, or type a date. The Todo is scheduled on that day.
+- **A due date:** type \`!\` followed by a day the same way: \`<send the summary !friday>\`.
 - **Another parent:** type \`[\` to choose where the Todo should live, for example under a project instead of this note. A small label below the text shows the chosen parent; click it to change it, or × to go back to this note.
 - **A status or kind:** put a letter right before \`<\`:
   - \`d<…>\` Done, \`w<…>\` Waiting for, \`h<…>\` On hold, \`c<…>\` Cancelled
@@ -151,6 +152,7 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
    const ch4=todo('4 · Plan your time','Items appear on the Calendar on their scheduled dates. Show the Calendar with '+key('Mod+3')+'.');
    todo('Find this Todo on today’s Calendar','Selecting an item highlights it on the Calendar. Click the small calendar icon at the right of its row to jump there.',ch4,{scheduledDates:[date]});
    todo('Drag my Calendar chip to another day',null,ch4,{scheduledDates:[addDays(date,1)]});
+   todo('Move my due date','This Todo is due in three days: the flag at the right of its row shows it, and turns amber the day before. On the Calendar it sits in the Due strip under the days. Drag it into another day’s Due box to change the date, set it under **Due** in Properties, or type \`!\` and a day in a Todo’s title, such as \`!friday\`.',ch4,{dueDate:addDays(date,3)});
    todo('Water the plants','This Todo repeats every week; the repeat icon on the right shows its next date. Completing it finishes only this week’s occurrence. A Todo whose dates have all passed gets a red calendar icon, so overdue work stands out.',ch4,{recurrence:{frequency:'weekly',interval:1,startDate:date}});
    const planned=todo('Open the Daily Planner to see when this is planned','Press '+key('Mod+Shift+D')+' or use the panel button beside Targets. Click an empty time slot to plan something new, or drag an item from the Outline onto the timeline. The clock icon on this row jumps to the session.',ch4);
    todo('Double-click an empty part of a day in the Calendar','A click selects the day; a double-click (or Enter) shows only that day’s items in the Outline. Press Esc to show everything again.',ch4);

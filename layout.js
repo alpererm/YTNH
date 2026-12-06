@@ -94,7 +94,7 @@ function relevantCalendarDate(item){
 function upcomingItemSessions(){const now=new Date();return PlannerModel.upcoming(db,today(),now.getHours()*60+now.getMinutes())}
 // Outline row indicators, right-aligned: calendar (scheduled, non-recurring), repeat (recurring) and clock
 // (Daily Planner sessions). Small thin-stroke SVGs; hover lists the dates, click navigates.
-const OUTLINE_INDICATOR_ICONS={calendar:ITEM_ICON_PATHS.calendar,repeat:ITEM_ICON_PATHS.repeat,clock:ITEM_ICON_PATHS.clock};
+const OUTLINE_INDICATOR_ICONS={calendar:ITEM_ICON_PATHS.calendar,repeat:ITEM_ICON_PATHS.repeat,clock:ITEM_ICON_PATHS.clock,due:DUE_FLAG_PATH};
 function outlineIndicatorIcon(kind){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+OUTLINE_INDICATOR_ICONS[kind]+'</svg>'}
 function plannerBlockLabel(block){return displayDay(block.date)+' · '+DailyPlanner.clock(block.start)+'–'+DailyPlanner.clock(block.start+block.duration)}
 function itemPlannerBlocks(item,sessions){
@@ -119,6 +119,14 @@ function outlineNavigationIndicators(item,sessions){
  if(blocks.length)list.unshift(button('clock',(recurring?'Next planned session ':'Planned sessions ')+blocks.map(plannerBlockLabel).join(', ')+' · Show in Daily Planner',(recurring?'Next: ':'')+blocks.map(plannerBlockLabel).join('\n')));
  // A clock alone keeps the rightmost column free for a calendar or repeat icon, so the columns line up.
  if(list.length===1&&blocks.length)list.push('<span class="navigationSlot" aria-hidden="true"></span>');
+ // The due flag takes a third column, left of the clock and calendar (grey, amber when due today or
+ // tomorrow, red when overdue; none once the Todo is finished).
+ const due=dueState(item);
+ if(due){
+   const slot='<span class="navigationSlot" aria-hidden="true"></span>';
+   while(list.length<2)list.unshift(slot);
+   list.unshift(button('due',dueLabel(item)+' · Show in Calendar',dueLabel(item).replace(' · ','\n')).replace('<button ','<button class="due-'+due+'" '));
+ }
  return list.length?'<span class="outlineNavigation">'+list.join('')+'</span>':'';
 }
 function flashNavigationElement(element){if(!element)return;element.classList.add('navigationFlash');setTimeout(()=>element.classList.remove('navigationFlash'),2200)}
@@ -161,8 +169,8 @@ function navigateSelected(delta){
  historyQuietSelection=true;try{navigateSelectedNow(delta)}finally{historyQuietSelection=false}
 }
 function navigateSelectedNow(delta){
- if(db?.locations){multiLocations.clear();multiSelected.clear();const rows=[...$('tree').querySelectorAll('.row[data-id]')];if(!rows.length)return;const i=rows.indexOf(locationRow(selected)),row=rows[Math.max(0,Math.min(rows.length-1,i<0?0:i+delta))];locationGroup=row.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=row.dataset.location;selected=row.dataset.id;paintOutlineSelection();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected);focusOutlineItem(selected);return}
-  const ids=visibleOutlineIds();if(!ids.length)return;let idx=selected?ids.indexOf(selected):-1;if(idx<0)idx=0;else idx=Math.max(0,Math.min(ids.length-1,idx+delta));selected=ids[idx];renderTree();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected);focusOutlineItem(selected);
+ if(db?.locations){multiLocations.clear();multiSelected.clear();const rows=[...$('tree').querySelectorAll('.row[data-id]')];if(!rows.length)return;const i=rows.indexOf(locationRow(selected)),row=rows[Math.max(0,Math.min(rows.length-1,i<0?0:i+delta))];locationGroup=row.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=row.dataset.location;selected=row.dataset.id;paintOutlineSelection();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);return}
+  const ids=visibleOutlineIds();if(!ids.length)return;let idx=selected?ids.indexOf(selected):-1;if(idx<0)idx=0;else idx=Math.max(0,Math.min(ids.length-1,idx+delta));selected=ids[idx];renderTree();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);
 }
 function commitTitleTags(item,value){
  const tags=inlineTags({title:value,content:""});if(!tags.length)return value;
