@@ -997,7 +997,10 @@ function paintMacCalendarDrag(){
 function startMacCalendarDrag(event){
  // A new press ends whatever an earlier drag left behind, so its modifier intent can't carry over.
  if(!macCalendarDrag){resetCalendarDragIntent();dueDraggedId=null}
- if(macCalendarDrag||!IS_MAC||!event.metaKey||event.button!==0||isTextEntry(event.target))return;
+ // Command-drags on a Mac, and Ctrl+Shift drags elsewhere (a Shift press extends a text selection there
+ // instead of starting the browser's own drag), are followed with the mouse instead.
+ const modifierDrag=IS_MAC?event.metaKey:event.shiftKey&&(event.ctrlKey||event.metaKey);
+ if(macCalendarDrag||!modifierDrag||event.button!==0||isTextEntry(event.target))return;
  const source=event.target.closest('#tree .row[data-id],#calendarBody .chip[draggable="true"][data-cal-drag-item],#calendarBody .dueChip[data-due-item]');
  if(!source||event.target.closest('button,input,textarea,select,.itemMarker'))return;
  const id=source.dataset.id||source.dataset.calDragItem||source.dataset.dueItem;

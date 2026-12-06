@@ -183,7 +183,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  // Real mouse drags from the Outline: plain schedules, Cmd adds a day, Cmd+Shift sets the due date.
  // A due item's drag that never ended (its box was redrawn) must not change what a later drop does.
  await evalp(()=>{setView('outline');db.settings.groupBy='';const i=createItem(db,'Todo');i.title='Mouse drag';ids.mouse=i.id;render();showCalendar();jumpToDate('2026-11-30');dueDraggedId=ids.report;calendarDragDue=true});
- const mouse=await evalp(()=>ids.mouse);
+ const mouse=await evalp(()=>ids.mouse),mod=await evalp(()=>IS_MAC?'Meta':'Control');
  const middle=async sel=>{const r=await page.locator(sel).first().boundingBox();return [r.x+r.width/2,r.y+r.height/2]};
  const mouseDrag=async(to,mods=[])=>{const [x1,y1]=await middle(`#tree .row[data-id="${mouse}"] .title`),[x2,y2]=await middle(to);
   for(const m of mods)await page.keyboard.down(m);
@@ -192,14 +192,14 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  const dates=()=>evalp(id=>[itemById(db,id).scheduledDates,itemById(db,id).dueDate||null],mouse);
  await mouseDrag(`${week} .day[data-date="2026-12-01"] .daynum`);
  assert.deepEqual(await dates(),[['2026-12-01'],null],'a plain drop schedules');
- await mouseDrag(`${week} .day[data-date="2026-12-03"] .daynum`,['Meta']);
+ await mouseDrag(`${week} .day[data-date="2026-12-03"] .daynum`,[mod]);
  assert.deepEqual(await dates(),[['2026-12-01','2026-12-03'],null],'Cmd adds a day');
- await mouseDrag(`${week} .day[data-date="2026-12-04"] .daynum`,['Meta','Shift']);
+ await mouseDrag(`${week} .day[data-date="2026-12-04"] .daynum`,[mod,'Shift']);
  assert.deepEqual(await dates(),[['2026-12-01','2026-12-03'],'2026-12-04'],'Cmd+Shift sets the due date');
  // Onto a day it's already scheduled on, with Shift pressed only after the drag began: still the due date.
  {const [x1,y1]=await middle(`#tree .row[data-id="${mouse}"] .title`),[x2,y2]=await middle(`${week} .day[data-date="2026-12-01"] .daynum`);
-  await page.keyboard.down('Meta');await page.mouse.move(x1,y1);await page.mouse.down();await page.mouse.move(x1+10,y1+4,{steps:3});
-  await page.keyboard.down('Shift');await page.mouse.move(x2,y2,{steps:12});await page.mouse.up();await page.keyboard.up('Shift');await page.keyboard.up('Meta');await page.waitForTimeout(100)}
+  await page.keyboard.down(mod);await page.mouse.move(x1,y1);await page.mouse.down();await page.mouse.move(x1+10,y1+4,{steps:3});
+  await page.keyboard.down('Shift');await page.mouse.move(x2,y2,{steps:12});await page.mouse.up();await page.keyboard.up('Shift');await page.keyboard.up(mod);await page.waitForTimeout(100)}
  assert.deepEqual(await dates(),[['2026-12-01','2026-12-03'],'2026-12-01'],'same day, late Shift');
  console.log('PASS mouse drags from the Outline');
 
