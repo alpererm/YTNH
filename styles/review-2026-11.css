@@ -50,7 +50,7 @@
 :root body #calendarBody :is(.weekheader,.weekrow){grid-template-columns:34px repeat(7,minmax(0,1fr))}
 :root body #calendarBody .weekview.hide-weekends :is(.weekheader,.weekrow){grid-template-columns:34px repeat(5,minmax(0,1fr))}
 :root body #calendarBody .weekrow>.day{min-width:0}
-:root body #calendarBody .weekrow>.day .chip{min-width:0;max-width:100%}
+:root body #calendarBody .weekrow>:is(.day,.dueCell) .chip{min-width:0;max-width:100%}
 
 /* Calendar header (42): arrow buttons and the period title. */
 :root body #calendarControls .calendarArrow{display:inline-flex;align-items:center;justify-content:center;width:28px;min-width:28px;height:28px;padding:0}
@@ -65,10 +65,10 @@
 :root body #calendarBody .weeknum .weekYear{display:block;font-size:10px;font-weight:600;color:var(--muted);line-height:1.2}
 
 /* Calendar chips (42): 11 px with tighter padding so more of each title fits. */
-:root body #calendarBody .weekrow>.day .chip{font-size:calc(var(--interface-size,14px) * .86);padding-inline:3px}
-:root body #calendarBody .weekrow>.day .chip .calendarItemTitle{font-size:inherit}
+:root body #calendarBody .weekrow>:is(.day,.dueCell) .chip{font-size:calc(var(--interface-size,14px) * .86);padding-inline:3px}
+:root body #calendarBody .weekrow>:is(.day,.dueCell) .chip .calendarItemTitle{font-size:inherit}
 /* The marker keeps its 24 px click target but only takes 16 px of the chip's width. */
-:root body #calendarBody .weekrow>.day .chip .itemMarker{margin-inline:-4px}
+:root body #calendarBody .weekrow>:is(.day,.dueCell) .chip .itemMarker{margin-inline:-4px}
 
 /* Targets (7): the title starts at the bar's left edge; the marker and counter keep their size. */
 :root body #calendarBody .targetBar>.itemMarker{flex:none}
@@ -546,3 +546,38 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 #sidebar-files .fieldRemove:hover{color:var(--danger)}
 #sidebar-files .addFileField{justify-self:start;margin-top:2px;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;cursor:pointer}
 #sidebar-files .addFileField:hover{text-decoration:underline}
+/* Due dates: the Outline flag (grey, amber when due today or tomorrow, red when overdue) and the
+   Calendar's Due strip under the days, drawn like the Milestone strip. */
+:root body .outlineNavigation button.due-soon{color:var(--st-wait);opacity:1}
+:root body .outlineNavigation button.due-overdue{color:var(--st-overdue);opacity:1}
+:root body #calendarBody .weekrow>.dueFlag{grid-column:1;grid-row:2;display:flex;justify-content:center;align-items:flex-start;padding-top:5px;color:var(--muted);opacity:.8}
+:root body #calendarBody .weekrow>.dueFlag svg{width:12px;height:12px}
+:root body #calendarBody .weekrow>.dueCell{grid-row:2;min-width:0;min-height:24px;display:flex;flex-direction:column;gap:1px;padding:1px 6px 3px;border-radius:6px}
+:root body #calendarBody .weekrow.has-milestones>:is(.dueFlag,.dueCell){grid-row:3}
+:root body #calendarBody .weekview.hide-weekends .weekrow>.dueCell.weekendCell{display:none}
+:root body #calendarBody .dueChip{cursor:grab}
+:root body #calendarBody .dueChip[aria-pressed="true"]{color:var(--accent)}
+:root body #calendarBody :is(.dueCell,.weeknum).drop-target{outline:1px dashed var(--accent);outline-offset:-1px;background:var(--workspace-drop)}
+:root body #calendarBody .chip.due-related{outline:1px solid var(--accent);outline-offset:-1px}
+:root body #calendarBody .chip.due-unrelated{opacity:.45}
+/* Search and branch zoom dim Calendar entries that don't match instead of hiding them; Filters still hide. */
+:root body #calendarBody .searchDim{opacity:.32}
+:root body #calendarBody .searchDim:hover{opacity:.7}
+/* The shared date picker: a clickable month title, the month and year overviews and Today. */
+.titleCalHead .calTitle{flex:1;width:auto!important;border:0;background:transparent;font:inherit;font-weight:650;color:var(--ink);padding:3px 6px!important;border-radius:5px;cursor:pointer}
+.titleCalHead .calTitle:hover,.titleCalHead .calTitle:focus-visible{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.calOverview{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px;min-width:208px}
+.calOverview button{padding:9px 0!important;text-align:center;font-size:12px;border-radius:5px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.calOverview button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.calOverview button.today{box-shadow:inset 0 0 0 1px var(--accent)}
+.calOverview button.active{background:var(--accent);color:var(--accent-ink,#fff)}
+.calOverview button:disabled{opacity:.35;cursor:default}
+.titleCalFoot{display:flex;justify-content:center;margin-top:5px}
+.titleCalFoot .calToday{width:auto!important;padding:3px 12px!important;border:0;background:transparent;color:var(--accent);font-size:12px;border-radius:5px;cursor:pointer}
+.titleCalFoot .calToday:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.jumpDateCalendar .calOverview{gap:6px}.jumpDateCalendar .calOverview button{padding:12px 0!important}
+.tagSuggestions.toolbarDatePopup,#dateSuggestions:has(.titleCalHead){max-height:none;overflow:visible}
+/* Item menus at the caret ([[, [, !< and >>): an optional heading and each item's place in the Outline. */
+.caretPopover .caretPopoverTitle{padding:4px 10px 2px;font-size:11px;font-weight:600;color:var(--muted)}
+.caretPopover .caretPopoverItem>span{display:flex;flex-direction:column;min-width:0}
+.caretPopover .caretPopoverHint{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

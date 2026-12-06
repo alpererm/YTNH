@@ -184,13 +184,13 @@ function inZoomBranch(item){
 function zoomIntoBranch(){
  const item=selected&&itemById(db,selected);if(!item||item.archived||item.id===branchZoomRoot||!inZoomBranch(item))return;
  branchZoomHistory.push({location:branchZoomLocation,root:branchZoomRoot,selected:item.id,scroll:$('tree').scrollTop,collapsed:branchZoomCollapsed});branchZoomRoot=item.id;branchZoomLocation=db.locations?new OutlineLocations(db).selected(item).id:null;branchZoomCollapsed=false;
- outlineRevealId=null;multiSelected.clear();milestoneSelection=null;render();$('tree').scrollTop=0;focusOutlineItem(item.id);
+ outlineRevealId=null;multiSelected.clear();milestoneSelection=null;dueSelection=null;render();$('tree').scrollTop=0;focusOutlineItem(item.id);
 }
 function zoomOutBranch(){
  if(!zoomRootItem())return;
  const previous=branchZoomHistory.pop();branchZoomLocation=previous?.location||null;branchZoomRoot=previous?.root||null;branchZoomCollapsed=previous?.collapsed||false;selected=previous?.selected||selected;
  if(!itemById(db,selected)||!inZoomBranch(itemById(db,selected)))selected=branchZoomRoot;
- outlineRevealId=null;multiSelected.clear();milestoneSelection=null;render();
+ outlineRevealId=null;multiSelected.clear();milestoneSelection=null;dueSelection=null;render();
  $('tree').scrollTop=previous?.scroll||0;focusOutlineItem(selected);
  if(editorIsOpen()&&selected)edit(selected);
 }
@@ -238,7 +238,7 @@ function headingContextPath(item){
  while(cur&&!seen.has(cur.id)){seen.add(cur.id);const h=headingAbove(cur);if(h)parts.unshift(h.title||'(untitled)');const parent=itemById(db,cur.parentId);if(parent)parts.unshift(parent.title||'(untitled)');cur=parent}
  return parts.join(' › ');
 }
-const GROUP_BY_VALUES=["","created","scheduled","type","tag","status","target"];
+const GROUP_BY_VALUES=["","created","scheduled","due","type","tag","status","target"];
 const collapsedOutlineGroups=new Set();
 function currentGroupBy(){
  if(zoomRootItem())return '';
@@ -328,6 +328,13 @@ function outlineGroups(items,mode){
      if(weekendsHidden())dates=dates.filter(ds=>!isWeekendDateString(ds));
      if(dates.length)dates.forEach(ds=>add(ds,groupDateLabel(ds),i));
      else if(!dedicated&&!isRecurringTodo(i)&&!groupingDates.length)add("~unscheduled","Unscheduled",i);
+   }else if(mode==="due"){
+     // One group per due day, earliest first; then Todos without a due date, repeating Todos and Notes.
+     const due=dueDateOf(i);
+     if(due)add(due,groupDateLabel(due),i);
+     else if(i.type==="Note")add("~notes","Notes",i);
+     else if(isRecurringTodo(i))add("~repeating","Repeating Todos",i);
+     else add("~nodue","No due date",i);
    }else if(mode==="type"){
      add(i.type==="Note"?"1-note":"2-todo",i.type==="Note"?"Notes":"Todos",i);
    }else if(mode==="status"){
@@ -340,6 +347,7 @@ function outlineGroups(items,mode){
  }
  let groups=[...map.values()];
  if(mode==="created")groups.sort((a,b)=>b.key.localeCompare(a.key));
+ else if(mode==="due"){const rank=key=>({"~nodue":1,"~repeating":2,"~notes":3}[key]||0);groups.sort((a,b)=>rank(a.key)-rank(b.key)||a.key.localeCompare(b.key))}
  else if(mode==="scheduled"){const rank=key=>({"~unscheduled":-1,"~notes":2,"~milestones":3,"~targets":4}[key]||0);groups.sort((a,b)=>rank(a.key)-rank(b.key)||a.key.localeCompare(b.key))}
  else groups.sort((a,b)=>a.key.localeCompare(b.key));
  for(const g of groups)g.items.sort((a,b)=>itemCode(db,a).localeCompare(itemCode(db,b)));

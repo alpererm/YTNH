@@ -50,14 +50,14 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    assert.equal(await page.evaluate(()=>selected),await page.evaluate(()=>ids.todo));
  }
 
- // A day shows at most five items; +N expands the whole week.
+ // A day shows at most five items and then ···; only + beside the week number expands the whole week.
  await page.evaluate(()=>{setView('calendar');showCalendar();renderCalendar()});
  const busy=page.locator('.day[data-date="2026-11-12"]');
  assert.equal(await busy.locator('.chip').count(),5);
- const more=busy.locator('button.hiddenDayItems');
- assert.equal(await more.innerText(),'+2');
+ assert.equal(await busy.locator('button.hiddenDayItems').count(),0);
+ assert.equal(await busy.locator('.hiddenDayItems').innerText(),'···');
  assert.equal(await page.locator('.weekrow[data-week="2026-11-09"] .weeknum [data-expand-week]').innerText(),'+');
- await more.click();
+ await page.locator('.weekrow[data-week="2026-11-09"] .weeknum [data-expand-week]').click();
  assert.equal(await page.locator('.day[data-date="2026-11-12"] .chip').count(),7);
  assert.equal(await page.locator('.day[data-date="2026-11-12"] .hiddenDayItems').count(),0);
  await page.locator('.weekrow[data-week="2026-11-09"] .weeknum [data-expand-week]').click();

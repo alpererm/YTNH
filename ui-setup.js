@@ -138,16 +138,29 @@ function displayDay(isoDate){return validDate(isoDate)?isoDate.split('-').revers
 function toolbarDatePicker(input,text){
  document.querySelector('.toolbarDatePopup')?.dismiss?.();
  const popup=document.createElement('div');popup.className='tagSuggestions toolbarDatePopup';popup.setAttribute('role','dialog');popup.setAttribute('aria-label','Choose date');
- let value=input.value||today();
+ let value=clampPickerDate(input.value||today());
  function close(){popup.remove();document.removeEventListener('pointerdown',outside,true)}
- function outside(e){if(!popup.contains(e.target))close()}
+ function outside(e){if(!popup.contains(e.target)&&e.target!==text&&!e.target.closest?.('.dayPickerGlyph'))close()}
  popup.dismiss=close;
- function paint(){popup.innerHTML=monthPickerHTML(value,true);const box=text.getBoundingClientRect();popup.style.left=Math.max(4,Math.min(box.left,innerWidth-popup.offsetWidth-4))+'px';popup.style.top=Math.min(box.bottom+3,innerHeight-popup.offsetHeight-4)+'px';popup.querySelector('[aria-selected=true]')?.focus({preventScroll:true})}
- function move(n,months=false){const d=new Date(value+'T12:00:00');if(months){d.setDate(1);d.setMonth(d.getMonth()+n)}else d.setDate(d.getDate()+n);const next=iso(d);if(next>='2026-01-01'&&next<='2150-12-31'){value=next;paint()}}
+ function paint(){
+   const view=datePickerView(popup);popup.innerHTML=monthPickerHTML(value,true,view);
+   const box=text.getBoundingClientRect();popup.style.left=Math.max(4,Math.min(box.left,innerWidth-popup.offsetWidth-4))+'px';
+   popup.style.top=(box.bottom+3+popup.offsetHeight<=innerHeight-4?box.bottom+3:Math.max(4,box.top-popup.offsetHeight-3))+'px';
+   popup.querySelector('[aria-selected=true]')?.focus({preventScroll:true});
+ }
+ function pick(date){close();input.value=date;input.dispatchEvent(new Event('pointerdown'));input.dispatchEvent(new Event('change',{bubbles:true}));text.focus({preventScroll:true})}
+ function move(n,months=false){const d=new Date(value+'T12:00:00');value=months?pickerDateIn(value,d.getFullYear(),d.getMonth()+n):(d.setDate(d.getDate()+n),clampPickerDate(iso(d)));paint()}
  popup.onpointerdown=e=>{if(e.target.closest('button'))e.preventDefault()};
- popup.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.month)return move(Number(b.dataset.month),true);if(b.dataset.pickDate){close();input.value=b.dataset.pickDate;input.dispatchEvent(new Event('pointerdown'));input.dispatchEvent(new Event('change',{bubbles:true}));text.focus({preventScroll:true})}};
- popup.onkeydown=e=>{e.stopPropagation();const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(delta){e.preventDefault();move(delta)}else if(e.key==='Escape'){close();text.focus()}else if(e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();move(e.key==='PageUp'?-1:1,true)}};
- popup.addEventListener('focusout',()=>queueMicrotask(()=>{if(!popup.contains(document.activeElement))close()}));document.body.append(popup);document.addEventListener('pointerdown',outside,true);paint();
+ popup.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const act=datePickerAction(popup,b,value);
+   if(act?.pick)return pick(act.pick);if(act){value=act.value;return paint()}
+   if(b.dataset.month)return move(Number(b.dataset.month),true);if(b.dataset.pickDate)pick(b.dataset.pickDate)};
+ popup.onkeydown=e=>{e.stopPropagation();
+   if(e.key==='Escape'&&datePickerView(popup)==='days'){close();text.focus();return}
+   if(e.key==='Enter'&&datePickerEnter(popup,value)){e.preventDefault();return paint()}
+   const next=datePickerKey(popup,e,value);if(next!==null){e.preventDefault();value=next;paint()}};
+ popup.addEventListener('focusout',()=>queueMicrotask(()=>{if(popup.isConnected&&!popup.contains(document.activeElement))close()}));
+ // Inside a modal <dialog> the popup must sit in the same top layer to show above it.
+ (input.closest('dialog[open]')||document.body).append(popup);document.addEventListener('pointerdown',outside,true);paint();
 }
 function dayFirstField(input,options={}){
  if(input.closest('.dayFirstField'))return;
@@ -156,7 +169,8 @@ function dayFirstField(input,options={}){
  text.type='text';text.className=input.className+' dayFirstText';text.placeholder='DD/MM/YYYY';text.maxLength=10;
  text.setAttribute('aria-label',(input.getAttribute('aria-label')||input.labels?.[0]?.textContent?.trim()||'Date')+' (DD/MM/YYYY)');
  icon.className='dayPickerGlyph';icon.innerHTML=sidebarIcon(ITEM_ICON_PATHS.calendar);
- const toolbar=input.id==='jumpDate'||input.closest('#dailyPlanner header')||options.popup;
+ // Every date field opens YTNH's own picker (the system one differs by platform and has no month overview).
+ const toolbar=true;
  if(toolbar){input.style.pointerEvents='none';icon.style.pointerEvents='auto';icon.setAttribute('role','button');icon.tabIndex=0;icon.setAttribute('aria-label','Choose date');icon.onclick=()=>toolbarDatePicker(input,text);icon.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();icon.click()}}}
  input.tabIndex=-1;input.lang='en-GB';
  const native=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
