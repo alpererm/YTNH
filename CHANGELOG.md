@@ -2,6 +2,14 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.14.0 — 2026-12-07
+
+- **Help:** a list of sections on the left and one page at a time on the right, with search that narrows the list and highlights matches. Up and Down move between sections, and Help reopens where you left it.
+- **Undoing Done:** clicking a done Todo's marker again (or Space, or the Done button) brings back Waiting for, On hold or Cancelled if it had that status before, also for an occurrence of a repeating Todo.
+- **Selecting several items:** ⌘-click (Ctrl+click on Windows) anywhere on an Outline row adds or removes it from the selection, and the row you Shift-click keeps the selection background.
+- **Item menu:** the status icons are centered and show their names when you point at them.
+- **Updates:** newer versions of the windows, sha2, tauri-plugin-dialog and zip libraries.
+
 ## 11.13.0 — 2026-12-07
 
 - **Right-click menus:** a Todo's menu starts with a row of status buttons, and the rest is grouped: Open, **Show in**, **New**, **Dates**, then Pin, Move to… and Copy link, with Archive… and Delete… last. In the Outline, **New** adds a Note, Todo or heading below the row, a child, or a Todo planned as a Milestone or Target. **Dates** sets the due date, schedules on a day or removes dates.
