@@ -46,18 +46,39 @@ function offerPostponement(){
    postponeUnfinished(day,unfinishedForDay(day));
  });
 }
+// Right-click on the Calendar: new items on a day, due on a day or as a week's Milestone, plus the day's tools.
+// New items go at the end of the Outline (inside the zoomed branch when zoomed) and start with their title.
+function createFromCalendar(type,setup,message){
+ if(!db)return;selected=branchZoomRoot||null;selectedLocation=null;
+ quickCreateRoot(type,{setup,message});
+}
+function shortDay(ds){return new Date(ds+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+function calendarMenuChoices(target){
+ const dueCell=target.closest('.dueCell[data-due-day]'),dueFlag=target.closest('.dueFlag'),week=target.closest('.weekrow[data-week]>.weeknum'),day=target.closest('.day[data-date]:not(.out-of-range)');
+ const dueNew=ds=>['New Todo due '+shortDay(ds),()=>createFromCalendar('Todo',i=>{i.dueDate=ds},'Todo created, due '+displayDay(ds))];
+ const stripModes=()=>['Due strip',[['auto','In weeks with due items'],['always','Always'],['never','Never']].map(([mode,label])=>[(dueStripMode()===mode?'✓ ':'')+label,()=>setDueStripMode(mode)])];
+ if(dueCell||dueFlag){
+   const ds=dueCell?.dataset.dueDay;return [...(ds?[dueNew(ds),'-']:[]),stripModes()];
+ }
+ if(week){
+   const key=week.parentElement.dataset.week,label=weekLabel(isoWeekKey(key)),toggle=week.querySelector('[data-expand-week]');
+   return [['New Milestone in '+label.replace(/ \d{4}$/,''),()=>createFromCalendar('Todo',i=>{i.milestone={targetWeek:isoWeekKey(key)}},'Milestone created for '+label)],
+     ...(toggle?[[toggle.title,()=>toggle.click()]]:[])];
+ }
+ if(day){
+   const ds=day.dataset.date;
+   return [['New Todo on '+shortDay(ds),()=>createFromCalendar('Todo',i=>{i.scheduledDates=[ds]},'Todo created on '+displayDay(ds))],
+     ['New Note on '+shortDay(ds),()=>createFromCalendar('Note',i=>{i.scheduledDates=[ds]},'Note created on '+displayDay(ds))],
+     dueNew(ds),'-',
+     ['Show this day in Outline',()=>filterOutlineDay(ds)],['Move unfinished to tomorrow',offerPostponement]];
+ }
+ return [['Move unfinished to tomorrow',offerPostponement]];
+}
 function initCalendarPlanningMenu(){
- const menu=document.createElement('div');menu.className='linkContextMenu hidden';menu.setAttribute('role','menu');
- const action=document.createElement('button');action.textContent='Move unfinished to tomorrow';action.setAttribute('role','menuitem');menu.append(action);document.body.append(menu);
- const close=()=>menu.classList.add('hidden');
  $('calendarBody').addEventListener('contextmenu',e=>{
    if(!db||calendarMode!=='weeks'||e.defaultPrevented)return;
-   e.preventDefault();menu.classList.remove('hidden');menu.style.left=Math.max(0,Math.min(e.clientX,innerWidth-menu.offsetWidth))+'px';menu.style.top=Math.max(0,Math.min(e.clientY,innerHeight-menu.offsetHeight))+'px';action.focus();
+   e.preventDefault();DailyPlanner.popup(e.clientX,e.clientY,calendarMenuChoices(e.target),$('calendarBody'));
  });
- action.onclick=()=>{close();offerPostponement()};
- document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))close()});
- menu.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();$('calendarBody').focus()}};
- menu.onfocusout=close;
 }
 function scheduleDroppedItems(ids,date,{add=false}={}){
  if(!db||!validDate(date))return false;

@@ -68,7 +68,7 @@ let outlineCreation=null;
 function newOutlineDraft(){
  return {owner:db,location:selectedLocation,before:snapshot(),previous:selected,undo:undoStack.slice(),redo:redoStack.slice(),editorOpen:editorIsOpen()};
 }
-function quickCreateRoot(type,{heading=false}={}){
+function quickCreateRoot(type,{heading=false,plan=null,setup=null,message=null}={}){
   if(!db)return;
   const draft=newOutlineDraft();checkpoint();
   const sibling=itemById(db,selected),parentId=sibling?.id===branchZoomRoot?branchZoomRoot:sibling?.parentId||null;
@@ -76,13 +76,16 @@ function quickCreateRoot(type,{heading=false}={}){
   const localParent=spot&&(spot.item.id===branchZoomRoot?spot:graph.nodes.get(spot.parent));
   const i=createItem(db,type,graph?localParent?.item.id||null:parentId,localParent?.id);
   if(heading)i.heading=true;
+  if(plan==='milestone')i.milestone={targetWeek:isoWeekKey(today())};
+  if(plan==='target'){const m=today().slice(0,7);i.target={startMonth:m,endMonth:m}}
+  setup?.(i);
   if(spot&&spot.item.id!==branchZoomRoot){const after=new OutlineLocations(db);after.move(after.primary(i),spot.parent,graph.siblings(spot.parent).indexOf(spot)+1);after.commit(false)}
   else if(!graph&&sibling&&sibling.id!==branchZoomRoot){const siblings=childrenOf(db,parentId).filter(x=>x.id!==i.id);moveItem(db,i.id,parentId,siblings.findIndex(x=>x.id===sibling.id)+1)}
   outlineCreation={...draft,id:i.id};selected=i.id;completeSearchAction(i.id);
   const inEditor=!heading&&(draft.editorOpen||appearance.defaultView==='editor');
   if(heading)renderTree();else if(inEditor)edit(i.id);else showCalendar();revealOutlineItem(i.id);
   if(inEditor)beginNewItemTitle(i.id);else startInlineEdit(i.id);
-  toast(heading?'Heading created':`${type} created`);
+  toast(message||(heading?'Heading created':plan==='milestone'?`Milestone created for ${weekLabel(i.milestone.targetWeek)}; change the week under Plan as`:plan==='target'?'Target created for this month; change its months under Plan as':`${type} created`));
 }
 
 
@@ -169,7 +172,7 @@ function navigateSelected(delta){
  historyQuietSelection=true;try{navigateSelectedNow(delta)}finally{historyQuietSelection=false}
 }
 function navigateSelectedNow(delta){
- if(db?.locations){multiLocations.clear();multiSelected.clear();const rows=[...$('tree').querySelectorAll('.row[data-id]')];if(!rows.length)return;const i=rows.indexOf(locationRow(selected)),row=rows[Math.max(0,Math.min(rows.length-1,i<0?0:i+delta))];locationGroup=row.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=row.dataset.location;selected=row.dataset.id;paintOutlineSelection();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);return}
+ if(db?.locations){multiLocations.clear();multiSelected.clear();const rows=[...$('tree').querySelectorAll('.row[data-id]:not(.sectionHidden)')];if(!rows.length)return;const i=rows.indexOf(locationRow(selected)),row=rows[Math.max(0,Math.min(rows.length-1,i<0?0:i+delta))];locationGroup=row.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=row.dataset.location;selected=row.dataset.id;paintOutlineSelection();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);return}
   const ids=visibleOutlineIds();if(!ids.length)return;let idx=selected?ids.indexOf(selected):-1;if(idx<0)idx=0;else idx=Math.max(0,Math.min(ids.length-1,idx+delta));selected=ids[idx];renderTree();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);
 }
 function commitTitleTags(item,value){
@@ -246,28 +249,74 @@ function selectAndReveal(id){
 
 // The one item menu, shown on right-click (or the menu key) wherever an item appears.
 // date: the day the item was clicked on (its occurrence for repeating Todos, and the date "Remove this date" removes).
+// Status row for a Todo's menu, in the order people reach for them.
+const STATUS_ICONS={'Todo':'○','Done':'✓','Waiting for':'⧗','On hold':'‖','Cancelled':'✕'};
+function statusMenuRow(current,apply){return {label:'Status',row:['Todo','Done','Waiting for','On hold','Cancelled'].map(status=>({icon:STATUS_ICONS[status],label:status,on:current===status,act:()=>apply(status)}))}}
+// "New" choices beside an Outline row: below it, inside it, or planned as a Milestone or Target.
+function newItemChoices(id){
+ const at=fn=>()=>{selected=id;selectedLocation=locationRow(id)?.dataset.location||selectedLocation;fn()};
+ return [['Note below',at(()=>quickCreateRoot('Note')),{hint:'N'}],['Todo below',at(()=>quickCreateRoot('Todo')),{hint:'T'}],['Heading below',at(()=>quickCreateRoot('Note',{heading:true})),{hint:'H'}],'-',
+   ['Child Note',at(()=>createChildByShortcut('Note',$('tree'))),{hint:shortcutText('Alt+N')}],['Child Todo',at(()=>createChildByShortcut('Todo',$('tree'))),{hint:shortcutText('Alt+T')}],'-',
+   ['Milestone…',at(()=>quickCreateRoot('Todo',{plan:'milestone'}))],['Target…',at(()=>quickCreateRoot('Todo',{plan:'target'}))]];
+}
+// One date picker at the menu's place, for the Dates submenu and the Calendar's own menus.
+function pickDateAt(x,y,value,onPick,label='Choose date'){datePickerPopup({value,anchorRect:()=>({left:x,right:x,top:y,bottom:y}),label,onPick})}
 function itemMenu(e,item,{date=null,row=null,inOutline=false,inCalendar=false,removeDate=true,extra=[],returnFocus=document.activeElement}={}){
  if(!item)return;e?.preventDefault?.();e?.stopPropagation?.();
- const live=!item.archived,actions=[];
- actions.push(['Open',()=>live?openSelectedInFullEditor(item.id):toast('Restore this archived item to edit it.')]);
- if(!inOutline&&live)actions.push(['Show in Outline',()=>selectAndReveal(item.id)]);
- if(live&&!inCalendar&&relevantCalendarDate(item))actions.push(['Show in Calendar',()=>{selected=item.id;showItemInCalendar(item)}]);
- if(live&&itemPlannerBlocks(item,upcomingItemSessions()).length)actions.push(['Show in Daily Planner',()=>{selected=item.id;showItemInPlanner(item)}]);
- if(item.type==='Todo'&&live){
+ const live=!item.archived,actions=[],x=e?.clientX??0,y=e?.clientY??0;
+ if(item.type==='Todo'&&live&&!item.heading){
    const current=date&&isRecurringTodo(item)?occurrenceStatus(item,date):item.status;
-   for(const status of TODO_STATUSES)actions.push([(current===status?'✓ ':'')+status,()=>applyTodoStatus(item,status,{date,row})]);
+   actions.push(statusMenuRow(current,status=>applyTodoStatus(item,status,{date,row})),'-');
  }
- const dates=item.scheduledDates||[];
- if(live&&removeDate&&date&&dates.includes(date))actions.push(['Remove this date',()=>unscheduleExplicit(item,date)]);
- if(live&&dates.length&&!(removeDate&&date&&dates.length===1&&dates[0]===date))actions.push(['Unschedule all dates',()=>unscheduleExplicit(item)]);
+ actions.push(['Open',()=>live?openSelectedInFullEditor(item.id):toast('Restore this archived item to edit it.')]);
+ const show=[];
+ if(!inOutline&&live)show.push(['Outline',()=>selectAndReveal(item.id)]);
+ if(live&&!inCalendar&&relevantCalendarDate(item))show.push(['Calendar',()=>{selected=item.id;showItemInCalendar(item)}]);
+ if(live&&itemPlannerBlocks(item,upcomingItemSessions()).length)show.push(['Daily Planner',()=>{selected=item.id;showItemInPlanner(item)}]);
+ if(show.length===1)actions.push(['Show in '+show[0][0],show[0][1]]);else if(show.length)actions.push(['Show in',show]);
+ if(live&&inOutline)actions.push(['New',newItemChoices(item.id)]);
+ const dates=item.scheduledDates||[],dateChoices=[];
+ if(live&&canHaveDueDate(item)){
+   dateChoices.push([item.dueDate?'Change due date…':'Set due date…',()=>pickDateAt(x,y,item.dueDate||today(),d=>setDueDates([item.id],d),'Due date')]);
+   if(item.dueDate)dateChoices.push(['Remove due date',()=>setDueDates([item.id],null)]);
+ }
+ if(live&&!item.heading)dateChoices.push(['Schedule on…',()=>pickDateAt(x,y,date||today(),d=>{if(dates.includes(d))return toast('Already scheduled on '+displayDay(d)+'.');checkpoint();item.scheduledDates=[...dates,d].sort();touch(db,item);render();if(editorIsOpen()&&selected===item.id)edit(item.id);toast('Scheduled on '+displayDay(d))},'Schedule on')]);
+ if(live&&removeDate&&date&&dates.includes(date))dateChoices.push(['Remove this date',()=>unscheduleExplicit(item,date)]);
+ if(live&&dates.length&&!(removeDate&&date&&dates.length===1&&dates[0]===date))dateChoices.push(['Unschedule all dates',()=>unscheduleExplicit(item)]);
+ if(dateChoices.length)actions.push(['Dates',dateChoices]);
+ actions.push('-');
  if(live){const ids=pinnedIds(),pinned=ids.includes(item.id);actions.push([pinned?'Unpin':'Pin to top',()=>savePins(pinned?ids.filter(id=>id!==item.id):[...ids,item.id])])}
  if(live)actions.push(['Move to…',()=>moveItemTo(item.id)]);
  actions.push(['Copy link',()=>copyPlainText(`[[${refToken(item.id)}]]`)]);
  actions.push(...extra);
  // Every item action lives here, the same in every view; destructive ones last.
- if(live)actions.push(['Archive…',()=>{selected=item.id;$('archive')?.click()}],['Delete…',()=>{selected=item.id;$('delete')?.click()}]);
- const x=e?.clientX??0,y=e?.clientY??0;
+ if(live)actions.push('-',['Archive…',()=>{selected=item.id;$('archive')?.click()}],['Delete…',()=>{selected=item.id;$('delete')?.click()},{danger:true}]);
  DailyPlanner.popup(x,y,actions,returnFocus);
+}
+
+// Right-click on a row that is part of a multiple selection acts on every selected item.
+function outlineGroupMenu(e,ids,returnFocus=document.activeElement){
+ const roots=ids.filter(id=>!ids.some(other=>other!==id&&isDescendant(db,id,other))),items=ids.map(id=>itemById(db,id)).filter(i=>i&&!i.archived);
+ if(items.length<2)return false;e?.preventDefault?.();e?.stopPropagation?.();
+ const n=items.length,actions=[],todos=items.filter(i=>i.type==='Todo');
+ const setAll=status=>{if(editorIsOpen())syncModelFromRich();checkpoint();for(const i of todos)setItemCompletionStatus(i,status);multiSelected.clear();render();if(editorIsOpen()&&selected)edit(selected)};
+ if(todos.length){const shared=todos.every(i=>i.status===todos[0].status)?todos[0].status:null,row=statusMenuRow(shared,setAll);row.label=`Status of ${todos.length} Todos`;actions.push(row,'-')}
+ const pins=pinnedIds(),allPinned=items.every(i=>pins.includes(i.id));
+ actions.push([allPinned?`Unpin ${n} items`:`Pin ${n} items to top`,()=>savePins(allPinned?pins.filter(id=>!ids.includes(id)):[...pins,...items.map(i=>i.id).filter(id=>!pins.includes(id))])]);
+ actions.push([`Move ${n} items to…`,()=>moveItemsTo(roots)]);
+ if(items.some(i=>i.scheduledDates?.length))actions.push(['Unschedule all dates',()=>{checkpoint();for(const i of items)if(i.scheduledDates?.length){i.scheduledDates=[];touch(db,i)}render();if(editorIsOpen()&&selected)edit(selected);toast('Unscheduled')}]);
+ actions.push('-',[`Archive ${n} items…`,()=>modal(`Archive ${n} items?`,'Archive the selected items and all their descendants?','Archive',()=>{checkpoint();let done=0;for(const id of roots)if(archiveSubtree(db,id,true)!==false)done++;selected=null;multiSelected.clear();completeSearchAction(null);render();showCalendar();if(done<roots.length)toast('Some items were not archived.')})]);
+ actions.push([`Delete ${n} items…`,()=>deleteOutlineSelection(),{danger:true}]);
+ DailyPlanner.popup(e?.clientX??0,e?.clientY??0,actions,returnFocus);
+ return true;
+}
+function moveItemsTo(ids){
+ const items=ids.map(id=>itemById(db,id)).filter(i=>i&&!i.archived);if(!items.length)return;
+ chooseReference(false,(target,meta)=>{
+   if(!meta?.created)checkpoint();const codes=codeMapBefore(activeItems(db).map(i=>i.id));
+   try{for(const item of items){moveItem(db,item.id,target.id);touch(db,item)}}catch(error){toast(error.message)}
+   rememberChangedCodes(codes);multiSelected=new Set(items.map(i=>i.id));selected=items[0].id;revealOutlineItem(selected);paintOutlineSelection();renderCalendar();toast(`Moved ${items.length} items under “${target.title||'(untitled)'}”`);
+ },{title:'Move to…',prompt:`Choose the new parent for ${items.length} items.`,allowCreate:true,filter:i=>!items.some(x=>i.id===x.id||isDescendant(db,i.id,x.id))});
 }
 
 // Keyboard for an item shown outside the Outline: Enter or Shift+Enter opens it, the menu key (or Shift+F10)

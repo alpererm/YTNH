@@ -113,20 +113,21 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // Right-click shows the same item menu everywhere.
  await title(await page.evaluate(()=>ids.note)).click({button:'right'});
- for(const name of ['Open','Show in Outline','Remove this date','Pin to top'])assert.equal(await page.getByRole('menuitem',{name,exact:true}).count(),1,name);
+ for(const name of ['Open','Show in Outline','Dates','Pin to top'])assert.equal(await page.getByRole('menuitem',{name,exact:true}).count(),1,name);
+ await page.getByRole('menuitem',{name:'Dates',exact:true}).click();
  await page.getByRole('menuitem',{name:'Remove this date',exact:true}).click();
  assert.deepEqual(await page.evaluate(()=>itemById(db,ids.note).scheduledDates),[]);
  await page.evaluate(()=>undo());
  await title(await page.evaluate(()=>ids.todo)).click({button:'right'});
- assert.equal(await page.getByRole('menuitem',{name:'Waiting for',exact:true}).count(),1);
- await page.getByRole('menuitem',{name:'Waiting for',exact:true}).click();
+ assert.equal(await page.getByRole('menuitemradio',{name:'Waiting for',exact:true}).count(),1);
+ await page.getByRole('menuitemradio',{name:'Waiting for',exact:true}).click();
  assert.equal(await status(await page.evaluate(()=>ids.todo)),'Waiting for');
  await page.locator(`[data-milestone-id="${await page.evaluate(()=>ids.m)}"]`).click({button:'right'});
  assert.equal(await page.getByRole('menuitem',{name:'Open',exact:true}).count(),1);
  assert.equal(await page.getByRole('menuitem',{name:'Move unfinished to tomorrow'}).isVisible(),false);
  await page.keyboard.press('Escape');
  await page.locator(`#tree .row[data-id="${await page.evaluate(()=>ids.note)}"] .rowTitle, #tree .row[data-id="${await page.evaluate(()=>ids.note)}"]`).first().click({button:'right'});
- for(const name of ['Open','Add heading below'])assert.equal(await page.getByRole('menuitem',{name,exact:true}).count(),1,name);
+ for(const name of ['Open','New'])assert.equal(await page.getByRole('menuitem',{name,exact:true}).count(),1,name);
  assert.equal(await page.getByRole('menuitem',{name:'Show in Outline',exact:true}).count(),0);
  await page.keyboard.press('Escape');
 

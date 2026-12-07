@@ -2,6 +2,15 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.13.0 — 2026-12-07
+
+- **Right-click menus:** a Todo's menu starts with a row of status buttons, and the rest is grouped: Open, **Show in**, **New**, **Dates**, then Pin, Move to… and Copy link, with Archive… and Delete… last. In the Outline, **New** adds a Note, Todo or heading below the row, a child, or a Todo planned as a Milestone or Target. **Dates** sets the due date, schedules on a day or removes dates.
+- **New items from the Calendar:** right-click an empty part of a day for a new Todo or Note on that day or a Todo due that day, the Due strip for a Todo due that day, or a week number for a new Milestone in that week.
+- **Several items at once:** with several Outline rows selected, Shift and the arrow keys move, indent and outdent them together, and right-clicking one shows a menu for all of them.
+- **Slash menu anywhere:** type `/` after a space anywhere in a line. A heading, list, checklist or quote changes the whole paragraph; Space or Escape keeps the `/`. **Date** opens the date picker and types the chosen day.
+- **Long dash:** typing `--` gives `—` in titles, fields and notes; a third hyphen gives `---`.
+- **Outline fixes:** scrolling while a completed Todo fades out no longer jumps back; Up and Down skip the items under a folded heading; dropping an item onto a collapsed item keeps it collapsed.
+
 ## 11.12.0 — 2026-12-06
 
 - **Due dates:** a Todo can have a due date, separate from the days it's scheduled. Set it under **Due** in Properties, or type `!friday` in a title or inside an inline Todo's brackets. A flag at the right of the Outline row turns amber the day before and red once it's overdue; hover it for the date and click it to see the item on the Calendar. **Group by → Due date** lists Todos by due date.

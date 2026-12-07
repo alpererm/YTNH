@@ -135,32 +135,40 @@ function initOutlineToolbar(){
 function displayDay(isoDate){return validDate(isoDate)?isoDate.split('-').reverse().join('/'):''}
 // Keep the native date control as the ISO-valued model and picker. The visible
 // text field has an explicit day-first format independent of the system locale.
-function toolbarDatePicker(input,text){
+// YTNH's own date picker (month view with month and year overviews). anchorRect() places it; onPick gets
+// the chosen YYYY-MM-DD; Escape calls onCancel. Clicking elsewhere or tabbing away just closes it.
+function datePickerPopup({value,anchorRect,onPick,onCancel=()=>{},container=document.body,ignore=()=>false,label='Choose date'}){
  document.querySelector('.toolbarDatePopup')?.dismiss?.();
- const popup=document.createElement('div');popup.className='tagSuggestions toolbarDatePopup';popup.setAttribute('role','dialog');popup.setAttribute('aria-label','Choose date');
- let value=clampPickerDate(input.value||today());
+ const popup=document.createElement('div');popup.className='tagSuggestions toolbarDatePopup';popup.setAttribute('role','dialog');popup.setAttribute('aria-label',label);
+ value=clampPickerDate(value||today());
  function close(){popup.remove();document.removeEventListener('pointerdown',outside,true)}
- function outside(e){if(!popup.contains(e.target)&&e.target!==text&&!e.target.closest?.('.dayPickerGlyph'))close()}
+ function outside(e){if(!popup.contains(e.target)&&!ignore(e.target))close()}
  popup.dismiss=close;
  function paint(){
    const view=datePickerView(popup);popup.innerHTML=monthPickerHTML(value,true,view);
-   const box=text.getBoundingClientRect();popup.style.left=Math.max(4,Math.min(box.left,innerWidth-popup.offsetWidth-4))+'px';
+   const box=anchorRect();popup.style.left=Math.max(4,Math.min(box.left,innerWidth-popup.offsetWidth-4))+'px';
    popup.style.top=(box.bottom+3+popup.offsetHeight<=innerHeight-4?box.bottom+3:Math.max(4,box.top-popup.offsetHeight-3))+'px';
    popup.querySelector('[aria-selected=true]')?.focus({preventScroll:true});
  }
- function pick(date){close();input.value=date;input.dispatchEvent(new Event('pointerdown'));input.dispatchEvent(new Event('change',{bubbles:true}));text.focus({preventScroll:true})}
+ function pick(date){close();onPick(date)}
  function move(n,months=false){const d=new Date(value+'T12:00:00');value=months?pickerDateIn(value,d.getFullYear(),d.getMonth()+n):(d.setDate(d.getDate()+n),clampPickerDate(iso(d)));paint()}
  popup.onpointerdown=e=>{if(e.target.closest('button'))e.preventDefault()};
  popup.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const act=datePickerAction(popup,b,value);
    if(act?.pick)return pick(act.pick);if(act){value=act.value;return paint()}
    if(b.dataset.month)return move(Number(b.dataset.month),true);if(b.dataset.pickDate)pick(b.dataset.pickDate)};
  popup.onkeydown=e=>{e.stopPropagation();
-   if(e.key==='Escape'&&datePickerView(popup)==='days'){close();text.focus();return}
+   if(e.key==='Escape'&&datePickerView(popup)==='days'){close();onCancel();return}
    if(e.key==='Enter'&&datePickerEnter(popup,value)){e.preventDefault();return paint()}
    const next=datePickerKey(popup,e,value);if(next!==null){e.preventDefault();value=next;paint()}};
  popup.addEventListener('focusout',()=>queueMicrotask(()=>{if(popup.isConnected&&!popup.contains(document.activeElement))close()}));
+ container.append(popup);document.addEventListener('pointerdown',outside,true);paint();
+ return popup;
+}
+function toolbarDatePicker(input,text){
  // Inside a modal <dialog> the popup must sit in the same top layer to show above it.
- (input.closest('dialog[open]')||document.body).append(popup);document.addEventListener('pointerdown',outside,true);paint();
+ return datePickerPopup({value:input.value,anchorRect:()=>text.getBoundingClientRect(),container:input.closest('dialog[open]')||document.body,
+   ignore:t=>t===text||!!t.closest?.('.dayPickerGlyph'),onCancel:()=>text.focus(),
+   onPick:date=>{input.value=date;input.dispatchEvent(new Event('pointerdown'));input.dispatchEvent(new Event('change',{bubbles:true}));text.focus({preventScroll:true})}});
 }
 function dayFirstField(input,options={}){
  if(input.closest('.dayFirstField'))return;

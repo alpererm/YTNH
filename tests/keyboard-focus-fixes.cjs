@@ -30,7 +30,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await ev(()=>{appearance={...appearance,defaultView:'calendar'};openSelectedInFullEditor(nid);setEditorFocus(true)});
  assert.equal(await ev(()=>$('layout').classList.contains('editor-focus')),true);
  await page.locator('#editCode .itemMarker').click({button:'right'});
- await page.getByRole('menuitem',{name:'Show in Outline',exact:true}).click();
+ await page.getByRole('menuitem',{name:'Show in',exact:true}).click();await page.locator('.planSubmenu').getByRole('menuitem',{name:'Outline',exact:true}).click();
  assert.equal(await ev(()=>$('layout').classList.contains('editor-focus')),false,'Focus Mode ends');
  assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>nid)}"]`).isVisible(),true,'the item is shown in the Outline');
  // #56: the revealed row is visibly tinted, then settles to the normal selection colour.

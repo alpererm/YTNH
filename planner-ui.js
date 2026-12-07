@@ -46,15 +46,60 @@ const DailyPlanner = (() => {
     const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.append(b);return b;
   }
   function clearSlot(){selectedSlot=null;slotMarker.remove()}
-  function closeMenu(){if(menu)clearSlot();menu?.remove();menu=null}
-  function popup(x,y,choices,returnFocus=grid){
-    closeMenu();menu=document.createElement('div');menu.className='selectPopover planMenu';menu.setAttribute('role','menu');document.body.append(menu);
-    for(const [label,act] of choices)button(label,()=>{closeMenu();act()},menu).setAttribute('role','menuitem');
-    menu.style.left=bound(x,4,innerWidth-menu.offsetWidth-4)+'px';menu.style.top=bound(y,4,innerHeight-menu.offsetHeight-4)+'px';
-    menu.firstChild?.focus();
-    menu.onkeydown=e=>{const bs=[...menu.children],i=bs.indexOf(document.activeElement);if(e.key==='Escape'){closeMenu();returnFocus?.focus()}else if(['ArrowDown','ArrowUp'].includes(e.key))bs[(i+(e.key==='ArrowUp'?-1:1)+bs.length)%bs.length].focus();else return;e.preventDefault();e.stopPropagation()};
+  // Shared item menu. A choice is [label,action,{hint,danger}], '-' for a separator, [label,[...choices]] for a
+  // submenu, or {row:[{icon,label,on,act}],label} for a row of icon buttons (the Todo statuses).
+  let submenu=null,submenuOwner=null;
+  function closeSub(){submenu?.remove();submenu=null;submenuOwner?.setAttribute('aria-expanded','false');submenuOwner=null}
+  function closeMenu(){closeSub();if(menu)clearSlot();menu?.remove();menu=null}
+  function place(el,x,y){el.style.left=bound(x,4,innerWidth-el.offsetWidth-4)+'px';el.style.top=bound(y,4,innerHeight-el.offsetHeight-4)+'px'}
+  function stops(container){
+    const out=[];
+    for(const el of container.children){
+      if(el.tagName==='BUTTON')out.push(el);
+      else if(el.classList.contains('menuStatusRow')){const bs=[...el.children];out.push(bs.find(b=>b===document.activeElement)||bs.find(b=>b.classList.contains('on'))||bs[0])}
+    }
+    return out;
   }
-  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target))closeMenu()},true);
+  function labelled(b,label,hint){const t=document.createElement('span');t.textContent=label;b.append(t);if(hint){const h=document.createElement('small');h.textContent=hint;h.setAttribute('aria-hidden','true');b.append(h)}}
+  function openSub(owner,choices,focus){
+    if(submenuOwner===owner){if(focus)stops(submenu)[0]?.focus();return}
+    closeSub();submenu=document.createElement('div');submenu.className='selectPopover planMenu planSubmenu';submenu.setAttribute('role','menu');submenu.setAttribute('aria-label',owner.textContent.replace('▸','').trim());
+    document.body.append(submenu);fill(submenu,choices,true);submenuOwner=owner;owner.setAttribute('aria-expanded','true');
+    const r=owner.getBoundingClientRect(),w=submenu.offsetWidth;place(submenu,r.right+w+4<=innerWidth?r.right+2:r.left-w-2,r.top-4);
+    submenu.onkeydown=keys;if(focus)stops(submenu)[0]?.focus();
+  }
+  function fill(container,choices,nested){
+    for(const c of choices){
+      if(c==='-'){const sep=document.createElement('div');sep.className='menuSep';sep.setAttribute('role','separator');container.append(sep);continue}
+      if(c?.row){
+        const row=document.createElement('div');row.className='menuStatusRow';row.setAttribute('role','group');if(c.label)row.setAttribute('aria-label',c.label);container.append(row);
+        for(const o of c.row){const b=button(o.icon,()=>{closeMenu();o.act()},row);b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',String(!!o.on));b.setAttribute('aria-label',o.label);b.title=o.label;if(o.on)b.classList.add('on');if(!nested)b.onpointerenter=closeSub}
+        continue;
+      }
+      const [label,act,opts={}]=c;
+      if(Array.isArray(act)){
+        const b=button('',()=>openSub(b,act,true),container);b.className='menuSubmenu';b.setAttribute('role','menuitem');b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');labelled(b,label,'▸');
+        b.onpointerenter=()=>openSub(b,act,false);continue;
+      }
+      const b=button('',()=>{closeMenu();act()},container);b.setAttribute('role','menuitem');labelled(b,label,opts.hint);if(opts.danger)b.classList.add('menuDanger');if(!nested)b.onpointerenter=closeSub;
+    }
+  }
+  function keys(e){
+    const container=e.currentTarget,list=stops(container),i=list.indexOf(document.activeElement),inRow=document.activeElement?.parentElement?.classList.contains('menuStatusRow');
+    if(e.key==='Escape'){if(container===submenu){const owner=submenuOwner;closeSub();owner?.focus()}else{closeMenu();menuReturn?.focus()}}
+    else if(['ArrowDown','ArrowUp'].includes(e.key)){if(list.length)list[(i+(e.key==='ArrowUp'?-1:1)+list.length)%list.length].focus()}
+    else if(inRow&&['ArrowLeft','ArrowRight'].includes(e.key)){const bs=[...document.activeElement.parentElement.children],j=bs.indexOf(document.activeElement);bs[(j+(e.key==='ArrowLeft'?-1:1)+bs.length)%bs.length].focus()}
+    else if(e.key==='ArrowRight'&&document.activeElement?.classList.contains('menuSubmenu'))document.activeElement.click();
+    else if(e.key==='ArrowLeft'&&container===submenu){const owner=submenuOwner;closeSub();owner?.focus()}
+    else return;
+    e.preventDefault();e.stopPropagation();
+  }
+  let menuReturn=null;
+  function popup(x,y,choices,returnFocus=grid){
+    closeMenu();menuReturn=returnFocus;menu=document.createElement('div');menu.className='selectPopover planMenu';menu.setAttribute('role','menu');document.body.append(menu);
+    fill(menu,choices,false);place(menu,x,y);stops(menu)[0]?.focus();menu.onkeydown=keys;
+  }
+  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!submenu?.contains(e.target))closeMenu()},true);
   function form(title,fields,submit){
     const dialog=document.createElement('dialog');dialog.className='libraryDialog planDialog';const f=document.createElement('form');dialog.append(f);
     const h=document.createElement('h3');h.textContent=title;f.append(h);const inputs={};
