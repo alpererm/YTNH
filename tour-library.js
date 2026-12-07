@@ -59,7 +59,7 @@ Press **Esc** to go back to the Outline, then mark this Todo done.`,ch1);
    const ch2=todo('2 · Organise a project','A project is any Todo with children. Headings divide a project into sections without adding another level.');
    note('Preparation','',ch2,{heading:true});
    todo('Click the arrow beside “Preparation” to fold this section',null,ch2);
-   todo('Right-click this circle to see the other statuses','Todos can be Todo, Done, Waiting for, On hold or Cancelled.',ch2);
+   todo('Right-click this circle to see the other statuses','Todos can be Todo, Done, Waiting for, On hold or Cancelled: the row of buttons at the top of the menu. The same menu’s New adds a Note, Todo, heading, Milestone or Target next to the row.',ch2);
    todo('Waiting for: a reply from the printer',null,ch2,{status:'Waiting for'});
    note('Delivery','',ch2,{heading:true});
    todo('Select a Todo in this project and press H to add a heading below it','Headings are labels only: they have no status or dates. Right-click a heading to rename it or turn it into a real parent.',ch2);
@@ -87,7 +87,7 @@ Hover over a heading in this note and click the small chevron to its left: every
 
 ## Or use the slash menu
 
-Type \`/\` at the start of an empty line to choose a heading, list, checklist, quote, code block, divider, table, image or link from a menu. Keep typing to filter, for example \`/che\` for a checklist, and press Enter.
+Type \`/\` at the start of a line, or after a space anywhere in it, to choose a heading, list, checklist, quote, code block, divider, table, image, link or date from a menu. **Date** opens the date picker and types the day you choose. In the middle of a line, a heading or list choice changes the whole paragraph. Keep typing to filter, for example \`/che\` for a checklist, and press Enter.
 
 ## Try it here
 
@@ -152,7 +152,7 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
    const ch4=todo('4 · Plan your time','Items appear on the Calendar on their scheduled dates. Show the Calendar with '+key('Mod+3')+'.');
    todo('Find this Todo on today’s Calendar','Selecting an item highlights it on the Calendar. Click the small calendar icon at the right of its row to jump there.',ch4,{scheduledDates:[date]});
    todo('Drag my Calendar chip to another day',null,ch4,{scheduledDates:[addDays(date,1)]});
-   todo('Move my due date','This Todo is due in three days: the flag at the right of its row shows it, and turns amber the day before. On the Calendar it sits in the Due strip under the days. Drag it into another day’s Due box to change the date, set it under **Due** in Properties, or type \`!\` and a day in a Todo’s title, such as \`!friday\`.',ch4,{dueDate:addDays(date,3)});
+   todo('Move my due date','This Todo is due in three days: the flag at the right of its row shows it, and turns amber the day before. On the Calendar it sits in the Due strip under the days. Drag it into another day’s Due box to change the date, set it under **Due** in Properties, or type \`!\` and a day in a Todo’s title, such as \`!friday\`. Right-click an empty spot in the Due strip for a new Todo due that day.',ch4,{dueDate:addDays(date,3)});
    todo('Water the plants','This Todo repeats every week; the repeat icon on the right shows its next date. Completing it finishes only this week’s occurrence. A Todo whose dates have all passed gets a red calendar icon, so overdue work stands out.',ch4,{recurrence:{frequency:'weekly',interval:1,startDate:date}});
    const planned=todo('Open the Daily Planner to see when this is planned','Press '+key('Mod+Shift+D')+' or use the panel button beside Targets. Click an empty time slot to plan something new, or drag an item from the Outline onto the timeline. The clock icon on this row jumps to the session.',ch4);
    todo('Double-click an empty part of a day in the Calendar','A click selects the day; a double-click (or Enter) shows only that day’s items in the Outline. Press Esc to show everything again.',ch4);

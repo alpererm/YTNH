@@ -894,11 +894,11 @@ class OutlineLocations{
    }
    dest.collapsed=false;this.index();return copies.get(source.id);
  }
- move(p,parent,at){
+ move(p,parent,at,expand=true){
    const siblings=this.siblings(parent).filter(n=>n!==p);
    siblings.splice(at==null?siblings.length:at,0,p);siblings.forEach((n,i)=>n.order=i+1);
    p.parent=parent;if(parent)p.rootId=null;else if(!p.rootId)p.rootId=this.newRoot();
-   if(parent)this.nodes.get(parent).collapsed=false;this.index();
+   if(parent&&expand)this.nodes.get(parent).collapsed=false;this.index();
  }
  newRoot(){const occupied=reservedRootOrdinals(this.db);for(const p of this.nodes.values())if(p.rootId)occupied.add(rootOrdinalFromId(p.rootId));
    const trial={nextRootOrdinal:this.db.nextRootOrdinal,reusableRootOrdinals:[...this.db.reusableRootOrdinals]};return rootIdFromOrdinal(takeRootOrdinal(trial,occupied))}
@@ -937,7 +937,7 @@ function locationsForRead(database){if(locationIndex?.db!==database)locationInde
 let selectedLocation=null,dragLocation=null,locationAnchor=null,locationGroup=null;
 const multiLocations=new Set();
 function paintLocationRange(hit,event){
- const rows=[...$('tree').querySelectorAll('.row[data-location]')],ids=rows.map(r=>r.dataset.location),id=hit.dataset.location;
+ const rows=[...$('tree').querySelectorAll('.row[data-location]:not(.sectionHidden)')],ids=rows.map(r=>r.dataset.location),id=hit.dataset.location;
  if(event.shiftKey){
    const start=Math.max(0,ids.indexOf(locationAnchor||selectedLocation||id)),end=ids.indexOf(id);
    multiLocations.clear();for(const key of ids.slice(Math.min(start,end),Math.max(start,end)+1))multiLocations.add(key);
@@ -970,7 +970,7 @@ function chooseCloneParent(){
  for(const p of g.nodes.values())if(p.parent){const owner=g.nodes.get(p.parent).item.id;if(!descendantsByItem.has(owner))descendantsByItem.set(owner,new Set());descendantsByItem.get(owner).add(p.item.id)}
  const forbidden=new Set([source.item.id]);for(const id of forbidden)for(const child of descendantsByItem.get(id)||[])forbidden.add(child);
  const choices=[...g.nodes.values()].filter(p=>!p.item.archived&&!forbidden.has(p.item.id)&&!g.siblings(p.id).some(child=>child.item.id===source.item.id)).map(p=>({id:p.id,type:p.item.type,title:p.item.title,content:g.path(p),code:g.code(p),markerItem:p.item}));
- const visible=new Set([...$('tree').querySelectorAll('.row[data-location]')].map(r=>r.dataset.location));
+ const visible=new Set([...$('tree').querySelectorAll('.row[data-location]:not(.sectionHidden)')].map(r=>r.dataset.location));
  chooseReference(false,dest=>locationChange(tree=>tree.clone(tree.nodes.get(source.id),tree.nodes.get(dest.id),visible)),{
    title:'Link under parent',prompt:'Choose the destination location.',items:()=>choices,describe:i=>i.content,code:i=>i.code,resolve:id=>choices.find(i=>i.id===id),cancel:()=>focusOutlineItem(selected)
  });
@@ -1017,10 +1017,37 @@ function showLocations(button){
  menu.addEventListener('focusout',e=>{if(e.relatedTarget&&!menu.contains(e.relatedTarget))close()});
  menu.firstChild.focus();
 }
-function moveLocationByKey(direction,toRoot){
+// Several selected rows move, indent and outdent together. Each top-most selected row takes one step in turn
+// (top to bottom for up and indent, bottom to top for down and outdent), and a row never trades places with,
+// or indents under, another selected row, so the group keeps its order and stops together at a boundary.
+function selectedOutlineLocations(){
+ const rows=[...$('tree').querySelectorAll('.row[data-location]:not(.sectionHidden)')];
+ const keys=multiLocations.size>1?rows.map(r=>r.dataset.location).filter(k=>multiLocations.has(k))
+   :multiSelected.size>1?[...new Map(rows.filter(r=>multiSelected.has(r.dataset.id)).map(r=>[r.dataset.id,r.dataset.location])).values()]:[];
+ return [...new Set(keys)];
+}
+function moveLocationGroupByKey(direction,toRoot){
+ const keys=selectedOutlineLocations();
+ if(keys.length<2)return moveLocationByKey(direction,toRoot);
+ const g=new OutlineLocations(db),set=new Set(keys);
+ const roots=keys.filter(k=>g.nodes.get(k)&&!g.chain(g.nodes.get(k)).slice(0,-1).some(a=>set.has(a.id)));
+ if(roots.some(k=>g.nodes.get(k).item.id===branchZoomRoot))return false;
+ const ordered=direction==='down'||direction==='left'?roots.slice().reverse():roots;
+ const keepSelected=selected,keepLocation=selectedLocation;
+ const pushed=checkpoint();historyLock=true;let moved=false;
+ try{for(const key of ordered){const node=new OutlineLocations(db).nodes.get(key);if(!node)continue;selected=node.item.id;selectedLocation=key;if(moveLocationByKey(direction,toRoot,set))moved=true}}
+ finally{historyLock=false}
+ const after=new OutlineLocations(db);
+ multiLocations.clear();for(const k of keys)if(after.nodes.has(k))multiLocations.add(k);
+ multiSelected=new Set([...multiLocations].map(k=>after.nodes.get(k).item.id));
+ selected=keepSelected;selectedLocation=keepLocation;
+ if(!moved&&pushed)undoStack.pop();
+ renderTree();paintOutlineSelection();focusOutlineItem(selected);return moved;
+}
+function moveLocationByKey(direction,toRoot,group=null){
  if(branchZoomRoot===selected)return false;
  const g=new OutlineLocations(db),p=g.selected(itemById(db,selected));
- const rows=[...$('tree').querySelectorAll('.row[data-location]')],visible=new Set(rows.map(r=>r.dataset.location));
+ const rows=[...$('tree').querySelectorAll('.row[data-location]:not(.sectionHidden)')],visible=new Set(rows.map(r=>r.dataset.location));
  if(!p||!visible.has(p.id))return false;
  const shownParent=n=>g.chain(n).slice(0,-1).reverse().find(a=>visible.has(a.id));
  const parent=shownParent(p),peers=rows.map(r=>g.nodes.get(r.dataset.location)).filter(n=>n&&shownParent(n)===parent);
@@ -1031,7 +1058,7 @@ function moveLocationByKey(direction,toRoot){
    if(toRoot)while(anchor.parent)anchor=g.nodes.get(anchor.parent);
    destination=anchor.parent;
  }else{
-   if(!other)return false;
+   if(!other||group?.has(other.id))return false;
    if(direction==='right'){destination=other.id}
    else{destination=other.parent;anchor=other;insertBefore=direction==='up'}
  }

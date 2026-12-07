@@ -581,3 +581,14 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 .caretPopover .caretPopoverTitle{padding:4px 10px 2px;font-size:11px;font-weight:600;color:var(--muted)}
 .caretPopover .caretPopoverItem>span{display:flex;flex-direction:column;min-width:0}
 .caretPopover .caretPopoverHint{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Item menus: separators, a row of status icons, submenus and keyboard hints. */
+.planMenu{min-width:190px}
+.planMenu>button,.planSubmenu>button{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.planMenu button small{color:var(--muted,currentColor);opacity:.7;font-size:11px}
+.planMenu .menuSep{height:1px;background:var(--line);margin:3px 4px}
+.planMenu .menuStatusRow{display:flex;gap:3px;padding:2px 2px 3px}
+.planMenu .menuStatusRow button{flex:1;justify-content:center;padding:4px 0;border:1px solid var(--line);font-size:14px;line-height:1}
+.planMenu .menuStatusRow button.on{background:var(--soft);border-color:currentColor}
+.planMenu .menuSubmenu[aria-expanded="true"]{background:var(--soft)}
+.planMenu .menuDanger{color:var(--danger,#b42318)}
