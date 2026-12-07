@@ -4,13 +4,12 @@
 function openHelp(){
  resetModalShell();
  const modalEl=document.querySelector(".modal");
- if(modalEl)modalEl.classList.add("wideModal");
+ if(modalEl)modalEl.classList.add("helpModal");
  $("modalTitle").textContent="Help";
- $("modalText").textContent="How YTNH works, and the keys that make it quicker.";
+ $("modalText").textContent="";
  const keys=HELP_SHORTCUTS.map(([group,rows])=>`<h4>${esc(group)}</h4><div class="helpGrid">${rows.map(([spec,desc])=>`<span class="helpKeys">${esc(spec.split(' / ').map(part=>part.split(' or ').map(k=>/^[A-Za-z?\/]$|^(Up|Down|Left|Right|Home|Escape|Space|Enter|Tab|Backspace|Delete|Page Up|Page Down|F2|F11|N|T)$/.test(k)||!/[+]/.test(k)?k:shortcutText(k)).join(' or ')).join(' / '))}</span><span>${esc(desc)}</span>`).join('')}</div>`).join('');
- $("modalExtra").innerHTML=`
+ const sourceHTML=`
  <div class="helpContent">
-   <input id="helpSearch" class="field helpSearch" type="search" placeholder="Search help…" aria-label="Search help…">
    <details open><summary>Getting started</summary><p>Your notes, todos and plans live in a <strong>library</strong>, a single .ytnh file you choose. Use <strong>☰ → New Library…</strong> or <strong>Open Library…</strong> to start. New to YTNH? <strong>☰ → Open the Tour</strong> creates a practice library that walks you through everything. The <strong>Outline</strong> on the left holds everything; the right side shows the <strong>Calendar</strong>, <strong>Targets</strong> or the <strong>editor</strong> for the selected item.</p><p>Press <strong>N</strong> or <strong>T</strong> in the Outline (or ${esc(shortcutText('Mod+N'))} / ${esc(shortcutText('Mod+T'))} anywhere) to add a Note or a Todo; with the editor open you type its title straight away in the editor (Esc before typing removes it again). Double-click an item to write in it.</p></details>
    <details><summary>Outline and items</summary><p><strong>Notes</strong> hold writing; <strong>Todos</strong> have a status: Todo, Done, Waiting for, On hold or Cancelled. Click a Todo's marker to mark it done; right-click it for the other statuses. Only the marker changes status. Type <code>&gt;&gt;</code> in a title to choose the item’s parent from a list at the cursor; keep typing to narrow it, or create a new parent.</p><p><strong>Clicking items:</strong> everywhere (Outline, Calendar, Targets, milestones, Daily Planner) a click on an item's title selects it and shows it in the Outline, and switches the editor to it when the editor is open; a double-click opens it in the editor. Right-click any item for the same menu everywhere. A Todo's menu starts with a row of status buttons (Todo, Done, Waiting for, On hold, Cancelled); then come Open, <strong>Show in</strong> (Outline, Calendar or Daily Planner), <strong>Dates</strong> (due date, Schedule on…, remove dates), Pin to top, Move to…, Copy link, and Archive… and Delete… last. In the Outline, <strong>New</strong> adds a Note, Todo or heading below the row, a child Note or Todo, or a Todo planned as a Milestone (this week) or Target (this month). Arrow keys move through the menu; Right opens a submenu and Left closes it. With the keyboard, Enter (or Shift+Enter in the Outline) opens the item and the menu key or Shift+F10 shows its menu.</p><p>Drag a row to move it: drop on the top quarter of another row to place it before, the middle to make it a child, the bottom quarter to place it after. Drop on empty space to make it a top-level item. Dropping onto a collapsed item puts it inside without opening it. Use Group by to see items by date, type or tag.</p><p><strong>Several items at once:</strong> ${IS_MAC?'⌘-click':'Ctrl+click'} adds or removes a row from the selection and Shift+click selects a range (${esc(shortcutText('Mod+Space'))} and ${esc(shortcutText('Mod+A'))} do the same from the keyboard). Shift with the arrow keys then moves, indents or outdents the selected rows together, keeping their order, and right-clicking one of them shows a menu for all of them: status, Pin, Move to…, Unschedule, Archive… and Delete….</p><p><strong>Headings</strong> divide a project into sections: select an item and press <strong>H</strong>. Click a heading’s arrow to fold its section; Up and Down then skip the folded items. Right-click it to rename it, add something below it or turn it into a real parent.</p><p><strong>Archive</strong> hides a branch but keeps it under its parent; restore it later from <strong>☰ → Archive…</strong>, where archived items are listed under their parent. <strong>Archive completed…</strong> there archives every branch that is finished all the way down, optionally only ones unchanged for 7, 30 or 90 days; finished items with unfinished children stay active, and one Undo reverses it. <strong>Cold archive</strong> moves archived branches into a separate file to keep the library small. Deleting asks whether to delete the children too or keep them; deleted items go to <strong>Recently deleted</strong> in the same dialog, where you can restore them under their parent for 30 days. Items linked in several places go there too when you choose <strong>Delete item everywhere</strong>; restoring puts their links back where those places still exist.</p><p><strong>History…</strong> in an item’s Details lists its earlier versions from this computer’s automatic backups; choose one to read it and <strong>Restore this version</strong> (Undo reverses it).</p><p><strong>Quick Open</strong> (Ctrl/Cmd+P, or Ctrl+Shift+Space from any app) finds items and shows each one’s parent path. Enter opens the item, Shift+Enter shows it in the Outline, and when nothing matches you can create a Note or Todo from what you typed. Type <strong>&gt;</strong> first to run a command or change a setting, for example “&gt; archive completed” or “&gt; theme graphite”; <em>Item:</em> commands act on the selected item (Move to…, Copy link, History… and more).</p><p><strong>Backups</strong> are taken automatically while you work. YTNH keeps every copy from the last day, then one per day for a month, one per week for six months and one per month after that. To go back to one, use <strong>☰ → Backups and Recovery → Restore Earlier Version…</strong>; your current state is backed up first. If a library file couldn't be saved, or YTNH stopped before saving it, <strong>☰ → Backups and Recovery → Recover Unsaved Copy…</strong> opens the copy YTNH kept on this computer.</p><p><strong>Privacy:</strong> while a library is open, YTNH works on a copy of it on this computer. Once everything is saved to the library file, that copy is removed when you close the library or open another one, so nothing of a library kept in an encrypted folder stays outside it. Copies with work that isn't in the file yet are kept until you recover them; to remove one you don't need, select it in Recover Unsaved Copy and choose <strong>Discard…</strong>. If a library file is missing because you deleted it, the <strong>Library file unavailable</strong> message offers <strong>Forget on This Computer</strong>. <strong>☰ → Backups and Recovery → Automatic Backups…</strong> chooses where this library's backups go on this computer: in YTNH's folder, next to the library file (in a hidden folder, locked along with an encrypted folder; skipped while it's locked) or nowhere. <strong>☰ → Backups and Recovery → Forget This Library on This Computer…</strong> removes its copies, its backups in YTNH's folder and its place in Open Recent; the library file is not touched.</p></details>
    <details><summary>Writing</summary><p>The editor is rich text with Markdown underneath; switch to Source to see the Markdown. Type at the start of a line: <code>-</code> for a bullet, <code>1.</code> for a numbered list, <code>[]</code> for a checklist, <code>&gt;</code> for a quote, <code>#</code> to <code>###</code> for headings, <code>---</code> for a divider and three backticks then Enter for a code block. A numbered list starts at the number you type, such as <code>5.</code> or <code>1)</code>. Type a header row like <code>| Name | Date |</code> and press Enter to start a table.</p><p><strong>Markdown as you type:</strong> <code>**bold**</code>, <code>*italic*</code>, <code>&#96;code&#96;</code>, <code>~~strikethrough~~</code>, <code>==highlight==</code> and <code>[text](https://…)</code> turn into formatting as soon as you type the closing mark, and a web address becomes a link when you type a space after it. A line like <code>![description](https://…/picture.png)</code> imports that image into the library. Two hyphens <code>--</code> become a long dash (—) as you type, in titles and fields too; a third hyphen turns it back into <code>---</code>. Code and the Markdown source keep plain hyphens. Other characters you type that aren't formatting stay exactly as typed. Brackets close themselves; selecting text and typing a bracket, quote, <code>*</code>, <code>&#96;</code>, <code>~</code> or <code>=</code> wraps or formats it. Pasting a web address over selected words makes them a link.</p><p><strong>Folding:</strong> hover over a heading and click the chevron to its left to fold everything under it, up to the next heading of the same level; Ctrl/Cmd+. folds or unfolds the section you are in, and the command palette has Fold All Headings and Unfold All Headings. Folds are remembered for each item on this computer and never change the note. Find, the document outline and Enter on a folded heading unfold it.</p><p><strong>Slash menu:</strong> type <code>/</code> at the start of a line or after a space to pick a heading, list, checklist, quote, code block, divider, table, image, link, inline Todo or date. Keep typing to filter; Enter chooses, Space or Esc closes it and keeps the <code>/</code>. In the middle of a line, a heading, list, checklist or quote changes the whole paragraph, Code block turns the paragraph into code and Divider goes below it; the rest is inserted where you typed. <strong>Date</strong> opens the date picker and types the day you choose.</p><p><strong>Formatting a selection:</strong> select text and a small toolbar appears for bold, italic, underline, code and links.</p><p>Type <code>[[</code> (or <code>![[</code> to embed) to link another item: suggestions appear as you type, best title matches first, with options to create a new Note or Todo. Links show as green text; embeds keep their box. Ctrl/Cmd+click or double-click a link to open it; a plain click places the cursor. Links survive renaming and moving; the side panel lists backlinks, which open with a single click.</p><p><strong>Inline Todos:</strong> type <code>&lt;call the supplier&gt;</code> inside a sentence to create a child Todo. Inside the brackets, <code>@tomorrow</code> schedules it, <code>!friday</code> gives it a due date and <code>[</code> chooses another parent. Start with d, w, h or c for Done, Waiting for, On hold or Cancelled; t or m for a Target or Milestone. <code>!&lt;</code> points to an existing Todo. <code>[</code> and <code>!&lt;</code> open a small list at the cursor, like <code>[[</code>: keep typing to narrow it, then press Enter (Escape closes it). Right-click one to change its status or choose <strong>Show in Outline</strong>; Ctrl/Cmd+click opens it.</p><p><strong>Images:</strong> paste or drop an image into a note. YTNH keeps a copy inside your library, so it still shows on another computer.</p><p><strong>Attached files:</strong> in the desktop app, <strong>Attach file</strong> (the paperclip next to Insert image in Formatting) copies any file into your library, so it travels with the library file and opens on any computer even if the original moves. It shows as a small file chip; double-click it, or Ctrl/Cmd+click, to open it in its app, and Backspace removes it. Large files ask first, because they make the library bigger. To point to a file where it is instead, paste or type a file link.</p><p><strong>Files:</strong> the paperclip tab in the side panel (Alt+F, ⌥F on a Mac) shows a card for each picture, attached file and linked file in the item, with the icons used in Formatting. Each card starts with its <strong>Date</strong>: the day it was added, which you can change with the date field and its calendar (clearing it goes back to that day). <strong>+ Add field</strong> on the selected card adds a field such as Owner or Status; fields belong to the whole library, so a field you add or remove appears in, or disappears from, every item (YTNH warns you first, and Undo brings it back). Point at a field to show its × for removing it. The chevron beside a card folds it; the buttons at the top fold or unfold them all. Click a file's name to show it in the note; double-click to open it in its app.</p><p><strong>Find and replace:</strong> Ctrl/Cmd+F opens a small panel at the top right of the editor; Ctrl/Cmd+H (⌘⌥F on a Mac) opens it with Replace. Enter and Shift+Enter move between matches, Tab jumps to Replace, Enter there replaces and moves on, and Ctrl/Cmd+Enter replaces all. Matching ignores case.</p></details>
@@ -23,20 +22,83 @@ function openHelp(){
    <details><summary>Importing Markdown</summary><p>Choose <strong>☰ → Import → Import Markdown Folder…</strong> and pick a folder. Each Markdown file becomes a Note named after the file, inside an <strong>Imported – folder name</strong> Note; subfolders become Notes with their files inside. Tags and dates from front matter are kept, images the files point to are copied into your library, and links between the files become item links. Hidden folders such as .obsidian are skipped. One Undo removes the whole import.</p></details>
    <details><summary>Keyboard shortcuts</summary><div class="helpShortcuts">${keys}</div></details>
  </div>`;
- const search=$('helpSearch');
- search.oninput=()=>{
-   const q=search.value.trim().toLowerCase();
-   $('modalExtra').querySelectorAll('.helpContent>details').forEach(d=>{
-     const rows=[...d.querySelectorAll('.helpGrid')].flatMap(g=>{const cells=[...g.children];return cells.reduce((a,c,i)=>i%2?a:[...a,[c,cells[i+1]]],[])});
-     if(rows.length){let any=false;rows.forEach(([k,v])=>{const hit=!q||(k.textContent+' '+v.textContent).toLowerCase().includes(q);k.hidden=v.hidden=!hit;any||=hit});d.querySelectorAll('h4').forEach(h=>{const grid=h.nextElementSibling;h.hidden=!![...grid.children].every(c=>c.hidden)});d.hidden=!any;if(q)d.open=any;return}
-     const hit=!q||d.textContent.toLowerCase().includes(q);d.hidden=!hit;if(q)d.open=hit;
-   });
- };
+  buildHelpPanes(sourceHTML);
  $("modalOK").textContent="Close";
  $("modalCancel").classList.add("hidden");
  $("modalbg").classList.add("open");
  $("modalOK").onclick=closeModalShell;
- setTimeout(()=>search.focus(),0);
+ setTimeout(()=>$('helpSearch').focus(),0);
+}
+// Help as a dialog with a section list on the left and one page on the right. The text above stays the single
+// source: each <details> becomes a page, and a paragraph starting with a bold "Label:" becomes a subheading.
+const HELP_GROUPS=[[null,['Getting started']],['Using YTNH',['Outline and items','Writing','Calendar','Daily Planner','Targets and milestones','Search and filters']],['Library',['Files, saving and syncing','Outlook calendar','Importing Markdown']],[null,['Keyboard shortcuts']]];
+const HELP_ICONS={'Getting started':'<path d="M6 21V4h11l-2 4 2 4H6"/>','Outline and items':'<path d="M4 5h16M9 12h11M9 19h11M5 5v14h4M5 12h4"/>','Writing':'<path d="m5 19 1-4L16.5 4.5l3 3L9 18z"/>','Calendar':ITEM_ICON_PATHS.calendar,'Daily Planner':ITEM_ICON_PATHS.clock,'Targets and milestones':'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>','Search and filters':'<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>','Files, saving and syncing':'<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>','Outlook calendar':ITEM_ICON_PATHS.calendar,'Importing Markdown':'<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>','Keyboard shortcuts':'<rect x="3" y="7" width="18" height="11" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14.5h8"/>'};
+function helpIcon(title){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(HELP_ICONS[title]||'')+'</svg>'}
+function buildHelpPanes(sourceHTML){
+ const source=document.createElement('div');source.innerHTML=sourceHTML;
+ const pages=new Map();
+ for(const d of source.querySelectorAll('details')){
+   const title=d.querySelector('summary').textContent.trim();d.querySelector('summary').remove();
+   const page=document.createElement('div');page.className='helpPageBody';
+   for(const node of [...d.childNodes]){
+     const lead=node.nodeType===1&&node.tagName==='P'&&node.firstElementChild?.tagName==='STRONG'&&node.firstChild===node.firstElementChild&&/:\s*$/.test(node.firstElementChild.textContent)?node.firstElementChild:null;
+     if(lead){const h=document.createElement('h4');h.textContent=lead.textContent.replace(/:\s*$/,'');lead.remove();if(node.firstChild?.nodeType===3)node.firstChild.data=node.firstChild.data.replace(/^\s+/,'').replace(/^\p{Ll}/u,c=>c.toUpperCase());page.append(h)}
+     page.append(node);
+   }
+   pages.set(title,page);
+ }
+ const nav=document.createElement('nav'),view=document.createElement('section'),empty=document.createElement('p');
+ nav.className='helpNav';nav.setAttribute('aria-label','Help sections');view.className='helpPage';view.tabIndex=-1;empty.className='helpEmpty';empty.textContent='No matches';empty.hidden=true;
+ const search=document.createElement('input');search.id='helpSearch';search.className='field helpSearch';search.type='search';search.placeholder='Search help';search.setAttribute('aria-label','Search help');
+ for(const name of ['autocorrect','autocapitalize'])search.setAttribute(name,'off');search.spellcheck=false;
+ nav.append(search);
+ const buttons=new Map();
+ for(const [group,titles] of HELP_GROUPS){
+   if(group){const g=document.createElement('div');g.className='helpGroup';g.textContent=group;nav.append(g)}
+   for(const title of titles){if(!pages.has(title))continue;const b=document.createElement('button');b.type='button';b.className='helpNavItem';b.innerHTML=helpIcon(title);const t=document.createElement('span');t.textContent=title;b.append(t);b.onclick=()=>{show(title);b.focus({preventScroll:true})};buttons.set(title,b);nav.append(b)}
+ }
+ nav.append(empty);
+ let current=null;try{current=localStorage.getItem('ytnh-help-section')}catch{}
+ if(!pages.has(current))current='Getting started';
+ const query=()=>search.value.trim().toLowerCase();
+ function mark(root,q){
+   if(!q)return;const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),hits=[];
+   while(walker.nextNode())if(walker.currentNode.data.toLowerCase().includes(q))hits.push(walker.currentNode);
+   for(const node of hits){let rest=node;for(;;){const i=rest.data.toLowerCase().indexOf(q);if(i<0)break;const hit=rest.splitText(i);rest=hit.splitText(q.length);const m=document.createElement('mark');hit.replaceWith(m);m.append(hit)}}
+ }
+ function filteredPage(title,q){
+   const page=pages.get(title).cloneNode(true);
+   // Keyboard shortcuts: show only the matching rows and their groups.
+   const grids=[...page.querySelectorAll('.helpGrid')];
+   if(q&&grids.length){for(const g of grids){const cells=[...g.children];for(let i=0;i<cells.length;i+=2){const hit=(cells[i].textContent+' '+cells[i+1].textContent).toLowerCase().includes(q);cells[i].hidden=cells[i+1].hidden=!hit}const h=g.previousElementSibling;if(h?.tagName==='H4')h.hidden=cells.every(c=>c.hidden)}}
+   mark(page,q);return page;
+ }
+ function matches(title,q){return !q||(title+' '+pages.get(title).textContent).toLowerCase().includes(q)}
+ function show(title,{focus=false}={}){
+   current=title;try{localStorage.setItem('ytnh-help-section',title)}catch{}
+   for(const [t,b] of buttons){b.classList.toggle('active',t===title);b.setAttribute('aria-current',t===title?'page':'false')}
+   const h=document.createElement('h3');h.textContent=title;h.id='helpPageTitle';view.setAttribute('aria-labelledby','helpPageTitle');
+   view.replaceChildren(h,filteredPage(title,query()));view.scrollTop=0;
+   if(focus)view.focus({preventScroll:true});
+   view.querySelector('mark')?.scrollIntoView({block:'nearest'});
+ }
+ search.oninput=()=>{
+   const q=query();let first=null;
+   for(const [t,b] of buttons){const hit=matches(t,q);b.hidden=!hit;if(hit&&!first)first=t}
+   nav.querySelectorAll('.helpGroup').forEach(g=>{let n=g.nextElementSibling,any=false;while(n&&!n.classList.contains('helpGroup')){if(n.classList.contains('helpNavItem')&&!n.hidden)any=true;n=n.nextElementSibling}g.hidden=!any});
+   empty.hidden=!!first;
+   if(!first){view.replaceChildren();return}
+   show(q&&!matches(current,q)?first:current);
+ };
+ // Up and Down move through the sections (also from the search field); Enter or Tab goes to the page.
+ nav.addEventListener('keydown',e=>{
+   const list=[...buttons.entries()].filter(([,b])=>!b.hidden),i=list.findIndex(([t])=>t===current);
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const next=list[Math.max(0,Math.min(list.length-1,i+(e.key==='ArrowDown'?1:-1)))];if(next){show(next[0]);if(e.target!==search)next[1].focus()}}
+   else if(e.key==='Enter'&&e.target===search){e.preventDefault();view.focus()}
+ });
+ const wrap=document.createElement('div');wrap.className='helpContent helpPanes';wrap.append(nav,view);
+ const close=document.createElement('button');close.type='button';close.className='helpClose';close.setAttribute('aria-label','Close Help');close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';close.onclick=closeModalShell;
+ $("modalExtra").replaceChildren(wrap,close);show(current);
 }
 function copyPlainText(textValue){
  const fallback=()=>{

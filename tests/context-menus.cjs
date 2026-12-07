@@ -20,6 +20,14 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.deepEqual(top.slice(0,5),['Todo','Done','Waiting for','On hold','Cancelled'],top.join('|'));
  assert.deepEqual(top.slice(5),['Open','Show in Calendar','New','Dates','Pin to top','Move to…','Copy link','Archive…','Delete…']);
  assert.equal(await menu().locator('.menuStatusRow button.on').getAttribute('aria-label'),'Todo');
+ // Each status icon has a tooltip with its name, shown above the menu.
+ await menu().locator('.menuStatusRow button[aria-label="Done"]').hover();
+ await page.waitForFunction(()=>!$('formatTooltip').classList.contains('hidden'));
+ assert.equal(await page.locator('#formatTooltip').textContent(),'Done');
+ assert.ok(await page.evaluate(()=>{const t=$('formatTooltip').getBoundingClientRect();return document.elementFromPoint(t.left+t.width/2,t.top+t.height/2)?.closest('#formatTooltip')||getComputedStyle($('formatTooltip')).pointerEvents==='none'}));
+ await menu().locator('.menuStatusRow button[aria-label="Waiting for"]').hover();
+ await page.waitForFunction(()=>$('formatTooltip').textContent==='Waiting for');
+ await page.mouse.move(5,5);
  // Keyboard: Down from the status row goes to Open; Right on New opens its submenu.
  await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
  assert.equal(await evalp(()=>document.activeElement.querySelector('span').textContent),'New');

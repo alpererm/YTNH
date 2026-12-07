@@ -294,6 +294,8 @@ function paintOutlineSelection(){
  paintTargetSelection();
  rememberFocusedItem();
  const activeLocation=locationRow(selected)?.dataset.location;
+ // With several rows selected, the current one keeps the selection background as well as its marker.
+ $("tree").classList.toggle("multiSelecting",db?.locations&&multiLocations.size?multiLocations.size>1:multiSelected.size>1);
  $("tree").querySelectorAll(".row[data-id]").forEach(r=>{const current=r.dataset.id===selected&&(!db?.locations||r.dataset.location===activeLocation);r.classList.toggle("sel",current||(db?.locations&&multiLocations.size?multiLocations.has(r.dataset.location):multiSelected.size>1&&multiSelected.has(r.dataset.id)));r.classList.toggle("currentItem",current);{const v=current?"true":"false";if(r.getAttribute("aria-selected")!==v)r.setAttribute("aria-selected",v)}});updateOutlinePaneMarker();
 }
 function openSelectedInFullEditor(id){
@@ -398,7 +400,7 @@ function setOutlineCompletion(item,status){
  }else if(wasOpen)edit(item.id);
  focusOutlineItem(selected);
 }
-function toggleSelectedTodo(){const item=itemById(db,selected);if(item?.type==='Todo')setOutlineCompletion(item,item.status==='Done'?'Todo':'Done')}
+function toggleSelectedTodo(){const item=itemById(db,selected);if(item?.type==='Todo')setOutlineCompletion(item,toggledTodoStatus(item))}
 
 function focusOutlineItem(id=selected){
  activePane="outline";
@@ -504,14 +506,23 @@ function scheduledGroupingDates(item){
  const next=nextActiveOccurrence(item);return next?[next]:[];
 }
 // Completion acts on the current occurrence; the recurring item and its code survive.
+// Marking a Todo done remembers a Waiting for, On hold or Cancelled status, so undoing Done (clicking the
+// marker again, Space, the Done button) brings that status back instead of plain Todo.
+const REOPEN_STATUSES=['Waiting for','On hold','Cancelled'];
 function setItemCompletionStatus(item,status){
  if(isRecurringTodo(item)&&status==="Done"){
    const date=nextActiveOccurrence(item);
    if(date)setOccurrenceStatus(item,date,"Done");
    return;
  }
+ if(status==='Done'&&item.status!=='Done'&&REOPEN_STATUSES.includes(item.status))item.statusBeforeDone=item.status;
+ else if(status!=='Done'||item.status!=='Done')delete item.statusBeforeDone;
  item.status=status;touch(db,item);
 }
+function reopenStatus(item){return REOPEN_STATUSES.includes(item?.statusBeforeDone)?item.statusBeforeDone:'Todo'}
+function toggledTodoStatus(item){return item.status==='Done'?reopenStatus(item):'Done'}
+function occurrenceReopenStatus(item,date){return occurrenceOrigins(item,date).map(origin=>item.occurrenceBeforeDone?.[origin]).find(s=>REOPEN_STATUSES.includes(s))||'Todo'}
+function toggledOccurrenceStatus(item,date){return occurrenceStatus(item,date)==='Done'?occurrenceReopenStatus(item,date):'Done'}
 function occurrenceStatus(item,date){
  const states=occurrenceOrigins(item,date).map(origin=>item.occurrenceStates?.[origin]||'Todo');
  return states.find(s=>s==='Todo'||s==='Waiting for')||states.find(s=>s==='On hold')||states[0]||'Todo';
@@ -547,7 +558,13 @@ function setOccurrenceStatus(item,date,status){
  if(isRecurringTodo(item)&&['Done','Cancelled'].includes(status)&&date===nextActiveOccurrence(item))holdRecurrenceViewport(item);
  item.occurrenceStates=item.occurrenceStates||{};const origins=occurrenceOrigins(item,date);
  const unfinished=origins.filter(origin=>!['Done','Cancelled'].includes(item.occurrenceStates[origin]));
- for(const origin of unfinished.length?unfinished:origins)item.occurrenceStates[origin]=status;touch(db,item);renderTree()}
+ for(const origin of unfinished.length?unfinished:origins){
+   const before=item.occurrenceStates[origin]||'Todo';
+   if(status==='Done'&&before!=='Done'&&REOPEN_STATUSES.includes(before))(item.occurrenceBeforeDone??={})[origin]=before;
+   else if((status!=='Done'||before!=='Done')&&item.occurrenceBeforeDone){delete item.occurrenceBeforeDone[origin];if(!Object.keys(item.occurrenceBeforeDone).length)delete item.occurrenceBeforeDone}
+   item.occurrenceStates[origin]=status;
+ }
+ touch(db,item);renderTree()}
 function archivedRoots(db){return db.items.filter(i=>i.archived && !i.trashedAt && (!i.parentId || !itemById(db,i.parentId)?.archived)).sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt))}
 
 const $=id=>document.getElementById(id), storage=new FileStorage();let db=null,selected=null,calendarMode="weeks",yearsPageStart=new Date().getFullYear(),weekAnchor=new Date(),calendarCursorDate=null,expandedWeeks=new Set(),toastTimer;
@@ -601,7 +618,7 @@ function resetModalShell(){
  $("modalExtra").onkeydown=null;$("modalOK").onkeydown=null;
  $("modalCancel").onclick=closeModalShell;
  $("modalCancel").classList.remove("hidden");
- document.querySelector(".modal")?.classList.remove("wideModal","settingsModal");
+ document.querySelector(".modal")?.classList.remove("wideModal","settingsModal","helpModal");
  document.querySelector(".modalactions .settingsDefaults")?.remove();
 }
 function closeModalShell(){
@@ -1326,14 +1343,11 @@ $("tree").onclick=e=>{
    if(place&&!place.primary){db.locations[key].collapsed=close;filterDisclosure.set(key,close)}else setOutlineCollapsed(item,close);
    markDirty();renderTree();return;
  }
- if(hit&&db.locations&&(e.shiftKey||e.ctrlKey||e.metaKey)&&!(e.target.closest('.title')&&!e.shiftKey&&!editorIsOpen()&&calendarMode==='weeks')){
+ // Cmd+click (Ctrl+click elsewhere) adds or removes a row from the selection, wherever on the row; Shift+click selects a range.
+ if(hit&&db.locations&&(e.shiftKey||e.ctrlKey||e.metaKey)){
    e.preventDefault();clearTimeout(codeSingleClickTimer);paintLocationRange(hit,e);return}
  if(hit&&!e.target.closest('[data-group-toggle]')){locationGroup=hit.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=locationAnchor=hit.dataset.location;multiLocations.clear()}
  if(e.target.closest('.locationButton')){e.stopPropagation();selected=hit.dataset.id;paintOutlineSelection();showLocations(e.target.closest('.locationButton'));return}
- if(hit&&e.target.closest('.title')&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&!editorIsOpen()&&calendarMode==='weeks'){
-   e.preventDefault();clearTimeout(codeSingleClickTimer);multiSelected.clear();
-   selected=hit.dataset.id;selectionAnchor=selected;paintOutlineSelection();focusOutlineItem(selected);revealSelectedInCalendar();return;
- }
  if(hit&&(e.metaKey||e.ctrlKey||e.shiftKey)){
    e.preventDefault();clearTimeout(codeSingleClickTimer);
    const id=hit.dataset.id;
@@ -1371,7 +1385,7 @@ $("tree").onclick=e=>{
    codeSingleClickTimer=setTimeout(()=>{
      codeSingleClickTimer=null;
      if(i.type==="Todo"){
-       setOutlineCompletion(i,i.status==="Done"?"Todo":"Done");
+       setOutlineCompletion(i,toggledTodoStatus(i));
      }else if(editorIsOpen()){edit(i.id);focusOutlineItem(i.id)}
      else paintOutlineSelection();
    },240);
@@ -2145,7 +2159,7 @@ $('jumpDate').onkeydown=e=>{
 $('jumpDate').onchange=()=>{if(!jumpDateTyping&&validDate($('jumpDate').value))jumpToDate($('jumpDate').value)};
 $('yearsMode').onclick=()=>{calendarMode='years';showCalendar();setView('calendar');focusPane('calendar')};
 $("childNote").onclick=()=>{checkpoint();let i=createItem(db,"Note",selected);selected=i.id;render();edit(i.id);revealOutlineItem(i.id)};$("childTodo").onclick=()=>{checkpoint();let i=createItem(db,"Todo",selected);selected=i.id;render();edit(i.id);revealOutlineItem(i.id)};for(const [id,direction] of [['promote','left'],['demote','right'],['up','up'],['down','down']])$(id).onclick=()=>{if(currentGroupBy())return toast('Set Group by to None before changing hierarchy.');moveVisibleOutline(direction,id==='promote')};
-$("doneBtn").onclick=()=>{const i=itemById(db,selected);if(i?.type!=="Todo")return;checkpoint();setItemCompletionStatus(i,i.status==="Done"?"Todo":"Done");render();edit(i.id)};$("archive").onclick=()=>{let i=itemById(db,selected);if(i)modal("Archive subtree?","Archive this item and all descendants?","Archive",()=>{checkpoint();if(archiveSubtree(db,i.id,true)===false)return;selected=null;completeSearchAction(null);render();showCalendar()})};function showEditorAfterDeletion(preferred){
+$("doneBtn").onclick=()=>{const i=itemById(db,selected);if(i?.type!=="Todo")return;checkpoint();setItemCompletionStatus(i,toggledTodoStatus(i));render();edit(i.id)};$("archive").onclick=()=>{let i=itemById(db,selected);if(i)modal("Archive subtree?","Archive this item and all descendants?","Archive",()=>{checkpoint();if(archiveSubtree(db,i.id,true)===false)return;selected=null;completeSearchAction(null);render();showCalendar()})};function showEditorAfterDeletion(preferred){
  const item=itemById(db,preferred)||activeItems(db)[0];
  selected=item?.id||null;editorDisplayedId=null;
  $('layout').dataset.view='editor';

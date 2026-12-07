@@ -588,7 +588,41 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 .planMenu button small{color:var(--muted,currentColor);opacity:.7;font-size:11px}
 .planMenu .menuSep{height:1px;background:var(--line);margin:3px 4px}
 .planMenu .menuStatusRow{display:flex;gap:3px;padding:2px 2px 3px}
-.planMenu .menuStatusRow button{flex:1;justify-content:center;padding:4px 0;border:1px solid var(--line);font-size:14px;line-height:1}
+.planMenu .menuStatusRow button{flex:1;display:flex;align-items:center;justify-content:center;height:28px;padding:0;border:1px solid var(--line);line-height:0;text-align:center}
+.planMenu .menuStatusRow button svg{width:16px;height:16px;display:block;flex:none}
 .planMenu .menuStatusRow button.on{background:var(--soft);border-color:currentColor}
 .planMenu .menuSubmenu[aria-expanded="true"]{background:var(--soft)}
 .planMenu .menuDanger{color:var(--danger,#b42318)}
+
+/* A range or multiple selection: the current row keeps the selection background beside its marker. */
+:root body .treepanel #tree.multiSelecting .row.sel.paneMarker,:root body .treepanel.active-panel #tree.multiSelecting .row.sel.paneMarker{background:var(--soft)}
+
+/* Help: section list on the left, one page on the right, styled like the Outline and Settings. */
+:root body .modal.helpModal{position:relative;display:flex;flex-direction:column;width:min(900px,calc(100vw - 36px));max-width:none;height:min(660px,calc(100dvh - 36px));max-height:none;overflow:hidden}
+:root body .modal.helpModal>#modalTitle{margin:0 0 12px;padding:0;border:0}
+:root body .modal.helpModal>#modalText,:root body .modal.helpModal>.modalactions{display:none}
+:root body .modal.helpModal>#modalExtra{flex:1 1 auto;min-height:0;margin:0 -18px -18px;border-top:1px solid var(--workspace-grid,var(--line));display:flex}
+:root body .modal.helpModal .helpClose{position:absolute;top:12px;right:12px;width:28px;height:28px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted)}
+:root body .modal.helpModal .helpClose:is(:hover,:focus-visible){background:var(--outline-hover,var(--soft));color:var(--ink)}
+:root body .modal.helpModal .helpClose svg{width:16px;height:16px}
+:root body .helpPanes{flex:1;display:grid;grid-template-columns:220px minmax(0,1fr);max-height:none;padding:0;gap:0;overflow:hidden}
+:root body .helpNav{display:flex;flex-direction:column;gap:1px;padding:12px 8px;overflow:auto;border-right:1px solid var(--workspace-grid,var(--line));background:color-mix(in srgb,var(--ink) 2.5%,var(--panel))}
+:root body .helpNav .helpSearch{width:100%;box-sizing:border-box;margin:0 0 10px}
+:root body .helpNav .helpGroup{font-size:11px;color:var(--muted);padding:10px 8px 3px}
+:root body .helpNav .helpNavItem{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--muted);text-align:left;font-size:13px;line-height:1.3}
+:root body .helpNav .helpNavItem svg{width:16px;height:16px;flex:none}
+:root body .helpNav .helpNavItem:hover{background:var(--outline-hover,var(--soft));color:var(--ink)}
+:root body .helpNav .helpNavItem.active{background:var(--selection-bg,var(--soft));color:var(--ink);box-shadow:inset 3px 0 0 var(--selection-line,var(--accent))}
+:root body .helpNav .helpEmpty{color:var(--muted);font-size:12px;padding:6px 8px;margin:0}
+:root body .helpPage{overflow:auto;padding:18px 26px 28px;outline:none}
+:root body .helpPage>h3{margin:0 0 10px;font-size:18px}
+:root body .helpPage h4{margin:16px 0 4px;font-size:13px;color:var(--ink)}
+:root body .helpPage p{margin:0 0 10px;line-height:1.6;font-size:13px;max-width:68ch}
+:root body .helpPage .helpPageBody>h4:first-child{margin-top:4px}
+:root body .helpPage mark{background:color-mix(in srgb,#f2c94c 45%,transparent);color:inherit;border-radius:2px}
+:root body .helpPage .helpShortcuts .helpGrid{display:grid;grid-template-columns:minmax(160px,auto) 1fr;gap:5px 16px;align-items:baseline;padding:0 0 6px}
+:root body .helpPage .helpKeys{font-size:12px;color:var(--ink);white-space:nowrap;font-weight:600}
+:root body .helpPage [hidden],:root body .helpNav [hidden]{display:none!important}
+@media(max-width:640px){:root body .helpPanes{grid-template-columns:1fr;grid-template-rows:auto 1fr}:root body .helpNav{border-right:0;border-bottom:1px solid var(--line);max-height:38vh}}
+/* Tooltips also show above menus (the status row in item menus). */
+:root body .formatTooltip{z-index:1200}

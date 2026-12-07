@@ -50,7 +50,7 @@ const DailyPlanner = (() => {
   // submenu, or {row:[{icon,label,on,act}],label} for a row of icon buttons (the Todo statuses).
   let submenu=null,submenuOwner=null;
   function closeSub(){submenu?.remove();submenu=null;submenuOwner?.setAttribute('aria-expanded','false');submenuOwner=null}
-  function closeMenu(){closeSub();if(menu)clearSlot();menu?.remove();menu=null}
+  function closeMenu(){closeSub();if(menu)clearSlot();menu?.remove();menu=null;window.hideFormatTooltip?.()}
   function place(el,x,y){el.style.left=bound(x,4,innerWidth-el.offsetWidth-4)+'px';el.style.top=bound(y,4,innerHeight-el.offsetHeight-4)+'px'}
   function stops(container){
     const out=[];
@@ -73,7 +73,9 @@ const DailyPlanner = (() => {
       if(c==='-'){const sep=document.createElement('div');sep.className='menuSep';sep.setAttribute('role','separator');container.append(sep);continue}
       if(c?.row){
         const row=document.createElement('div');row.className='menuStatusRow';row.setAttribute('role','group');if(c.label)row.setAttribute('aria-label',c.label);container.append(row);
-        for(const o of c.row){const b=button(o.icon,()=>{closeMenu();o.act()},row);b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',String(!!o.on));b.setAttribute('aria-label',o.label);b.title=o.label;if(o.on)b.classList.add('on');if(!nested)b.onpointerenter=closeSub}
+        for(const o of c.row){const b=button(o.icon||'',()=>{closeMenu();o.act()},row);if(o.svg)b.innerHTML=o.svg;b.dataset.tip=o.label;
+          // The app's own tooltip (plain title tooltips are removed app-wide): on hover, and on keyboard focus.
+          b.addEventListener('mouseenter',()=>showFormatTooltip(b));b.addEventListener('mouseleave',hideFormatTooltip);b.addEventListener('blur',hideFormatTooltip);b.addEventListener('focus',()=>{if(b.closest('.planMenu')?.dataset.keyboard)showFormatTooltip(b,0)});b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',String(!!o.on));b.setAttribute('aria-label',o.label);b.title=o.label;if(o.on)b.classList.add('on');if(!nested)b.onpointerenter=closeSub}
         continue;
       }
       const [label,act,opts={}]=c;
@@ -85,6 +87,7 @@ const DailyPlanner = (() => {
     }
   }
   function keys(e){
+    e.currentTarget.dataset.keyboard='1';
     const container=e.currentTarget,list=stops(container),i=list.indexOf(document.activeElement),inRow=document.activeElement?.parentElement?.classList.contains('menuStatusRow');
     if(e.key==='Escape'){if(container===submenu){const owner=submenuOwner;closeSub();owner?.focus()}else{closeMenu();menuReturn?.focus()}}
     else if(['ArrowDown','ArrowUp'].includes(e.key)){if(list.length)list[(i+(e.key==='ArrowUp'?-1:1)+list.length)%list.length].focus()}

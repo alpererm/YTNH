@@ -151,6 +151,8 @@ function validateItem(i){
  if(!Number.isSafeInteger(i.order)||i.order<1)throw new Error("Invalid sibling order.");
  if(!Array.isArray(i.scheduledDates)||i.scheduledDates.some(d=>!validDate(d)))throw new Error("Invalid scheduled dates.");
  if(i.dueDate!==undefined&&i.dueDate!==null&&!validDate(i.dueDate))throw new Error("Invalid due date.");
+ if(i.statusBeforeDone!==undefined&&!["Waiting for","On hold","Cancelled"].includes(i.statusBeforeDone))delete i.statusBeforeDone;
+ if(i.occurrenceBeforeDone!==undefined&&(typeof i.occurrenceBeforeDone!=="object"||Array.isArray(i.occurrenceBeforeDone)||!i.occurrenceBeforeDone))delete i.occurrenceBeforeDone;
  if(!Array.isArray(i.explicitTags)||i.explicitTags.some(t=>typeof t!=="string"))throw new Error("Invalid tags.");
  if(i.tagExclusions!==undefined&&(!Array.isArray(i.tagExclusions)||i.tagExclusions.some(t=>typeof t!=="string")))throw new Error("Invalid inherited-tag exclusions.");
  if(!Array.isArray(i.codeAliases)||i.codeAliases.some(t=>typeof t!=="string"))throw new Error("Invalid code aliases.");
@@ -324,9 +326,9 @@ function markerAction(marker){
  const item=itemById(db,marker.dataset.markerId);if(!item||item.type!=='Todo')return false;
  if(editorIsOpen())syncModelFromRich();
  const row=marker.closest('.row'),date=marker.dataset.markerDate;
- if(row){selected=item.id;selectedLocation=row.dataset.location;setOutlineCompletion(item,item.status==='Done'?'Todo':'Done')}
- else if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,occurrenceStatus(item,date)==='Done'?'Todo':'Done');renderTree()}
- else {const next=item.status==='Done'?'Todo':'Done';checkpoint();setItemCompletionStatus(item,next);if(next==='Done'&&!showDoneItems()&&!isRecurringTodo(item))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
+ if(row){selected=item.id;selectedLocation=row.dataset.location;setOutlineCompletion(item,toggledTodoStatus(item))}
+ else if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,toggledOccurrenceStatus(item,date));renderTree()}
+ else {const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);if(next==='Done'&&!showDoneItems()&&!isRecurringTodo(item))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
  document.querySelector('#refSearch')?.dispatchEvent(new Event('input'));
  return true;
 }

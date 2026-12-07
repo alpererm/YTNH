@@ -48,7 +48,7 @@ async function coldArchiveRoots(rootIds){
  db.updatedAt=now();markDirty();render();toast(`Moved ${items.length} item${items.length===1?"":"s"} to ${archiveFile}`);return true
 }
 function archiveItemSignature(i){
- const fields=["id","type","title","content","status","scheduledDates","dueDate","explicitTags","recurrence","occurrenceStates","occurrencePostponements","createdAt","target","milestone","fileInfo"];
+ const fields=["id","type","title","content","status","scheduledDates","dueDate","explicitTags","recurrence","occurrenceStates","occurrenceBeforeDone","statusBeforeDone","occurrencePostponements","createdAt","target","milestone","fileInfo"];
  const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])):value;
  return JSON.stringify(stable(Object.fromEntries(fields.map(key=>[key,["target","milestone"].includes(key)?(i[key]??null):i[key]]))));
 }
