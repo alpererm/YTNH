@@ -250,8 +250,9 @@ function selectAndReveal(id){
 // The one item menu, shown on right-click (or the menu key) wherever an item appears.
 // date: the day the item was clicked on (its occurrence for repeating Todos, and the date "Remove this date" removes).
 // Status row for a Todo's menu, in the order people reach for them.
-const STATUS_ICONS={'Todo':'○','Done':'✓','Waiting for':'⧗','On hold':'‖','Cancelled':'✕'};
-function statusMenuRow(current,apply){return {label:'Status',row:['Todo','Done','Waiting for','On hold','Cancelled'].map(status=>({icon:STATUS_ICONS[status],label:status,on:current===status,act:()=>apply(status)}))}}
+const STATUS_ICON_PATHS={'Todo':'<circle cx="12" cy="12" r="7"/>','Done':'<path d="m5 12.5 4.5 4.5L19 7.5"/>','Waiting for':'<circle cx="12" cy="12" r="8"/><path d="M12 8v4.2l2.8 1.8"/>','On hold':'<path d="M9.5 6v12M14.5 6v12"/>','Cancelled':'<path d="m7 7 10 10M17 7 7 17"/>'};
+const STATUS_ICONS=Object.fromEntries(Object.entries(STATUS_ICON_PATHS).map(([k,p])=>[k,'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>']));
+function statusMenuRow(current,apply){return {label:'Status',row:['Todo','Done','Waiting for','On hold','Cancelled'].map(status=>({svg:STATUS_ICONS[status],label:status,on:current===status,act:()=>apply(status)}))}}
 // "New" choices beside an Outline row: below it, inside it, or planned as a Milestone or Target.
 function newItemChoices(id){
  const at=fn=>()=>{selected=id;selectedLocation=locationRow(id)?.dataset.location||selectedLocation;fn()};

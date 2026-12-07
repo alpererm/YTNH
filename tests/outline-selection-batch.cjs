@@ -68,6 +68,21 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.ok(labels.some(t=>t==='Delete 2 items…'));
  await page.keyboard.press('Escape');
 
+ // 3b. Cmd/Ctrl+click on a title adds it to the selection; Shift+click selects a range and the clicked row keeps the selection background.
+ await evalp(()=>{multiSelected.clear();multiLocations.clear();showCalendar();render()});
+ const titleOf=id=>page.locator(`#tree .row[data-id="${id}"] .title`);
+ const clickMod=await evalp(()=>IS_MAC)?'Meta':'Control';
+ await titleOf(g2.x).click();await titleOf(g2.z).click({modifiers:[clickMod]});
+ assert.deepEqual(await evalp(()=>[...multiSelected].map(id=>itemById(db,id).title).sort()),['X','Z'],'modifier-click adds');
+ await titleOf(g2.z).click({modifiers:[clickMod]});
+ assert.deepEqual(await evalp(()=>[...multiSelected].map(id=>itemById(db,id).title)),['X'],'modifier-click removes');
+ const [rangeStart,,rangeEnd]=await evalp(ids=>visibleOutlineIds().filter(id=>ids.includes(id)),[g2.x,g2.y,g2.z]);
+ await titleOf(rangeStart).click();await titleOf(rangeEnd).click({modifiers:['Shift']});
+ assert.equal(await evalp(()=>multiSelected.size),3,'Shift+click range');
+ const bgs=await evalp(ids=>ids.map(id=>getComputedStyle($('tree').querySelector(`.row[data-id="${id}"]`)).backgroundColor),[g2.x,g2.y,g2.z]);
+ assert.ok(bgs.every(c=>c===bgs[0]&&c!=='rgba(0, 0, 0, 0)'),'every selected row has the selection background: '+bgs.join(' | '));
+ await titleOf(g2.x).click();
+
  // 4. Two hyphens become a long dash; a third turns it back into "---".
  await evalp(id=>{selected=id;edit(id)},g2.x);
  const title=page.locator('#editorTitle');await title.click();await page.keyboard.press(mod+'+a');
