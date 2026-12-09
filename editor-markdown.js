@@ -735,9 +735,25 @@ function clipboardHTMLToMarkdown(html){
    }flush();
  }blocks(doc.body);while(lines.length&&!lines[0].trim())lines.shift();while(lines.length&&!lines.at(-1).trim())lines.pop();return lines.join('\n');
 }
+// A cursor on the editor itself rather than in a paragraph (after clicking below the last line, or next to a
+// picture, divider or table) moves into the nearest paragraph, or onto a new line after that block, so pasted
+// text, pictures and attached files always land in the note.
+function placeRangeInBodyBlock(range){
+ const root=$('richEditor');if(!range||!range.collapsed||bodyBlock(range.startContainer)||range.startContainer!==root)return range;
+ const kids=[...root.children],before=kids[range.startOffset-1],after=kids[range.startOffset];
+ const textual=b=>b&&!['image','hr','table','code'].includes(b.dataset.mdblock||'p')&&b.tagName!=='TABLE';
+ // Below the last line: a new line at the end. Between blocks: the end of the paragraph before, or the start of the one after.
+ let block=!after?null:textual(before)?before:textual(after)?after:null,atEnd=block===before;
+ if(!block){block=document.createElement('div');block.dataset.mdblock='p';block.innerHTML='<br>';if(before)before.after(block);else root.prepend(block);atEnd=false}
+ const r=document.createRange();r.selectNodeContents(block);r.collapse(!atEnd);
+ // Collapse before a trailing <br> placeholder so the inserted text replaces it.
+ if(atEnd&&block.lastChild?.nodeName==='BR'&&block.childNodes.length===1)r.setStartBefore(block.lastChild);
+ range.setStart(r.startContainer,r.startOffset);range.collapse(true);return range;
+}
 function insertFormattedPaste(markdown,range){
- let block=deleteBodySelection(range);if(!block)return;
- const holder=document.createElement('div');holder.innerHTML=markdownToEditorHTML(markdown);const incoming=[...holder.children];if(!incoming.length)return;
+ placeRangeInBodyBlock(range);
+ let block=deleteBodySelection(range);if(!block)return false;
+ const holder=document.createElement('div');holder.innerHTML=markdownToEditorHTML(markdown);const incoming=[...holder.children];if(!incoming.length)return false;
  const tail=range.cloneRange();tail.setEnd(block,block.childNodes.length);const rest=tail.extractContents();
  const first=incoming.shift();let previous=block;
  if(first.dataset.mdblock==='p'){range.insertNode(document.createTextNode(''));const fragment=document.createDocumentFragment();fragment.append(...first.childNodes);range.insertNode(fragment)}
@@ -747,6 +763,7 @@ function insertFormattedPaste(markdown,range){
  if(previous.previousElementSibling?.dataset.mdblock==='image'&&rest.textContent&&previous.childNodes.length===1&&previous.firstChild.nodeName==='BR')previous.replaceChildren();
  const marker=document.createTextNode('');previous.append(marker,rest);const sel=window.getSelection(),caret=document.createRange();caret.setStartBefore(marker);caret.collapse(true);sel.removeAllRanges();sel.addRange(caret);marker.remove();
  normalizeRichTitleLine();normalizeEditorLists();ensureLineAfterTrailingReference();rememberRichSelection();syncModelFromRich();
+ return true;
 }
 function keepRichCaretVisible(){
  requestAnimationFrame(()=>{
@@ -1116,9 +1133,14 @@ function chooseReference(embed=false,onChoose=null,options={}){
    // The pointer and the keyboard share one highlight, so Enter picks the row under the mouse.
    b.onmousemove=()=>{if(choice!==index){choice=index;paint()}}});
    if(options.allowCreate&&q&&!all.some(i=>String(i.title||'').trim().toLowerCase()===q)){
-     for(const type of ['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult';button.dataset.createReference=type;button.textContent=`Create ${type}: “${$('refSearch').value.trim()}”`;
-       button.onclick=()=>{const title=$('refSearch').value.trim();if(!title)return;const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
-         try{const target=createItem(db,type);target.title=title;touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus()}
+     for(const type of ['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult';button.dataset.createReference=type;
+       // Quick Open reads >>parent, @date, !due date and #tags like a title typed in the Outline, and says what it will do.
+       const plan=options.captureTokens?parseCaptureTitle($('refSearch').value.trim(),type):null;
+       const shown=plan?(plan.tags.length?plan.title.replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim():plan.title):$('refSearch').value.trim();
+       if(plan?.summary.length){const label=document.createElement('span');label.textContent=`Create ${type}: “${shown}”`;const hint=document.createElement('small');hint.className='refLocationDescription refCreatePlan';hint.textContent=plan.summary.join(' · ');label.append(hint);button.append(label)}
+       else button.textContent=`Create ${type}: “${shown}”`;
+       button.onclick=()=>{const typed=$('refSearch').value.trim();if(!typed)return;const plan=options.captureTokens?parseCaptureTitle(typed,type):null,title=plan?plan.title:typed;if(!title)return;const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
+         try{const target=createItem(db,type);target.title=title;if(plan)applyCapturePlan(target,plan);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
          catch(error){db=migrateDatabase(JSON.parse(original));undoStack=previousUndo;redoStack=previousRedo;renderTree();renderStatus();toast(error.message)}
        };$('refResults').append(button)
      }
@@ -1400,4 +1422,46 @@ function revealEditorBlock(block){
  if(!block?.classList?.contains('foldHidden'))return false;
  for(let n=block.previousElementSibling;n;n=n.previousElementSibling)if(n.classList.contains('folded')&&foldSection(n).includes(block))n.classList.remove('folded');
  applyEditorFolds();saveEditorFolds();return true;
+}
+
+// Quick Open's "Create Note/Todo" reads the same marks as a title typed in the Outline: >>Parent puts it under
+// that item (the best match, as Enter picks in the Outline), @date schedules it, !date sets a Todo's due date
+// and #tags become tags. Words a mark doesn't use stay in the title.
+function parseCaptureTitle(text,type){
+ const marks=[...String(text).matchAll(/(^|\s)(>>|@|!)/g)].map(m=>({kind:m[2],at:m.index+m[1].length}));
+ const plan={title:'',parent:null,parentQuery:null,dates:[],due:null,summary:[]};
+ if(!marks.length){plan.title=String(text).trim();return withTags(plan,text)}
+ let title=text.slice(0,marks[0].at);
+ marks.forEach((mark,index)=>{
+   const body=text.slice(mark.at+mark.kind.length,index+1<marks.length?marks[index+1].at:text.length),words=body.trim().split(/\s+/).filter(Boolean);
+   if(mark.kind==='>>'){
+     const q=body.trim();const allowed=activeItems(db).filter(i=>!i.heading);
+     const match=q&&(allowed.find(i=>String(i.title||'').trim().toLowerCase()===q.toLowerCase())||rankItems(allowed,q)[0]);
+     if(match){plan.parent=match;plan.parentQuery=q}else title+=' '+text.slice(mark.at,mark.at+mark.kind.length+body.length);
+     return;
+   }
+   // The longest run of words that reads as a date; the words after it go back into the title.
+   let used=0,date=null;for(let n=words.length;n>0;n--){const d=parseTitleDate(words.slice(0,n).join(' '));if(d){date=d;used=n;break}}
+   if(!words.length){date=today();used=0}
+   const due=mark.kind==='!';
+   if(!date||(due&&type!=='Todo')){title+=' '+text.slice(mark.at,mark.at+mark.kind.length+body.length);return}
+   if(due)plan.due=date;else if(!plan.dates.includes(date))plan.dates.push(date);
+   title+=' '+words.slice(used).join(' ');
+ });
+ plan.title=title.replace(/\s+/g,' ').trim();
+ return withTags(plan,text);
+ function withTags(plan,text){
+   plan.tags=inlineTags({title:plan.title,content:''});
+   if(plan.parent)plan.summary.push('under '+(plan.parent.title||'(untitled)'));
+   for(const d of plan.dates)plan.summary.push('on '+displayDay(d));
+   if(plan.due)plan.summary.push('due '+displayDay(plan.due));
+   if(plan.tags.length)plan.summary.push(plan.tags.map(t=>'#'+t).join(' '));
+   return plan;
+ }
+}
+function applyCapturePlan(item,plan){
+ if(plan.parent){const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,item.id,plan.parent.id);rememberChangedCodes(codes)}
+ for(const d of plan.dates)addExplicitScheduledDate(item,d);
+ if(plan.due&&canHaveDueDate(item))item.dueDate=plan.due;
+ if(plan.tags.length)item.title=commitTitleTags(item,item.title);
 }

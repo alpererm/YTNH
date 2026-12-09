@@ -8,13 +8,13 @@ function itemFileEntries(content){
  const found=new Map();
  for(const line of String(content||'').split('\n')){
    const image=managedImageLine(line);
-   if(image){const key='image:'+image.hash;if(!found.has(key))found.set(key,{key,kind:'image',hash:image.hash,ext:image.ext,label:image.caption||image.alt||'Picture'});continue}
+   if(image){const key='image:'+image.hash;if(!found.has(key))found.set(key,{key,kind:'image',hash:image.hash,ext:image.ext,text:image.caption||image.alt||'',label:db?.imageAssets?.[image.hash]?.name||image.caption||image.alt||'Picture'});continue}
    // Attachments and file links, in the order they appear on the line.
    const hits=[];
    for(const m of line.matchAll(/\[((?:\\.|[^\]\\])*)\]\(attachments\/([a-f0-9]{64})\.([a-z0-9]{1,10})\)/g))
-     hits.push([m.index,{key:'attachment:'+m[2],kind:'attachment',hash:m[2],ext:m[3],label:m[1].replace(/\\(.)/g,'$1')||db?.fileAssets?.[m[2]]?.name||'Attachment'}]);
+     hits.push([m.index,{key:'attachment:'+m[2],kind:'attachment',hash:m[2],ext:m[3],text:m[1].replace(/\\(.)/g,'$1'),label:db?.fileAssets?.[m[2]]?.name||m[1].replace(/\\(.)/g,'$1')||'Attachment'}]);
    for(const m of line.matchAll(/(!?)\[((?:\\.|[^\]\\])*)\]\(<?(file:[^)\s>]+)>?\)/gi))
-     hits.push([m.index,{key:'file:'+m[3],kind:'file',href:m[3],label:m[2].replace(/\\(.)/g,'$1')||fileNameFromURL(m[3])}]);
+     hits.push([m.index,{key:'file:'+m[3],kind:'file',href:m[3],text:m[2].replace(/\\(.)/g,'$1'),label:m[2].replace(/\\(.)/g,'$1')||fileNameFromURL(m[3])}]);
    for(const m of line.matchAll(/(?<![(\[<])\bfile:\/\/[^\s)\]>]+/gi))
      hits.push([m.index,{key:'file:'+m[0],kind:'file',href:m[0],label:fileNameFromURL(m[0])}]);
    for(const [,entry] of hits.sort((a,b)=>a[0]-b[0]))if(!found.has(entry.key))found.set(entry.key,entry);
@@ -86,13 +86,15 @@ function migrateLegacyFileFields(database){
 function renderFilesPanel(host,{force=false}={}){
  const item=editorDocument();if(!host||!item)return;
  // Follow the editor as you type (a new file link, a changed link text), not only what's saved.
- const entries=itemFileEntries(currentEditorText(item)),columns=fileColumns();
+ // Cards taken off the list with "Remove from Files list" stay in the note and come back with "Show hidden".
+ const all=itemFileEntries(currentEditorText(item)),hidden=all.filter(e=>item.fileInfo?.[e.key]?.hidden),entries=all.filter(e=>!item.fileInfo?.[e.key]?.hidden),columns=fileColumns();
  const signature=JSON.stringify([selected,entries.map(e=>[e.key,e.label]),item.fileInfo||null,columns,filesCurrentKey,readFileFolds()[item.id]||[]]);
  if(!force&&signature===filesPanelSignature&&host.childElementCount)return;
  // Never redraw under a field that's being typed in.
  if(!force&&host.contains(document.activeElement)&&document.activeElement.matches('input'))return;
  filesPanelSignature=signature;host.replaceChildren();
- if(!entries.length){const empty=document.createElement('p');empty.className='sidebarEmpty';empty.textContent='Pictures and files linked or attached from your computer appear here.';host.append(empty);return}
+ const showHidden=()=>{if(!hidden.length)return null;const b=document.createElement('button');b.type='button';b.className='filesShowHidden';b.textContent='Show '+hidden.length+' hidden';b.onclick=()=>unhideFiles(item,hidden.map(e=>e.key));return b};
+ if(!entries.length){const empty=document.createElement('p');empty.className='sidebarEmpty';empty.textContent='Pictures and files linked or attached from your computer appear here.';host.append(empty);const b=showHidden();if(b)host.append(b);return}
  const bar=document.createElement('div');bar.className='filesBar';
  for(const [label,fold,path] of [['Expand all',false,'m7 6 5 5 5-5M7 13l5 5 5-5'],['Collapse all',true,'m7 11 5-5 5 5M7 18l5-5 5 5']]){
    const b=document.createElement('button');b.type='button';b.className='filesBarButton';b.setAttribute('aria-label',label);b.title=label;
@@ -152,8 +154,11 @@ function renderFilesPanel(host,{force=false}={}){
      if(fieldId){const again=host.querySelector('.fileCard[data-file-key="'+CSS.escape(entry.key)+'"] [data-field-id="'+CSS.escape(fieldId)+'"]');if(again){again.focus();again.setSelectionRange?.(again.value.length,again.value.length)}}
    });
    if(current)card.dataset.rendered='current';
+   card.addEventListener('contextmenu',e=>{if(e.target.closest('input,textarea'))return;e.preventDefault();fileCardMenu(e,item,entry,name)});
+   name.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();const r=name.getBoundingClientRect();fileCardMenu({clientX:r.x,clientY:r.bottom},item,entry,name)}});
    list.append(card);
  }
+ {const b=showHidden();if(b)bar.prepend(b)}
  host.append(bar,list);
  for(const field of list.querySelectorAll('textarea.fileField'))fitFileField(field);
 }
@@ -236,3 +241,94 @@ function openAttachment(hash,name){
  api.openAttachment(storage.handle.id,hash,{...meta,name:name||meta.name}).catch(error=>toast(error.message));
 }
 function openAttachmentChip(chip){openAttachment(chip.dataset.attachment,chip.querySelector('.refTitle')?.textContent)}
+
+// Right-click on a file card: show it, open it, rename it, take it off the list, or delete it from the note.
+function fileCardMenu(e,item,entry,returnFocus){
+ DailyPlanner.popup(e.clientX,e.clientY,[
+   ['Show in note',()=>revealFileInEditor(entry)],['Open',()=>openItemFile(entry)],'-',
+   ['Rename…',()=>renameItemFile(item,entry)],['Remove from Files list',()=>hideItemFile(item,entry)],'-',
+   [entry.kind==='file'?'Remove link…':'Delete…',()=>deleteItemFile(item,entry),{danger:true}]
+ ],returnFocus);
+}
+// A small dialog with a choice of buttons; resolves with the chosen key, or null for Cancel/Escape.
+function askFileChoice(title,message,choices){
+ return new Promise(resolve=>{
+   const dialog=document.createElement('dialog');dialog.className='libraryDialog fileChoiceDialog';dialog.setAttribute('aria-labelledby','fileChoiceTitle');
+   const heading=document.createElement('h3');heading.id='fileChoiceTitle';heading.textContent=title;
+   const text=document.createElement('p');text.textContent=message;
+   const actions=document.createElement('div');actions.className='modalactions';
+   const finish=value=>{dialog.close();dialog.remove();resolve(value)};
+   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';cancel.onclick=()=>finish(null);actions.append(cancel);
+   let first=null;for(const [key,label,primary] of choices){const b=document.createElement('button');b.type='button';b.textContent=label;if(primary)b.className='primary';b.onclick=()=>finish(key);actions.append(b);first??=b}
+   dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null)});
+   dialog.append(heading,text,actions);document.body.append(dialog);dialog.showModal();(actions.querySelector('.primary')||first).focus();
+ });
+}
+// Change the item's text: bring the editor's current text into the model first, and redraw it after.
+function editItemFileText(item,change){
+ if(editorIsOpen()&&editorDocument()===item)syncModelFromRich?.();
+ const before=item.content,after=change(before);if(after===before)return false;
+ item.content=after;recordAddedFiles(item,before,after);return true;
+}
+function fileLinkPatterns(entry){
+ const h=entry.hash,esc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ if(entry.kind==='attachment')return new RegExp('\\[((?:\\\\.|[^\\]\\\\])*)\\]\\(attachments\\/'+h+'\\.[a-z0-9]{1,10}\\)','g');
+ if(entry.kind==='image')return new RegExp('!\\[((?:\\\\.|[^\\]\\\\])*)\\]\\(assets\\/'+h+'\\.[a-z0-9]{1,10}\\)','g');
+ return new RegExp('(!?)\\[((?:\\\\.|[^\\]\\\\])*)\\]\\(<?'+esc(entry.href)+'>?\\)|(?<![(\\[<])'+esc(entry.href)+'(?![^\\s)\\]>])','g');
+}
+const escapeLinkText=text=>String(text).replace(/[\r\n]+/g,' ').replace(/[\\\[\]]/g,'\\$&');
+async function renameItemFile(item,entry){
+ const stored=entry.kind==='attachment'?db.fileAssets?.[entry.hash]:entry.kind==='image'?db.imageAssets?.[entry.hash]:null;
+ const current=stored?.name||entry.label;
+ const name=await new Promise(resolve=>askFileText('Rename','Name',current,value=>resolve(value)));
+ let next=String(name||'').replace(/[\r\n]+/g,' ').trim();if(!next||next===current)return;
+ // Keep the file's extension when it's left off.
+ const ext=entry.ext||'';if(stored&&ext&&!new RegExp('\\.'+ext+'$','i').test(next))next+='.'+ext;
+ let inNote=true;
+ if(stored){
+   const choice=await askFileChoice('Rename “'+current+'”?','The file is renamed to “'+next+'”. Change the name shown in the note too?',[['file','Only the File'],['both','Rename in Note Too',true]]);
+   if(!choice)return;inNote=choice==='both';
+ }
+ checkpoint();
+ if(stored)stored.name=next;
+ if(inNote){
+   const text=stored?next.replace(new RegExp('\\.'+ext+'$','i'),'')||next:next,pattern=fileLinkPatterns(entry);
+   editItemFileText(item,content=>content.replace(pattern,(whole,...groups)=>{
+     if(entry.kind==='file'){const url=entry.href;return (groups[0]||'')+'['+escapeLinkText(text)+']('+url+')'}
+     return whole.replace(/^(!?)\[((?:\\.|[^\]\\])*)\]/,(_,bang)=>bang+'['+escapeLinkText(entry.kind==='attachment'?next:text)+']');
+   }));
+ }
+ touch(db,item);finishFileChange(item);toast(inNote?'Renamed':'Renamed the file; the note is unchanged');
+}
+async function deleteItemFile(item,entry){
+ const stored=entry.kind!=='file';
+ const choice=await askFileChoice(stored?'Delete “'+entry.label+'”?':'Remove the link to “'+entry.label+'”?',
+   stored?'Delete it from this note? The copy kept in the library goes once no other item uses it, and Undo brings it back. Or only take it off the Files list and keep it in the note.'
+     :'Remove the link from this note? The file on your computer is not touched. Or only take it off the Files list and keep the link.',
+   [['list','Only Remove from Files List'],['note',stored?'Delete from Note':'Remove Link',true]]);
+ if(!choice)return;
+ if(choice==='list')return hideItemFile(item,entry);
+ checkpoint();
+ const pattern=fileLinkPatterns(entry);
+ editItemFileText(item,content=>content.split('\n').map(line=>{
+   const kept=line.replace(pattern,'');
+   if(kept===line)return line;
+   return kept.replace(/[ \t]{2,}/g,' ').replace(/[ \t]+$/,'');
+ }).join('\n').replace(/\n{3,}/g,'\n\n'));
+ if(item.fileInfo?.[entry.key]){delete item.fileInfo[entry.key];if(!Object.keys(item.fileInfo).length)delete item.fileInfo}
+ touch(db,item);finishFileChange(item);toast(stored?'Deleted from the note':'Link removed');
+}
+function hideItemFile(item,entry){
+ checkpoint();item.fileInfo??={};(item.fileInfo[entry.key]??={}).hidden='true';
+ if(itemById(db,item.id))touch(db,item);else markDirty();
+ if(filesCurrentKey===entry.key)filesCurrentKey=null;refreshFilesPanel();toast('Removed from the Files list; it stays in the note');
+}
+function unhideFiles(item,keys){
+ checkpoint();for(const key of keys){const info=item.fileInfo?.[key];if(!info)continue;delete info.hidden;if(!Object.keys(info).length)delete item.fileInfo[key]}
+ if(item.fileInfo&&!Object.keys(item.fileInfo).length)delete item.fileInfo;
+ if(itemById(db,item.id))touch(db,item);else markDirty();refreshFilesPanel();
+}
+function finishFileChange(item){
+ if(editorIsOpen()&&editorDocument()===item&&itemById(db,item.id))edit(item.id);else renderTree();
+ refreshFilesPanel();
+}
