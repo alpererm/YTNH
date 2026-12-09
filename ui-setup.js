@@ -371,7 +371,8 @@ function initManagedImageImports(){
  picker.type='file';picker.multiple=true;picker.accept='image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.heic,.heif';
  const button=document.createElement('button');button.type='button';button.ariaLabel='Insert image';button.title='Insert image';
  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-6 5 7"/></svg>';
- menu.querySelector('.formatCommands').append(button);button.id='insertImage';
+ // Insert image and Attach file sit side by side in the icon grid with the other links.
+ (menu.querySelector('.formatGroup[aria-label="Code & links"] .formatGrid')||menu.querySelector('.formatCommands')).append(button);button.id='insertImage';
  // Attach file: any file, copied into the library (it travels with the .ytnh file).
  const attach=document.createElement('button');attach.type='button';attach.id='attachFile';attach.ariaLabel='Attach file';attach.title='Attach file';
  attach.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 6.5v9a4 4 0 0 1-8 0V5.5a2.5 2.5 0 0 1 5 0V15a1 1 0 0 1-2 0V7"/></svg>';
@@ -708,7 +709,7 @@ function initManagedImageImports(){
      if(!valid(dest))throw Error('The document changed while attaching. Place the cursor and try again.');
      forceRichHistoryCheckpoint();db.fileAssets??={};
      const links=added.map(a=>{db.fileAssets[a.hash]??={extension:a.extension,bytes:a.bytes,name:a.name};return attachmentMarkdown(a.name,a.hash,a.extension)});
-     insertFormattedPaste(links.join(' '),dest.range);
+     if(!insertFormattedPaste(links.join(' '),dest.range))throw Error('The file could not be placed in the note. Click in the text and try again.');
      toast(added.length===1?'Attached '+added[0].name:'Attached '+added.length+' files');
    }catch(error){if(error.name!=='AbortError')toast(error.message)}
  }

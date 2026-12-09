@@ -276,6 +276,7 @@ function itemMenu(e,item,{date=null,row=null,inOutline=false,inCalendar=false,re
  if(live&&itemPlannerBlocks(item,upcomingItemSessions()).length)show.push(['Daily Planner',()=>{selected=item.id;showItemInPlanner(item)}]);
  if(show.length===1)actions.push(['Show in '+show[0][0],show[0][1]]);else if(show.length)actions.push(['Show in',show]);
  if(live&&inOutline)actions.push(['New',newItemChoices(item.id)]);
+ if(live&&inOutline){const place=row?.dataset.location||new OutlineLocations(db).primary(item)?.id;if(place&&new OutlineLocations(db).siblings(place).length>1)actions.push(['Sort children',sortChoicesFor(place)])}
  const dates=item.scheduledDates||[],dateChoices=[];
  if(live&&canHaveDueDate(item)){
    dateChoices.push([item.dueDate?'Change due date…':'Set due date…',()=>pickDateAt(x,y,item.dueDate||today(),d=>setDueDates([item.id],d),'Due date')]);
@@ -294,6 +295,40 @@ function itemMenu(e,item,{date=null,row=null,inOutline=false,inCalendar=false,re
  if(live)actions.push('-',['Archive…',()=>{selected=item.id;$('archive')?.click()}],['Delete…',()=>{selected=item.id;$('delete')?.click()},{danger:true}]);
  DailyPlanner.popup(x,y,actions,returnFocus);
 }
+
+// Sort children ▸ (and Sort top level ▸ on an empty part of the Outline): reorders one level once, keeping
+// headings in place and sorting each heading's section on its own. Undo puts the old order back, and the new
+// order is ordinary manual order you can keep changing.
+const SORT_CHOICES=[['title','Title A–Z'],['title-desc','Title Z–A'],['due','Due date'],['scheduled','Scheduled date'],['created','Date created'],['changed','Last changed'],['status','Status']];
+const STATUS_SORT=['Todo','Waiting for','On hold','Done','Cancelled'];
+function sortKeyCompare(key){
+ const title=(a,b)=>String(a.title||'').localeCompare(String(b.title||''),undefined,{numeric:true,sensitivity:'base'});
+ const dated=(get,a,b)=>{const x=get(a),y=get(b);return x&&y?x.localeCompare(y)||title(a,b):x?-1:y?1:title(a,b)};
+ const firstDate=i=>{const ds=(scheduledGroupingDates?.(i)||i.scheduledDates||[]).filter(validDate).sort();return ds.find(d=>d>=today())||ds.at(-1)||''};
+ return {
+   title,'title-desc':(a,b)=>title(b,a),
+   due:(a,b)=>dated(i=>canHaveDueDate(i)&&validDate(i.dueDate)?i.dueDate:'',a,b),
+   scheduled:(a,b)=>dated(firstDate,a,b),
+   created:(a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||title(a,b),
+   changed:(a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))||title(a,b),
+   status:(a,b)=>{const r=i=>i.type==='Todo'?STATUS_SORT.indexOf(i.status):STATUS_SORT.length;return r(a)-r(b)||title(a,b)}
+ }[key];
+}
+function sortOutlineLevel(parentLocation,key){
+ if(!db)return;if(currentGroupBy()){toast('Set Group by to None to see the sorted order.')}
+ const g=new OutlineLocations(db),nodes=g.siblings(parentLocation).slice().sort((a,b)=>a.order-b.order);
+ if(nodes.length<2){toast('Nothing to sort here.');return}
+ const compare=sortKeyCompare(key),slots=nodes.map(n=>n.order),sorted=[];
+ // Headings stay where they are; the items between them are sorted within their section.
+ let run=[];const flush=()=>{sorted.push(...run.sort((a,b)=>compare(a.item,b.item)));run=[]};
+ for(const n of nodes){if(n.item.heading){flush();sorted.push(n)}else run.push(n)}flush();
+ if(sorted.every((n,i)=>n===nodes[i])){toast('Already in that order.');return}
+ checkpoint();
+ sorted.forEach((n,i)=>{if(n.primary)n.item.order=slots[i];else db.locations[n.id].order=slots[i]});
+ const parent=parentLocation&&g.nodes.get(parentLocation)?.item;if(parent)touch(db,parent);else{db.updatedAt=now();markDirty()}
+ render();toast('Sorted by '+(SORT_CHOICES.find(([k])=>k===key)?.[1]||key).replace(/^\w/,c=>c.toLowerCase()));
+}
+function sortChoicesFor(parentLocation){return SORT_CHOICES.map(([key,label])=>[label,()=>sortOutlineLevel(parentLocation,key)])}
 
 // Right-click on a row that is part of a multiple selection acts on every selected item.
 function outlineGroupMenu(e,ids,returnFocus=document.activeElement){

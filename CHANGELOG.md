@@ -2,6 +2,15 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.15.0 — 2026-12-09
+
+- **Sort children:** right-click a parent to sort its items once by title, due date, scheduled date, date created, last changed or status; right-click an empty part of the Outline to sort the top level. Headings stay in place, and Undo restores the old order.
+- **Quick Open:** creating a Note or Todo reads `>>parent`, `@date`, `!due date` and `#tags` like a title typed in the Outline, and the Create row shows what will happen.
+- **Files pane:** right-click a card to show it in the note, open it, rename it (choosing whether the note shows the new name), take it off the list, or delete it from the note. Links to files on your computer are never changed on disk.
+- **Attach file:** works when the cursor is below the last line; the file goes on a new line. Pictures inserted the same way are fixed too.
+- **Formatting menu:** Insert image and Attach file sit side by side with the link buttons.
+- **Fixes:** a link inside a table shows the link menu; opening or closing a branch with its arrow no longer scrolls to the selected item.
+
 ## 11.14.0 — 2026-12-07
 
 - **Help:** a list of sections on the left and one page at a time on the right, with search that narrows the list and highlights matches. Up and Down move between sections, and Help reopens where you left it.
