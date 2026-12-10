@@ -11,9 +11,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await evalp(()=>{window.notesDesktop={sqlite:{imageEditing:true,async readImage(){return null}}};initManagedImageImports();installDatabase(createEmptyDatabase());autosaveEnabled=false;storage.handle={sqlite:true,id:'library'};
   const n=createItem(db,'Note');n.title='Table';n.content='| Site | Note |\n| --- | --- |\n| [Example](https://example.com) | x |';window.nid=n.id;render();edit(n.id);setView('editor')});
  await page.locator('#richEditor td a[href]').click({button:'right'});
- assert.equal(await evalp(()=>!document.querySelector('.linkContextMenu').classList.contains('hidden')),true,'link menu opens');
+ assert.equal(await page.locator('.planMenu').last().getByRole('menuitem',{name:'Edit link…'}).count(),1,'link menu opens');
  assert.equal(await evalp(()=>[...document.querySelectorAll('.linkContextMenu,.tableContextMenu,[id*=tableContext]')].filter(m=>!m.classList.contains('hidden')&&m.textContent.includes('Insert row')).length),0,'table menu stays closed');
- await page.mouse.click(5,5);
+ await page.keyboard.press('Escape');await page.mouse.click(5,5);
  await page.locator('#richEditor td').last().click({button:'right',force:true});
  assert.ok(await evalp(()=>[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.textContent==='Insert row above')),'table menu still opens on a cell');
  await page.keyboard.press('Escape');await page.mouse.click(5,5);

@@ -596,6 +596,8 @@ function initManagedImageImports(){
      $('modalExtra').replaceChildren(input);$('modalOK').onclick=()=>{closeModalShell();if(block.isConnected)change(block,{alt:input.value})};$('modalbg').classList.add('open');input.focus();input.select();break;
    }
    case 'replace':replaceTarget=block;replacePicker.value='';replacePicker.click();break;
+   case 'reveal':case 'files':case 'rename':{const found=editorFileEntry(block);if(!found){toast('This picture is not in the library.');break}
+     if(key==='reveal')revealItemFile(found.entry);else if(key==='files')showFileInPane(found.item,found.entry);else renameItemFile(found.item,found.entry);break}
    case 'open':api.openImage(storage.handle.id,data.hash,db.imageAssets[data.hash]).catch(error=>toast(error.message));break;
    case 'remove':remove(block);break;
    case 'copy':case 'cut':chooseRange(block);document.execCommand(key);break;
@@ -605,7 +607,7 @@ function initManagedImageImports(){
    const block=e.target.closest('[data-mdblock=image]');if(!block)return;
    e.preventDefault();e.stopImmediatePropagation();select(block);context.replaceChildren();
    const caption=info(block).caption!=null;
-   for(const [id,label] of [['left','Align left'],['center','Align center'],['caption',caption?'Edit caption':'Add caption'],...(caption?[['no-caption','Remove caption']]:[]),['alt','Edit alt text'],['replace','Replace image'],['copy','Copy'],['cut','Cut'],['open','Open original externally'],['remove','Remove from note']]){
+   for(const [id,label] of [['left','Align left'],['center','Align center'],['caption',caption?'Edit caption':'Add caption'],...(caption?[['no-caption','Remove caption']]:[]),['alt','Edit alt text'],['replace','Replace image'],['copy','Copy'],['cut','Cut'],['open','Open original externally'],['reveal',revealFileLabel()],['files','Show in Files pane'],['rename','Rename…'],['remove','Remove from note']]){
      const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','menuitem');
      b.onclick=()=>{context.classList.add('hidden');action(block,id)};context.append(b);
    }

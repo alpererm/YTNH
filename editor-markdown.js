@@ -861,6 +861,35 @@ function restoreEditorSelection(state){
 
 // Primary locations are projected from the existing item hierarchy. Extra locations
 // contain only structural fields. No document bodies are copied into this index.
+// Headings are parents: a heading's items are its children, drawn flush under it. An item that lands after a
+// heading at the heading's own level (a drop, a new child at the end of a parent, a move) joins that heading,
+// at the end, so what you see below a heading is always what it holds.
+function nestStrayNodes(g){
+ let moved=0;
+ for(const parent of [null,...g.nodes.keys()]){
+   let head=null;
+   for(const n of g.siblings(parent).slice()){if(n.item.heading){head=n;continue}if(head){g.move(n,head.id,null,false);moved++}}
+ }
+ return moved;
+}
+// The same for a library saved without linked locations, where every item has one place.
+function nestStrayItems(database){
+ if(database.locations)return 0;
+ const g=new OutlineLocations(database),moved=nestStrayNodes(g);if(!moved)return 0;
+ for(const p of g.nodes.values()){const i=p.item;i.parentId=g.nodes.get(p.parent)?.item.id||null;i.order=p.order;i.rootId=p.rootId}
+ reconcileAllocator(database);return moved;
+}
+// One-time change for libraries made before headings were parents: each heading takes the items below it.
+function nestHeadingSections(database){
+ const g=new OutlineLocations(database);if(!nestStrayNodes(g))return;
+ const extra={};
+ for(const p of g.nodes.values()){
+   const i=p.item,parent=g.nodes.get(p.parent);
+   if(p.primary){i.parentId=parent?.item.id||null;i.order=p.order;i.rootId=p.rootId;if(parent&&!parent.primary)i.locationParent=parent.id;else delete i.locationParent}
+   else extra[p.id]={item:i.id,parent:p.parent,order:p.order,rootId:p.rootId,collapsed:p.collapsed};
+ }
+ if(database.locations)database.locations=extra;
+}
 class OutlineLocations{
  constructor(database){
    this.db=database;this.nodes=new Map();this.byItem=new Map();this.children=new Map();
@@ -933,7 +962,7 @@ class OutlineLocations{
    this.index();this.deleted=erase;
  }
  commit(withCheckpoint=true){
-   this.validate();if(withCheckpoint)checkpoint();stabilizeReferences(this.db);
+   this.validate();if(withCheckpoint)checkpoint();nestStrayNodes(this);stabilizeReferences(this.db);
    const aliases=new OutlineLocations(this.db);locationIndex=null;
    this.db.schemaVersion=11;const extra=Object.create(null);
    for(const p of this.nodes.values()){
@@ -1069,18 +1098,28 @@ function moveLocationByKey(direction,toRoot,group=null){
  const shownParent=n=>g.chain(n).slice(0,-1).reverse().find(a=>visible.has(a.id));
  const parent=shownParent(p),peers=rows.map(r=>g.nodes.get(r.dataset.location)).filter(n=>n&&shownParent(n)===parent);
  const index=peers.indexOf(p),other=peers[index+(direction==='down'?1:-1)];
- let destination,anchor,insertBefore=false;
+ let destination,anchor,insertBefore=false,intoHeading=null;
  if(direction==='left'){
    anchor=parent||g.nodes.get(p.parent);if(!anchor)return false;
    if(toRoot)while(anchor.parent)anchor=g.nodes.get(anchor.parent);
+   // Out of a heading means out of the item the heading belongs to: a heading's items are drawn at its level.
+   if(!p.item.heading)while(anchor?.item.heading)anchor=g.nodes.get(anchor.parent);
+   if(!anchor)return false;
    destination=anchor.parent;
+ }else if(!p.item.heading&&direction==='down'&&other?.item.heading&&!group?.has(other.id)){intoHeading=other}
+ else if(!p.item.heading&&!other&&parent?.item.heading){
+   // Past the first or last item of a heading: up leaves it (into the previous heading, if any); down
+   // moves to the top of the next heading.
+   if(direction==='up'){destination=parent.parent;anchor=parent;insertBefore=true}
+   else{const level=g.siblings(parent.parent),next=level[level.indexOf(parent)+1];if(!next?.item.heading||group?.has(next.id))return false;intoHeading=next}
  }else{
    if(!other||group?.has(other.id))return false;
    if(direction==='right'){destination=other.id}
    else{destination=other.parent;anchor=other;insertBefore=direction==='up'}
  }
  try{
-   if(anchor&&p.parent===anchor.parent&&direction!=='left'){
+   if(intoHeading)g.move(p,intoHeading.id,0);
+   else if(anchor&&p.parent===anchor.parent&&direction!=='left'){
      [p.order,anchor.order]=[anchor.order,p.order];
    }else{
      const siblings=g.siblings(destination).filter(n=>n!==p&&visible.has(n.id));
@@ -1133,14 +1172,14 @@ function chooseReference(embed=false,onChoose=null,options={}){
    // The pointer and the keyboard share one highlight, so Enter picks the row under the mouse.
    b.onmousemove=()=>{if(choice!==index){choice=index;paint()}}});
    if(options.allowCreate&&q&&!all.some(i=>String(i.title||'').trim().toLowerCase()===q)){
-     for(const type of ['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult';button.dataset.createReference=type;
+     for(const type of options.createOrder||['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult';button.dataset.createReference=type;
        // Quick Open reads >>parent, @date, !due date and #tags like a title typed in the Outline, and says what it will do.
-       const plan=options.captureTokens?parseCaptureTitle($('refSearch').value.trim(),type):null;
+       const plan=options.captureTokens?parseCaptureTitle($('refSearch').value.trim(),type,capturePick()):null;
        const shown=plan?(plan.tags.length?plan.title.replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim():plan.title):$('refSearch').value.trim();
        if(plan?.summary.length){const label=document.createElement('span');label.textContent=`Create ${type}: “${shown}”`;const hint=document.createElement('small');hint.className='refLocationDescription refCreatePlan';hint.textContent=plan.summary.join(' · ');label.append(hint);button.append(label)}
        else button.textContent=`Create ${type}: “${shown}”`;
-       button.onclick=()=>{const typed=$('refSearch').value.trim();if(!typed)return;const plan=options.captureTokens?parseCaptureTitle(typed,type):null,title=plan?plan.title:typed;if(!title)return;const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
-         try{const target=createItem(db,type);target.title=title;if(plan)applyCapturePlan(target,plan);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
+       button.onclick=()=>{const typed=$('refSearch').value.trim();if(!typed)return;const plan=options.captureTokens?parseCaptureTitle(typed,type,capturePick()):null,title=plan?plan.title:typed;if(!title)return;const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
+         try{const target=createItem(db,type);target.title=title;if(plan)applyCapturePlan(target,plan);placeNewItemFirst(db,target);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
          catch(error){db=migrateDatabase(JSON.parse(original));undoStack=previousUndo;redoStack=previousRedo;renderTree();renderStatus();toast(error.message)}
        };$('refResults').append(button)
      }
@@ -1148,6 +1187,9 @@ function chooseReference(embed=false,onChoose=null,options={}){
    paint();
  };
  $("refSearch").oninput=renderResults;
+ // Quick Open: the same date, tag and >> parent pickers as a title typed in the Outline.
+ const capturePick=()=>$('refSearch')?.dataset.captureParent?{id:$('refSearch').dataset.captureParent,title:$('refSearch').dataset.captureParentTitle}:null;
+ if(options.captureTokens){const search=$('refSearch');search.dataset.captureText='1';bindTagAutocomplete(search);bindDateAutocomplete(search)}
  // Up/Down move one row, Page Up/Down ten, Mod+Up/Down to the first or last; Enter picks, Shift+Enter picks the
  // alternative action where the picker has one (Quick Open: show in the Outline).
  $('modalExtra').onkeydown=e=>{if(!['ArrowDown','ArrowUp','PageDown','PageUp','Enter','Escape'].includes(e.key))return;e.preventDefault();e.stopPropagation();const buttons=[...$('refResults').querySelectorAll('button')];
@@ -1427,7 +1469,7 @@ function revealEditorBlock(block){
 // Quick Open's "Create Note/Todo" reads the same marks as a title typed in the Outline: >>Parent puts it under
 // that item (the best match, as Enter picks in the Outline), @date schedules it, !date sets a Todo's due date
 // and #tags become tags. Words a mark doesn't use stay in the title.
-function parseCaptureTitle(text,type){
+function parseCaptureTitle(text,type,chosen=null){
  const marks=[...String(text).matchAll(/(^|\s)(>>|@|!)/g)].map(m=>({kind:m[2],at:m.index+m[1].length}));
  const plan={title:'',parent:null,parentQuery:null,dates:[],due:null,summary:[]};
  if(!marks.length){plan.title=String(text).trim();return withTags(plan,text)}
@@ -1435,8 +1477,9 @@ function parseCaptureTitle(text,type){
  marks.forEach((mark,index)=>{
    const body=text.slice(mark.at+mark.kind.length,index+1<marks.length?marks[index+1].at:text.length),words=body.trim().split(/\s+/).filter(Boolean);
    if(mark.kind==='>>'){
-     const q=body.trim();const allowed=activeItems(db).filter(i=>!i.heading);
-     const match=q&&(allowed.find(i=>String(i.title||'').trim().toLowerCase()===q.toLowerCase())||rankItems(allowed,q)[0]);
+     const q=body.trim();const allowed=activeItems(db);
+     const picked=chosen?.id&&q.toLowerCase()===String(chosen.title||'').toLowerCase()?allowed.find(i=>i.id===chosen.id):null;
+     const match=q&&(picked||allowed.find(i=>String(i.title||'').trim().toLowerCase()===q.toLowerCase())||rankItems(allowed,q)[0]);
      if(match){plan.parent=match;plan.parentQuery=q}else title+=' '+text.slice(mark.at,mark.at+mark.kind.length+body.length);
      return;
    }

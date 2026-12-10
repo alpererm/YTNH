@@ -34,6 +34,8 @@ function migrateDatabase(input){
  // The Files pane's old built-in Notes and From become ordinary library fields (only when they hold values).
  if(Array.isArray(next.items)&&typeof migrateLegacyFileFields==='function')migrateLegacyFileFields(next);
  validateDatabase(next);reconcileAllocator(next);
+ // Headings became parents (12/2026): once per library, each heading takes the items below it. Saved with the next save.
+ if(!next.settings?.headingParents){next.settings=next.settings||{};nestHeadingSections(next);next.settings.headingParents=true;reconcileAllocator(next);validateDatabase(next)}
  // Schema 9 already uses current RootIDs; only the optional Targets field differs.
  if(next.schemaVersion===9){
    for(const item of next.items)item.target=null;
@@ -48,7 +50,7 @@ const now=()=>new Date().toISOString();
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"id-"+Date.now()+"-"+Math.random().toString(36).slice(2);
 
 function createEmptyDatabase(){
- return {format:"local-notes-todos",schemaVersion:10,createdAt:now(),updatedAt:now(),nextRootOrdinal:1,reusableRootOrdinals:[],settings:{hideWeekends:true,hideRecurring:false,groupBy:"",theme:"light"},linkAliases:{},archiveIndex:[],items:[],recurrenceSeries:[]};
+ return {format:"local-notes-todos",schemaVersion:10,createdAt:now(),updatedAt:now(),nextRootOrdinal:1,reusableRootOrdinals:[],settings:{headingParents:true,hideWeekends:true,hideRecurring:false,groupBy:"",theme:"light"},linkAliases:{},archiveIndex:[],items:[],recurrenceSeries:[]};
 }
 
 // Optional metadata extends schema 10; legacy items can omit milestone entirely.
@@ -354,6 +356,16 @@ function createItem(db,type,parentId=null,parentLocation=null){
    if(parent&&!parent.primary)i.locationParent=parent.id;i.order=g.appendOrder(parent?.id||null)}
  db.items.push(i);db.updatedAt=now();markDirty();return i;
 }
+// A new child added at the end of a parent that has headings joins its last heading (where it shows).
+function joinLastHeading(db,item){
+ if(!item||item.heading)return;
+ const head=db.locations?(()=>{const g=new OutlineLocations(db),p=g.selected(item);return p&&g.siblings(p.parent).slice(0,-1).reverse().find(n=>n.item.heading)?.item})()
+   :item.parentId&&db.items.filter(x=>x.parentId===item.parentId&&!x.archived&&x.id!==item.id&&x.heading).sort((a,b)=>b.order-a.order)[0];
+ if(head)moveItem(db,item.id,head.id);
+}
+// Items you create (Mod+N / Mod+T with nothing selected, Quick Open, capture, Create in a picker) go to the
+// top of their level in the Outline, not the bottom.
+function placeNewItemFirst(db,item){moveItem(db,item.id,item.parentId??null,0)}
 // "Keep both" after another computer saved the same library while this one had unsaved changes.
 // The other copy's items that it changed since the two copies split (every item when the histories
 // are unrelated) and that differ here are copied, with new ids, into a "Conflicting changes" Note
@@ -399,7 +411,7 @@ function moveItem(db,id,newParentId,newIndex=null,visibleOrders=null){
  const idx=newIndex===null?siblings.length:Math.max(0,Math.min(newIndex,siblings.length));siblings.splice(idx,0,item);
  // Outline moves preserve hidden siblings' integer ordering slots.
  if(visibleOrders){for(const x of siblings)if(visibleOrders.has(x.id))x.order=visibleOrders.get(x.id)}else{siblings.forEach((x,i)=>x.order=i+1);recalcOrders(db,oldParent)}
- recordChangedCodes(db,previous);touch(db,item);
+ nestStrayItems(db);recordChangedCodes(db,previous);touch(db,item);
 }
 function promoteInPlace(database,id,toRoot=false){
  const item=itemById(database,id),parent=item&&itemById(database,item.parentId);if(!parent)return;
@@ -431,11 +443,12 @@ function ownTags(item){return [...new Set([...normalizeTagList(item.explicitTags
 function inheritedTags(db,item){
  if(db.locations){
    const graph=locationsForRead(db),all=new Set();
-   for(const p of graph.byItem.get(item.id)||[]){const tags=new Set();for(const n of graph.chain(p)){for(const t of n.item.tagExclusions||[])tags.delete(t);for(const t of ownTags(n.item))tags.add(t)}for(const t of tags)all.add(t)}
+   for(const p of graph.byItem.get(item.id)||[]){const tags=new Set();for(const n of graph.chain(p)){for(const t of n.item.tagExclusions||[])tags.delete(t);if(!n.item.heading||n===p)for(const t of ownTags(n.item))tags.add(t)}for(const t of tags)all.add(t)}
    return [...all].sort(compareTags);
  }
  const chain=[],seen=new Set();for(let x=item;x&&!seen.has(x.id);x=itemById(db,x.parentId)){chain.unshift(x);seen.add(x.id)}
- const tags=new Set();for(const x of chain){for(const tag of normalizeTagList(x.tagExclusions||[]))tags.delete(tag);ownTags(x).forEach(t=>tags.add(t))}
+ // A heading's own tags stay on the heading; its items don't inherit them.
+ const tags=new Set();for(const x of chain){for(const tag of normalizeTagList(x.tagExclusions||[]))tags.delete(tag);if(!x.heading||x===item)ownTags(x).forEach(t=>tags.add(t))}
  return [...tags].sort(compareTags);
 }
 function archiveSubtree(db,id,value=true){

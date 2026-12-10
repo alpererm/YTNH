@@ -43,7 +43,7 @@ const {webkit,chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.waitForFunction(()=>{const c=document.querySelector('#sidebar-files .fileCard.current');return c?.querySelector('.fileLink').textContent==='Report'&&c.querySelector('.addFileField')});
   await page.locator('#sidebar-files .fileCard.current .addFileField').click();
   assert.match(await page.locator('#modalText').textContent(),/every item in this library/);
-  await page.locator('#modalExtra input').fill('Owner');await page.keyboard.press('Enter');
+  await page.locator('#modalExtra input').fill('Owner');await page.keyboard.press('Enter');await page.waitForTimeout(50);
   assert.deepEqual(await cards(),[['Site map','Date='],['Report','Date=','Owner='],['Lease.pdf','Date=23/11/2026']],'empty fields only on the current card');
   await page.locator('#sidebar-files .fileCard.current .fileField').fill('Sam');await page.keyboard.press('Enter');
   const col=await page.evaluate(()=>db.settings.fileColumns[0]);assert.equal(col.name,'Owner');

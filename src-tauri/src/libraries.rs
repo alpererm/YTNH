@@ -774,7 +774,12 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
                 if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
                 fs::write(&path, &bytes)?;
             }
-            app.opener().open_path(path.to_string_lossy(), None::<&str>)?;
+            // "reveal": show the copy selected in Finder or File Explorer instead of opening it.
+            if args["reveal"].as_bool() == Some(true) {
+                tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| e.to_string())?;
+            } else {
+                app.opener().open_path(path.to_string_lossy(), None::<&str>)?;
+            }
             Ok(Value::Null)
         }
         #[cfg(feature = "inline-images-preview")]
@@ -795,7 +800,8 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
             if op == "open_image" {
                 use tauri_plugin_opener::OpenerExt;
                 let ext = arg(&args, "extension")?;
-                if ext == "svg" && !app.dialog()
+                let reveal = args["reveal"].as_bool() == Some(true);
+                if ext == "svg" && !reveal && !app.dialog()
                     .message("Your default viewer may run scripts or load external resources in this SVG. Open the untouched original?")
                     .title("Open original SVG")
                     .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom("Open original".into(),"Cancel".into()))
@@ -809,8 +815,12 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
                     .join(id)
                     .join(format!("{hash}.{ext}"));
                 transfer::immutable(&path, &bytes)?;
-                app.opener()
-                    .open_path(path.to_string_lossy(), None::<&str>)?;
+                if reveal {
+                    tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| e.to_string())?;
+                } else {
+                    app.opener()
+                        .open_path(path.to_string_lossy(), None::<&str>)?;
+                }
                 return Ok(Value::Null);
             }
             let ext = arg(&args, "extension")?;

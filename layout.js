@@ -71,16 +71,26 @@ function newOutlineDraft(){
 function quickCreateRoot(type,{heading=false,plan=null,setup=null,message=null}={}){
   if(!db)return;
   const draft=newOutlineDraft();checkpoint();
-  const sibling=itemById(db,selected),parentId=sibling?.id===branchZoomRoot?branchZoomRoot:sibling?.parentId||null;
-  const graph=db.locations&&new OutlineLocations(db),spot=graph&&graph.selected(sibling);
-  const localParent=spot&&(spot.item.id===branchZoomRoot?spot:graph.nodes.get(spot.parent));
+  let sibling=itemById(db,selected);
+  // With a heading selected, a new item becomes its first item, and a new heading goes after it. With an
+  // item under a heading selected, a new heading starts a section there: the items below move into it.
+  let first=null,split=null;
+  if(sibling?.heading&&!heading&&sibling.id!==branchZoomRoot)first=sibling;
+  else if(heading&&itemById(db,sibling?.parentId)?.heading&&sibling.parentId!==branchZoomRoot){const h=itemById(db,sibling.parentId),kids=childrenOf(db,h.id);split=kids.slice(kids.findIndex(x=>x.id===sibling.id)+1);sibling=h}
+  const parentId=first?first.id:sibling?.id===branchZoomRoot?branchZoomRoot:sibling?.parentId||null;
+  const graph=db.locations&&new OutlineLocations(db),spot=!first&&graph&&graph.selected(sibling);
+  const localParent=first?graph&&graph.selected(first):spot&&(spot.item.id===branchZoomRoot?spot:graph.nodes.get(spot.parent));
   const i=createItem(db,type,graph?localParent?.item.id||null:parentId,localParent?.id);
   if(heading)i.heading=true;
   if(plan==='milestone')i.milestone={targetWeek:isoWeekKey(today())};
   if(plan==='target'){const m=today().slice(0,7);i.target={startMonth:m,endMonth:m}}
   setup?.(i);
   if(spot&&spot.item.id!==branchZoomRoot){const after=new OutlineLocations(db);after.move(after.primary(i),spot.parent,graph.siblings(spot.parent).indexOf(spot)+1);after.commit(false)}
-  else if(!graph&&sibling&&sibling.id!==branchZoomRoot){const siblings=childrenOf(db,parentId).filter(x=>x.id!==i.id);moveItem(db,i.id,parentId,siblings.findIndex(x=>x.id===sibling.id)+1)}
+  else if(!graph&&!first&&sibling&&sibling.id!==branchZoomRoot){const siblings=childrenOf(db,parentId).filter(x=>x.id!==i.id);moveItem(db,i.id,parentId,siblings.findIndex(x=>x.id===sibling.id)+1)}
+  // Nothing selected (or zoomed in with the branch itself selected, or a heading): the top of the level.
+  // A new heading goes at the end instead, so it doesn't take in everything below it.
+  else if(!heading)placeNewItemFirst(db,i);
+  if(split?.length)split.forEach((x,n)=>moveItem(db,x.id,i.id,n));
   outlineCreation={...draft,id:i.id};selected=i.id;completeSearchAction(i.id);
   const inEditor=!heading&&(draft.editorOpen||appearance.defaultView==='editor');
   if(heading)renderTree();else if(inEditor)edit(i.id);else showCalendar();revealOutlineItem(i.id);
@@ -151,23 +161,6 @@ function showItemInPlanner(item){
 }
 
 let calendarSelectionDate=null;
-function revealSelectedInCalendar(){
- if(editorIsOpen()||calendarMode!=='weeks')return;
- const item=itemById(db,selected);if(!item)return;
- const dates=scheduledGroupingDates(item).filter(validDate).sort();
- const date=dates.find(d=>d>=today())||dates.at(-1)||null;
- calendarSelectionDate=date;
- if(date){
-   if(!$('calendarBody').querySelector(`.day[data-date="${date}"]`))weekAnchor=new Date(date+'T12:00:00');
-   calendarCursorDate=date;$('jumpDate').value=date;expandedWeeks.add(iso(mondayOf(new Date(date+'T12:00:00'))));
- }
- renderCalendar();
- if(date)requestAnimationFrame(()=>{
-   if(selected!==item.id||editorIsOpen())return;
-   const row=$('calendarBody').querySelector(`.day[data-date="${date}"]`)?.closest('.weekrow');
-   row?.scrollIntoView({block:'center',inline:'nearest'});
- });
-}
 function navigateSelected(delta){
  historyQuietSelection=true;try{navigateSelectedNow(delta)}finally{historyQuietSelection=false}
 }
@@ -256,8 +249,8 @@ function statusMenuRow(current,apply){return {label:'Status',row:['Todo','Done',
 // "New" choices beside an Outline row: below it, inside it, or planned as a Milestone or Target.
 function newItemChoices(id){
  const at=fn=>()=>{selected=id;selectedLocation=locationRow(id)?.dataset.location||selectedLocation;fn()};
- return [['Note below',at(()=>quickCreateRoot('Note')),{hint:'N'}],['Todo below',at(()=>quickCreateRoot('Todo')),{hint:'T'}],['Heading below',at(()=>quickCreateRoot('Note',{heading:true})),{hint:'H'}],'-',
-   ['Child Note',at(()=>createChildByShortcut('Note',$('tree'))),{hint:shortcutText('Alt+N')}],['Child Todo',at(()=>createChildByShortcut('Todo',$('tree'))),{hint:shortcutText('Alt+T')}],'-',
+ return [['Note below',at(()=>quickCreateRoot('Note')),{hint:shortcutText('Mod+N')}],['Todo below',at(()=>quickCreateRoot('Todo')),{hint:shortcutText('Mod+T')}],['Heading below',at(()=>quickCreateRoot('Note',{heading:true}))],'-',
+   ['Child Note',at(()=>createChildByShortcut('Note',$('tree'))),{hint:shortcutText('Mod+Alt+N')}],['Child Todo',at(()=>createChildByShortcut('Todo',$('tree'))),{hint:shortcutText('Mod+Alt+T')}],'-',
    ['Milestone…',at(()=>quickCreateRoot('Todo',{plan:'milestone'}))],['Target…',at(()=>quickCreateRoot('Todo',{plan:'target'}))]];
 }
 // One date picker at the menu's place, for the Dates submenu and the Calendar's own menus.
@@ -319,7 +312,7 @@ function sortOutlineLevel(parentLocation,key){
  const g=new OutlineLocations(db),nodes=g.siblings(parentLocation).slice().sort((a,b)=>a.order-b.order);
  if(nodes.length<2){toast('Nothing to sort here.');return}
  const compare=sortKeyCompare(key),slots=nodes.map(n=>n.order),sorted=[];
- // Headings stay where they are; the items between them are sorted within their section.
+ // Headings stay where they are (their items are sorted with Sort section); the other items are sorted.
  let run=[];const flush=()=>{sorted.push(...run.sort((a,b)=>compare(a.item,b.item)));run=[]};
  for(const n of nodes){if(n.item.heading){flush();sorted.push(n)}else run.push(n)}flush();
  if(sorted.every((n,i)=>n===nodes[i])){toast('Already in that order.');return}

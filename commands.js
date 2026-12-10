@@ -19,15 +19,15 @@ function quickOpenCommands(){
  const weekends=on=>({title:'Show weekends: '+(on?'On':'Off'),run:()=>{const box=$('showWeekends');if(!box)return;box.checked=on;box.dispatchEvent(new Event('change',{bubbles:true}));toast('Weekends '+(on?'shown':'hidden'))}});
  // Commands for the selected item, shown first while an item is selected.
  const item=selected&&itemById(db,selected),itemCommands=item&&!item.archived?[
-  {title:'Item: Show in Outline',run:()=>selectAndReveal(item.id)},
-  ...(relevantCalendarDate(item)?[{title:'Item: Show in Calendar',run:()=>showItemInCalendar(item),keys:k('Mod+Enter')}]:[]),
+  {title:'Item: Show in Outline',run:()=>selectAndReveal(item.id),keys:k('Mod+Left')},
+  ...(relevantCalendarDate(item)?[{title:'Item: Show in Calendar',run:()=>showItemInCalendar(item),keys:k('Mod+Right')}]:[]),
   ...(item.type==='Todo'?TODO_STATUSES.filter(s=>s!==item.status).map(s=>({title:'Item: Mark '+s,run:()=>applyTodoStatus(item,s)})):[]),
   {title:'Item: Move to…',run:()=>moveItemTo(item.id)},
   {title:'Item: Also place under…',run:()=>{selected=item.id;chooseCloneParent()},keys:k('Mod+Shift+C')},
   {title:'Item: '+(pinnedIds().includes(item.id)?'Unpin':'Pin to top'),run:()=>{const ids=pinnedIds(),pinned=ids.includes(item.id);savePins(pinned?ids.filter(x=>x!==item.id):[...ids,item.id])}},
   {title:'Item: Copy link',run:()=>copyPlainText(`[[${refToken(item.id)}]]`)},
   {title:'Item: History…',run:()=>openItemHistory(item.id)},
-  {title:'Item: Zoom into branch',run:()=>{selected=item.id;zoomIntoBranch()},keys:k('Mod+Right')},
+  {title:'Item: Zoom into branch',run:()=>{selected=item.id;zoomIntoBranch()},keys:k('Mod+Shift+Right')},
   {title:'Item: Archive…',run:()=>{selected=item.id;$('archive')?.click()}},
   {title:'Item: Delete…',run:()=>{selected=item.id;$('delete')?.click()}},
  ]:[];

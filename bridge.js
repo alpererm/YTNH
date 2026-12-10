@@ -75,7 +75,8 @@
       const handle = await pick({ suggestedName: name });
       const stream = await handle.createWritable(); await stream.write(text); await stream.close();
     },
-    async openLink(href) { await call('open_link', { href }); }
+    async openLink(href) { await call('open_link', { href }); },
+    async revealLink(href) { await call('reveal_link', { href }); }
   });
   window.addEventListener('DOMContentLoaded',()=>sqlite.setup());
   window.addEventListener('keydown',event=>{if(document.querySelector('.planDialog[open],.outlookPreview[open]'))return;if(document.querySelector('.libraryDialog[open]')){if(event.key==='Escape'){event.preventDefault();document.querySelector('.libraryDialog[open]').dispatchEvent(new Event('cancel',{cancelable:true}));}else if(event.key==='Enter'&&event.target.tagName==='INPUT'){event.preventDefault();document.querySelector('.libraryDialog[open] button')?.click()}event.stopImmediatePropagation()}else if(sqlite.busy){event.preventDefault();event.stopImmediatePropagation()}},true);

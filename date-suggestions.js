@@ -80,7 +80,7 @@ function renderTitleCalendar(){const value=dateCompletion.dates[0],selectedDate=
 }
 function paintDateChoice(){[...dateSuggestions.children].forEach((b,i)=>{b.classList.toggle('active',i===dateChoice);b.setAttribute('aria-selected',String(i===dateChoice))});dateSuggestions.children[dateChoice]?.scrollIntoView({block:'nearest'}); /* #54 */dateCompletion?.el.setAttribute('aria-activedescendant','dateSuggestion'+dateChoice)}
 function acceptDateSuggestion(index=dateChoice){
- const token=dateCompletion;if(!token)return;if(token.inline)return acceptInlineDate(token,index);const el=token.el,item=itemById(db,el.dataset.itemId||selected),current=titleDateToken(el);if(!item||!current||current.start!==token.start||current.end!==token.end)return closeDateSuggestions();
+ const token=dateCompletion;if(!token)return;if(token.inline)return acceptInlineDate(token,index);if(token.el.dataset.captureText)return acceptCaptureDate(token,index);const el=token.el,item=itemById(db,el.dataset.itemId||selected),current=titleDateToken(el);if(!item||!current||current.start!==token.start||current.end!==token.end)return closeDateSuggestions();
  closeDateSuggestions();item.title=el.value;checkpoint();resetEditorHistoryGroup();
  el.setRangeText('',token.start,token.end,'start');const caret=el.selectionStart;item.title=el.value;if(token.due)item.dueDate=token.dates[index];else addExplicitScheduledDate(item,token.dates[index]);touch(db,item);
  const inline=el.classList.contains('inlineEdit'),scroll=$('tree').scrollTop;el.dateRefreshing=true;el.dateScheduled=true;
@@ -107,8 +107,21 @@ function restoreTitleControl(el,id,position){
 // Typing >> in a title chooses the item's parent ([[ stays the link trigger in the body).
 function titleParentTrigger(el){
  const end=el.selectionStart;if(end!==el.selectionEnd||el.value.slice(end-2,end)!=='>>'||el.value[end-3]==='>'||caretPopover)return;
+ if(el.dataset.captureText){closeDateSuggestions();openCaretPopover('titleParent',null,end-2,2,{input:el,trigger:'>>',capture:true,title:'Create under…'});return}
  const id=el.dataset.itemId||selected;if(!itemById(db,id))return;
  closeDateSuggestions();openCaretPopover('titleParent',null,end-2,2,{input:el,trigger:'>>',itemId:id,title:'Move under…'});
+}
+// Quick Open's create text: the pickers only rewrite the typed marks; the item is made when it's created.
+function acceptCaptureDate(token,index){
+ const el=token.el,mark=token.due?'!':'@',date=token.dates[index].split('-').reverse().join('/');closeDateSuggestions();
+ el.setRangeText(mark+date+' ',token.start,token.end,'end');el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));
+}
+function chooseCaptureParent(p,choice){
+ const el=p.input;if(!el.isConnected||!choice.item)return;
+ const title=String(choice.item.title||'').replace(/\s+/g,' ').trim();
+ el.setRangeText('>>'+title+' ',p.start,el.selectionStart,'end');
+ el.dataset.captureParent=choice.item.id;el.dataset.captureParentTitle=title;
+ el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));
 }
 // Chosen from the >> menu: move the item, and take ">>" and the search text out of its title.
 function chooseTitleParent(p,choice){
@@ -116,7 +129,7 @@ function chooseTitleParent(p,choice){
  const caret=el.selectionStart,value=el.value,title=value.slice(0,p.start)+value.slice(caret);
  el.dateRefreshing=true;checkpoint();resetEditorHistoryGroup();
  let target=choice.item;
- if(choice.create){try{target=createItem(db,choice.create);target.title=choice.label.replace(/^Create (Note|Todo): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
+ if(choice.create){try{target=createItem(db,choice.create);placeNewItemFirst(db,target);target.title=choice.label.replace(/^Create (Note|Todo): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
  try{const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,id,target.id);rememberChangedCodes(codes)}catch(error){toast(error.message);el.dateRefreshing=false;return}
  item.title=title;el.value=title;touch(db,item);revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
  queueMicrotask(()=>restoreTitleControl(el,id,p.start));

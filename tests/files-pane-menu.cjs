@@ -14,17 +14,21 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  const menu=()=>page.locator('.planMenu');
  const choose=async label=>{await page.locator('dialog[open] button',{hasText:label}).click()};
  await card('Lease.pdf').locator('.fileLink').click({button:'right'});
- assert.deepEqual(await menu().locator(':scope > button').evaluateAll(bs=>bs.map(b=>b.querySelector('span')?.textContent)),['Show in note','Open','Rename…','Remove from Files list','Delete…']);
+ assert.deepEqual(await menu().locator(':scope > button').evaluateAll(bs=>bs.map(b=>b.querySelector('span')?.textContent)),['Show in note','Open',await evalp(()=>revealFileLabel()),'Rename…','Remove from Files list','Delete…']);
  // Rename in the note too.
  await menu().getByRole('menuitem',{name:'Rename…'}).click();
  await page.locator('#modalExtra input').fill('Agreement');await page.keyboard.press('Enter');
  await choose('Rename in Note Too');
- assert.equal(await content(),'See [Agreement.pdf](attachments/'+A+'.pdf) and [Plan](file:///Users/me/Plan.pdf) here.');
- assert.equal(await evalp(A=>db.fileAssets[A].name,A),'Agreement.pdf');
+ // The name is kept as typed, without the extension; the file stays a PDF.
+ assert.equal(await content(),'See [Agreement](attachments/'+A+'.pdf) and [Plan](file:///Users/me/Plan.pdf) here.');
+ assert.equal(await evalp(A=>db.fileAssets[A].name,A),'Agreement');
+ assert.equal(await evalp(A=>attachmentFileName(db.fileAssets[A].name,db.fileAssets[A]),A),'Agreement.pdf');
  // Rename only the file: the note keeps its text, the Files list shows the file's name.
- await card('Agreement.pdf').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Rename…'}).click();
- await page.locator('#modalExtra input').fill('Deal.pdf');await page.keyboard.press('Enter');await choose('Only the File');
- assert.match(await content(),/\[Agreement\.pdf\]/);assert.equal(await card('Deal.pdf').count(),1);
+ await card('Agreement').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Rename…'}).click();
+ // Enter in the name field doesn't also answer the next question; its default is the Files list only.
+ await page.locator('#modalExtra input').fill('Deal.pdf');await page.keyboard.press('Enter');
+ assert.equal(await page.locator('dialog[open] button.primary').textContent(),'Only in the Files List');await page.keyboard.press('Enter');
+ assert.match(await content(),/\[Agreement\]/);assert.equal(await card('Deal.pdf').count(),1);
  // Remove from Files list: the note is unchanged, and "Show 1 hidden" brings it back.
  await card('Deal.pdf').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Remove from Files list'}).click();
  assert.equal(await card('Deal.pdf').count(),0);assert.match(await content(),/attachments\//);
@@ -37,7 +41,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  // A link to a computer file: Rename changes only the link text; Remove link… removes the link.
  await card('Plan').locator('.fileLink').click({button:'right'});
  assert.equal(await menu().getByRole('menuitem',{name:'Remove link…'}).count(),1);
- await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill('Floor plan');await page.keyboard.press('Enter');
+ await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill('Floor plan');await page.keyboard.press('Enter');await page.waitForTimeout(50);
  assert.equal(await content(),'See and [Floor plan](file:///Users/me/Plan.pdf) here.');
  await card('Floor plan').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Remove link…'}).click();await choose('Remove Link');
  assert.equal(await content(),'See and here.');
