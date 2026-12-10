@@ -221,21 +221,15 @@ function matchedSet(){
  if(arr.length)for(const i of arr){let p=i.id===branchZoomRoot?null:i.parentId;while(p){s.add(p);if(p===branchZoomRoot)break;p=itemById(db,p)?.parentId}}
  if(db.locations){const g=new OutlineLocations(db);s.locations=new Set();for(const i of arr)for(const p of g.byItem.get(i.id)||[])for(const a of g.chain(p)){s.add(a.item.id);s.locations.add(a.id)}}
  if(zoomRootItem())s.add(branchZoomRoot);
- if(headingFilterActive())for(const i of db.items)if(i.heading&&s.has(i.id)&&!headingSection(i).some(x=>s.has(x.id)))s.delete(i.id);
- for(const id of [...s]){const h=headingAbove(itemById(db,id));if(h)s.add(h.id)}
+ // A real filter hides a heading with nothing shown under it.
+ if(headingFilterActive())for(const i of db.items)if(i.heading&&s.has(i.id)&&!descendants(db,i.id).some(x=>s.has(x.id))){s.delete(i.id);if(s.locations&&db.locations)for(const p of new OutlineLocations(db).byItem.get(i.id)||[])s.locations.delete(p.id)}
  return s
 }
 // A real filter (not just "hide finished items" or the weekend setting) hides headings with nothing visible under them.
 function headingFilterActive(){return !!(selectedStatusFilters().length||statusRecurringOnly()||statusNotRecurring()||selectedItemTypes().length||outlineDayFilter||$('createdFrom').value||$('createdTo').value||$('scheduledFrom').value||$('scheduledTo').value)}
-function headingAbove(item){
- if(!item||item.heading)return null;
- const siblings=childrenOf(db,item.parentId||null).filter(x=>!x.archived).sort((a,b)=>a.order-b.order);
- for(let n=siblings.findIndex(x=>x.id===item.id)-1;n>=0;n--)if(siblings[n].heading)return siblings[n];
- return null;
-}
 function headingContextPath(item){
  const parts=[];let cur=item;const seen=new Set();
- while(cur&&!seen.has(cur.id)){seen.add(cur.id);const h=headingAbove(cur);if(h)parts.unshift(h.title||'(untitled)');const parent=itemById(db,cur.parentId);if(parent)parts.unshift(parent.title||'(untitled)');cur=parent}
+ while(cur&&!seen.has(cur.id)){seen.add(cur.id);const parent=itemById(db,cur.parentId);if(parent)parts.unshift(parent.title||'(untitled)');cur=parent}
  return parts.join(' › ');
 }
 const GROUP_BY_VALUES=["","created","scheduled","due","type","tag","status","target"];
@@ -371,29 +365,33 @@ function outlineIndent(depth){
  const step=25;
  return 6+step*Math.min(depth,6)+Math.round(step/3)*Math.max(0,depth-6);
 }
-// Headings (44): a collapsed heading hides the rows after it up to the next heading at its level
-// (or the end of its parent). Headings are structural, so grouped views leave them out.
+// Headings (44) are parents whose items are drawn flush under them. Grouped views leave headings out.
 function applyHeadingSections(t){
- const rows=[...t.querySelectorAll('.row[data-id]')],grouped=!!currentGroupBy();let hide=null;
- for(const r of rows){
-   const depth=Number(r.dataset.hierarchyDepth)||0,isHeading=r.classList.contains('headingRow');
-   if(hide&&(depth<hide.depth||(depth===hide.depth&&isHeading)))hide=null;
-   r.classList.toggle('sectionHidden',!!hide||(grouped&&isHeading));
-   if(isHeading&&!hide&&!grouped&&itemById(db,r.dataset.id)?.collapsed)hide={depth};
- }
+ const grouped=!!currentGroupBy();
+ for(const r of t.querySelectorAll('.row[data-id]'))r.classList.toggle('sectionHidden',grouped&&r.classList.contains('headingRow'));
 }
-function toggleHeadingSection(h,open=null){if(!h?.heading)return;h.collapsed=open===null?!h.collapsed:!open;db.updatedAt=now();markDirty();renderTree();focusOutlineItem(h.id)}
-function headingSection(h){
- const siblings=childrenOf(db,h.parentId||null).filter(x=>!x.archived).sort((a,b)=>a.order-b.order),start=siblings.findIndex(x=>x.id===h.id),out=[];
- for(const x of siblings.slice(start+1)){if(x.heading)break;out.push(x)}
- return out;
+// Folding a heading is folding a parent.
+function toggleHeadingSection(h,open=null){
+ if(!h?.heading)return;const close=open===null?!outlineCollapsed(h):!open;
+ const place=db.locations&&locationsForRead(db).nodes.get(locationRow(h.id)?.dataset.location||'');
+ if(place&&!place.primary){db.locations[place.id].collapsed=close;filterDisclosure.set(place.id,close)}else setOutlineCollapsed(h,close);
+ db.updatedAt=now();markDirty();keepOutlineScroll(renderTree);focusOutlineItem(h.id);
 }
+function headingSection(h){return childrenOf(db,h.id)}
+// Convert to parent: its items are already its children; they now show indented.
 function convertHeadingToParent(h){
- const section=headingSection(h);checkpoint();const before=codeMapBefore(activeItems(db).map(x=>x.id));
- delete h.heading;h.collapsed=false;section.forEach((x,index)=>moveItem(db,x.id,h.id,index));touch(db,h);rememberChangedCodes(before);
+ checkpoint();delete h.heading;setOutlineCollapsed(h,false);touch(db,h);
  selected=h.id;render();toast('Heading converted to a parent item');
 }
-function convertHeadingToNote(h){checkpoint();delete h.heading;touch(db,h);render();toast('Heading converted to a Note')}
+// Convert to Note: its items stay where they were, at the heading's level below it.
+function convertHeadingToNote(h){
+ checkpoint();unwrapHeadingChildren(h);delete h.heading;touch(db,h);render();toast('Heading converted to a Note');
+}
+function unwrapHeadingChildren(h){
+ const kids=childrenOf(db,h.id);if(!kids.length)return;
+ const at=childrenOf(db,h.parentId||null).findIndex(x=>x.id===h.id)+1;
+ delete h.heading;kids.forEach((x,n)=>moveItem(db,x.id,h.parentId||null,at+n));
+}
 function renderOutlineTree(){const navigationSessions=upcomingItemSessions();locationIndex=null;queueMicrotask(updateOutlinePaneMarker);refreshInlineTodos();paintTargetSelection();
  updateBranchZoomBar();
  const previousScrollTop=$("tree").scrollTop;
@@ -443,7 +441,7 @@ function renderOutlineTree(){const navigationSessions=upcomingItemSessions();loc
      !i.heading&&tags.length&&outlineTagsShown()?`<span class="tags">${tags.map(tag=>`<span class="outlineTag">#${esc(tag)}</span>`).join('')}</span>`:'',
      heading?`<span class="targetGroupCount" aria-label="${heading.count} items">${heading.count}</span>`:''
    ].filter(Boolean).join('');
-   return `<div class="row ${i.heading?'headingRow':''} ${i.type==='Todo'&&i.target?'targetRow':''} ${followsInactive?'inactiveNoteRow':''} ${current?'currentItem':''} ${grouped?'grouped-row':''} ${outlineDayFilter&&!scheduledGroupingDates(i).includes(outlineDayFilter)&&calendarDatedDay(i)!==outlineDayFilter?'day-context-row':''} ${heading?'targetGroupRow':''} ${current||(graph&&multiLocations.size?multiLocations.has(location.id):multiSelected.size>1&&multiSelected.has(i.id))?'sel':''} ${i.type==='Todo'?statusClass(i.status||'Todo'):''}" data-id="${esc(i.id)}" data-location="${esc(location?.id||i.id)}" data-item-type="${i.type}" draggable="true" tabindex="-1" role="treeitem" aria-level="${visualDepth+1}" aria-selected="${current?'true':'false'}" data-indent="${indent}" data-hierarchy-depth="${visualDepth}" ${groupArrow||showArrow?`aria-expanded="${heading?!heading.collapsed:!collapsed}"`:''}>${groupArrow?`<button type="button" class="targetGroupToggle outlineChevron" data-group-toggle="${esc(heading.key)}" aria-label="${heading.collapsed?'Expand':'Collapse'} Target group" aria-expanded="${!heading.collapsed}">${disclosureIcon(!heading.collapsed)}</button>`:!shortcut&&(!grouped||hierarchy)?(i.heading?`<button type="button" tabindex="-1" class="outlineChevron headingToggle" data-heading-toggle="${esc(i.id)}" aria-label="${i.collapsed?'Expand':'Collapse'} section" aria-expanded="${!i.collapsed}">${disclosureIcon(!i.collapsed)}</button>`:showArrow?disclosureButton(!collapsed,'treeExpand'):'<span class="chevronSpace" aria-hidden="true"></span>'):''}${i.heading?'':itemMarker(i,{code:true,outline:true})}<div class="outlineText"><div class="outlineTitleLine"><span class="title ${cl}">${esc(i.title||'(untitled)')}</span>${icons?`<span class="outlineIcons">${icons}</span>`:''}</div>${searching?imageSearchResult(i,$("search").value):''}${metadata?`<div class="outlineMetadata">${metadata}</div>`:''}</div>${link}${outlineNavigationIndicators(i,navigationSessions)}</div>${heading||(grouped&&!hierarchy)||collapsed?'':ks.map(k=>renderChild(k,d+1)).join('')}`;
+   return `<div class="row ${i.heading?'headingRow':''} ${i.type==='Todo'&&i.target?'targetRow':''} ${followsInactive?'inactiveNoteRow':''} ${current?'currentItem':''} ${grouped?'grouped-row':''} ${outlineDayFilter&&!scheduledGroupingDates(i).includes(outlineDayFilter)&&calendarDatedDay(i)!==outlineDayFilter?'day-context-row':''} ${heading?'targetGroupRow':''} ${current||(graph&&multiLocations.size?multiLocations.has(location.id):multiSelected.size>1&&multiSelected.has(i.id))?'sel':''} ${i.type==='Todo'?statusClass(i.status||'Todo'):''}" data-id="${esc(i.id)}" data-location="${esc(location?.id||i.id)}" data-item-type="${i.type}" draggable="true" tabindex="-1" role="treeitem" aria-level="${visualDepth+1}" aria-selected="${current?'true':'false'}" data-indent="${indent}" data-hierarchy-depth="${visualDepth}" ${groupArrow||showArrow?`aria-expanded="${heading?!heading.collapsed:!collapsed}"`:''}>${groupArrow?`<button type="button" class="targetGroupToggle outlineChevron" data-group-toggle="${esc(heading.key)}" aria-label="${heading.collapsed?'Expand':'Collapse'} Target group" aria-expanded="${!heading.collapsed}">${disclosureIcon(!heading.collapsed)}</button>`:!shortcut&&(!grouped||hierarchy)?(i.heading?`<button type="button" tabindex="-1" class="outlineChevron headingToggle" data-heading-toggle="${esc(i.id)}" aria-label="${collapsed?'Expand':'Collapse'} section" aria-expanded="${!collapsed}">${disclosureIcon(!collapsed)}</button>`:showArrow?disclosureButton(!collapsed,'treeExpand'):'<span class="chevronSpace" aria-hidden="true"></span>'):''}${i.heading?'':itemMarker(i,{code:true,outline:true})}<div class="outlineText"><div class="outlineTitleLine"><span class="title ${cl}">${esc(i.title||'(untitled)')}</span>${icons?`<span class="outlineIcons">${icons}</span>`:''}</div>${searching?imageSearchResult(i,$("search").value):''}${metadata?`<div class="outlineMetadata">${metadata}</div>`:''}</div>${link}${outlineNavigationIndicators(i,navigationSessions)}</div>${heading||(grouped&&!hierarchy)||collapsed?'':ks.map(k=>renderChild(k,i.heading&&!grouped?d:d+1)).join('')}`;
  };
  // Remember how every row was built so one changed row can be rebuilt alone (patchRender).
  const rowArgs=new Map();

@@ -51,7 +51,7 @@ Open your own library with ☰ → Open Library… (${key('Mod+O')}) or ☰ → 
 Press **Esc** to go back to the Outline, then mark this Todo done.`,ch1);
    const nest=todo('Press Right to expand this item, Left to collapse it',null,ch1,{collapsed:true});
    note('Items can be nested as deep as you like','Use '+key('Shift+Right')+' and '+key('Shift+Left')+' to demote or promote the selected item.',nest);
-   todo('Press N for a new Note or T for a new Todo at this level',key('Alt+N')+' and '+key('Alt+T')+' create a child instead. Anywhere in the app, '+key('Mod+N')+' and '+key('Mod+T')+' do the same.',ch1);
+   todo('Press '+key('Mod+N')+' for a new Note or '+key('Mod+T')+' for a new Todo at this level',key('Mod+Alt+N')+' and '+key('Mod+Alt+T')+' create a child instead.',ch1);
    note('Drop here','Drag the Todo below onto the middle of this row to make it a child.',ch1);
    todo('Drag me onto “Drop here”','Drop on the top or bottom edge of a row to place an item before or after it instead. '+key('Shift+Up')+' and '+key('Shift+Down')+' reorder with the keyboard.',ch1);
 
@@ -104,8 +104,8 @@ This links to ${link(target)}. Type \`[[\` anywhere and suggestions appear as yo
 ## Look around
 
 - **Source** in the formatting menu shows the Markdown behind the page.
-- The **document outline** in the side panel (${key('Mod+Shift+2')}) lists this note's headings.
-- The **Files** tab (the paperclip, ${key('Alt+F')}) in the side panel lists the pictures, attached files and linked files in a note, with notes of your own beside each. **Attach file** (the paperclip in Formatting) copies a file into the library so it travels with it.
+- The **document outline** in the side panel (${key('Alt+2')}) lists this note's headings.
+- The **Files** tab (the paperclip, ${key('Alt+3')}) in the side panel lists the pictures, attached files and linked files in a note, with notes of your own beside each. **Attach file** (the paperclip in Formatting) copies a file into the library so it travels with it.
 - **Focus Mode** (${key('Ctrl+Mod+F','F11')}, or F11 on both) hides everything except your writing. Esc brings it back.
 
 \`\`\`

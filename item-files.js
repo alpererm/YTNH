@@ -202,7 +202,8 @@ function askFileText(title,label,value,done,message=''){
  resetModalShell();$('modalTitle').textContent=title;$('modalText').textContent=message;
  const input=document.createElement('input');input.className='field';input.value=value;input.setAttribute('aria-label',label);input.placeholder=label;
  $('modalExtra').replaceChildren(input);$('modalOK').textContent=title.startsWith('Add')?'Add Field':'Rename';
- const ok=()=>{closeModalShell();done(input.value)};
+ // Later, so the Enter that confirms can't also press a button in the next dialog.
+ const ok=()=>{closeModalShell();const value=input.value;setTimeout(()=>done(value),0)};
  $('modalOK').onclick=ok;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok()}};
  $('modalCancel').onclick=closeModalShell;$('modalbg').classList.add('open');input.focus();input.select();
 }
@@ -231,24 +232,68 @@ function openItemFile(entry){
  api.openImage(storage.handle.id,entry.hash,meta).catch(error=>toast(error.message));
 }
 
-// Alt+F (like Alt+D for Details): the selected item's Files tab.
+// The selected item's Files tab (Alt+3 opens it from the keyboard).
 function openItemFiles(){if(!selected)return;if(!editorIsOpen())edit(selected);selectSidebarTab('files')}
 
 // Attached files open in their default app from a copy the desktop app writes for them.
-function openAttachment(hash,name){
+// The name may be shown without its extension; the copy that opens always keeps the file's own type.
+function attachmentFileName(name,meta){
+ const base=String(name||meta?.name||'Attachment'),ext=meta?.extension;
+ return ext&&!base.toLowerCase().endsWith('.'+ext.toLowerCase())?base+'.'+ext:base;
+}
+function openAttachment(hash,name,reveal=false){
  const api=window.notesDesktop?.sqlite,meta=db?.fileAssets?.[hash];
- if(!api?.openAttachment||!meta||!storage.handle?.id){toast('Attached files open in their app in the desktop version.');return}
- api.openAttachment(storage.handle.id,hash,{...meta,name:name||meta.name}).catch(error=>toast(error.message));
+ if(!api?.openAttachment||!meta||!storage.handle?.id){toast(reveal?'Files are shown in their folder in the desktop version.':'Attached files open in their app in the desktop version.');return}
+ api.openAttachment(storage.handle.id,hash,{...meta,name:attachmentFileName(name||meta.name,meta)},reveal).catch(error=>toast(error.message));
+}
+// Finder on a Mac, File Explorer on Windows: a linked file where it is; an attached file or picture as
+// the copy the app keeps for opening it.
+function revealFileLabel(){return /Mac/i.test(navigator.platform)?'Show in Finder':'Show in File Explorer'}
+function revealItemFile(entry){
+ if(entry.kind==='file'){
+   if(!window.notesDesktop?.revealLink){toast('Files are shown in their folder in the desktop version.');return}
+   if(!/^file:/i.test(entry.href)){toast('Only files on this computer can be shown in their folder.');return}
+   window.notesDesktop.revealLink(entry.href).catch(error=>toast(error.message));return;
+ }
+ if(entry.kind==='attachment'){openAttachment(entry.hash,entry.label,true);return}
+ const api=window.notesDesktop?.sqlite,meta=db?.imageAssets?.[entry.hash];
+ if(!api?.openImage||!meta||!storage.handle?.id){toast('Files are shown in their folder in the desktop version.');return}
+ api.openImage(storage.handle.id,entry.hash,meta,true).catch(error=>toast(error.message));
+}
+// Opens the Files tab with this file's card selected and in view.
+function showFileInPane(item,entry){
+ if(item.fileInfo?.[entry.key]?.hidden==='true')unhideFiles(item,[entry.key]);
+ filesCurrentKey=entry.key;selectSidebarTab('files');refreshFilesPanel();
+ const card=$('sidebar-files')?.querySelector('.fileCard[data-file-key="'+CSS.escape(entry.key)+'"]');
+ if(card){card.scrollIntoView({block:'nearest'});card.classList.remove('fileRevealFlash');void card.offsetWidth;card.classList.add('fileRevealFlash');setTimeout(()=>card.classList.remove('fileRevealFlash'),1400)}
+}
+// The same commands on a Files card and on the file's link, chip or picture in the note.
+function fileEntryActions(item,entry,{inEditor=false,editLink=null}={}){
+ const hidden=item.fileInfo?.[entry.key]?.hidden==='true';
+ return [
+   inEditor?['Show in Files pane',()=>showFileInPane(item,entry)]:['Show in note',()=>revealFileInEditor(entry)],
+   ['Open',()=>openItemFile(entry)],[revealFileLabel(),()=>revealItemFile(entry)],'-',
+   ...(editLink?[editLink]:[]),
+   ['Rename…',()=>renameItemFile(item,entry)],
+   hidden?['Show in Files list',()=>unhideFiles(item,[entry.key])]:['Remove from Files list',()=>hideItemFile(item,entry)],'-',
+   [entry.kind==='file'?'Remove link…':'Delete…',()=>deleteItemFile(item,entry),{danger:true}]
+ ];
+}
+// The Files entry for a link, attachment chip or picture in the editor, if it is one.
+function editorFileEntry(target){
+ const item=editorDocument();if(!item||!itemById(db,item.id))return null;
+ const chip=target.closest('.attachmentRef'),image=chip?null:target.closest('[data-mdblock=image]'),link=chip||image?null:target.closest('a[href]');
+ const key=chip?'attachment:'+chip.dataset.attachment:image?'image:'+managedImageLine(image.dataset.imageSource||'')?.hash:link?'file:'+link.getAttribute('href'):null;
+ if(!key)return null;
+ syncModelFromRich?.();
+ const entry=itemFileEntries(item.content).find(e=>e.key===key);
+ return entry?{item,entry}:null;
 }
 function openAttachmentChip(chip){openAttachment(chip.dataset.attachment,chip.querySelector('.refTitle')?.textContent)}
 
 // Right-click on a file card: show it, open it, rename it, take it off the list, or delete it from the note.
 function fileCardMenu(e,item,entry,returnFocus){
- DailyPlanner.popup(e.clientX,e.clientY,[
-   ['Show in note',()=>revealFileInEditor(entry)],['Open',()=>openItemFile(entry)],'-',
-   ['Rename…',()=>renameItemFile(item,entry)],['Remove from Files list',()=>hideItemFile(item,entry)],'-',
-   [entry.kind==='file'?'Remove link…':'Delete…',()=>deleteItemFile(item,entry),{danger:true}]
- ],returnFocus);
+ DailyPlanner.popup(e.clientX,e.clientY,fileEntryActions(item,entry),returnFocus);
 }
 // A small dialog with a choice of buttons; resolves with the chosen key, or null for Cancel/Escape.
 function askFileChoice(title,message,choices){
@@ -279,26 +324,25 @@ function fileLinkPatterns(entry){
 const escapeLinkText=text=>String(text).replace(/[\r\n]+/g,' ').replace(/[\\\[\]]/g,'\\$&');
 async function renameItemFile(item,entry){
  const stored=entry.kind==='attachment'?db.fileAssets?.[entry.hash]:entry.kind==='image'?db.imageAssets?.[entry.hash]:null;
- const current=stored?.name||entry.label;
- const name=await new Promise(resolve=>askFileText('Rename','Name',current,value=>resolve(value)));
- let next=String(name||'').replace(/[\r\n]+/g,' ').trim();if(!next||next===current)return;
- // Keep the file's extension when it's left off.
- const ext=entry.ext||'';if(stored&&ext&&!new RegExp('\\.'+ext+'$','i').test(next))next+='.'+ext;
+ const current=stored?.name||entry.label,ext=stored?.extension||entry.ext||'';
+ const name=await new Promise(resolve=>askFileText('Rename','Name',current,value=>resolve(value),ext&&stored?'The extension can be left off: it stays a .'+ext+' file.':''));
+ // The name is kept as typed: without an extension it only reads better, the file's type doesn't change.
+ const next=String(name||'').replace(/[\r\n]+/g,' ').trim();if(!next||next===current)return;
  let inNote=true;
  if(stored){
-   const choice=await askFileChoice('Rename “'+current+'”?','The file is renamed to “'+next+'”. Change the name shown in the note too?',[['file','Only the File'],['both','Rename in Note Too',true]]);
+   const choice=await askFileChoice('Rename “'+current+'”?','It is renamed to “'+next+'” in the Files list. Change the name shown in the note too?',[['both','Rename in Note Too'],['file','Only in the Files List',true]]);
    if(!choice)return;inNote=choice==='both';
  }
  checkpoint();
  if(stored)stored.name=next;
  if(inNote){
-   const text=stored?next.replace(new RegExp('\\.'+ext+'$','i'),'')||next:next,pattern=fileLinkPatterns(entry);
+   const pattern=fileLinkPatterns(entry);
    editItemFileText(item,content=>content.replace(pattern,(whole,...groups)=>{
-     if(entry.kind==='file'){const url=entry.href;return (groups[0]||'')+'['+escapeLinkText(text)+']('+url+')'}
-     return whole.replace(/^(!?)\[((?:\\.|[^\]\\])*)\]/,(_,bang)=>bang+'['+escapeLinkText(entry.kind==='attachment'?next:text)+']');
+     if(entry.kind==='file'){const url=entry.href;return (groups[0]||'')+'['+escapeLinkText(next)+']('+url+')'}
+     return whole.replace(/^(!?)\[((?:\\.|[^\]\\])*)\]/,(_,bang)=>bang+'['+escapeLinkText(next)+']');
    }));
  }
- touch(db,item);finishFileChange(item);toast(inNote?'Renamed':'Renamed the file; the note is unchanged');
+ touch(db,item);finishFileChange(item);toast(inNote?'Renamed':'Renamed in the Files list; the note is unchanged');
 }
 async function deleteItemFile(item,entry){
  const stored=entry.kind!=='file';

@@ -2,6 +2,19 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.16.0 — 2026-12-10
+
+- **Links in the editor:** right-click a link to a file, an attached file or a picture for the Files pane's commands: Show in Files pane, Open, Rename…, Remove from Files list and Delete… / Remove link…. Web links get Open link, Copy link address and Edit link….
+- **Show in Finder / Show in File Explorer:** on a file link, an attached file, a picture or a Files card, shows the file in its folder.
+- **Renaming files:** the new name is kept as typed, so the extension can be left off (the file keeps its type). Renaming asks whether the note shows the new name too, and the default is only the Files list.
+- **Shortcuts:** Alt+1 to 4 (⌥1 to 4) open the side panel's Properties, document outline, Files and Details; Mod+N and Mod+T create a Note or Todo at the same level, also in the Outline (N and T alone no longer do); Mod+Alt+N and Mod+Alt+T create a child; Mod+Enter marks the open Todo done or not done in the editor, and the selected Todo in the Outline; Mod+Right shows the item in the Calendar and Mod+Left in the Outline, from the Outline, the editor or a calendar item (add Alt while typing); zooming into a branch and back out moves to Mod+Shift+Right and Mod+Shift+Left; Mod+Alt+Shift+H adds a heading above the selected item (plain H no longer does), and Mod+Alt+Shift+N or T puts the selected items under a new parent Note or Todo (Esc cancels). Pressing a letter the Outline doesn't use no longer beeps.
+- **Paste a list into the Outline:** with a row selected, Mod+V makes one item per line below it. Indented lines become children, bullets and numbers are dropped, `[ ]` and `[x]` lines become Todos and `# ` lines headings.
+- **New items go to the top** of the Outline, or of their parent, instead of the bottom.
+- **Slash menu:** Clear formatting.
+- **Headings hold their items:** the items below a heading now belong to it, still drawn level with it. They move, fold and promote with the heading, show it in their path and search results, and a heading can be chosen with `>>` and Move to…. A heading's tags aren't passed down. Deleting a heading asks whether to keep its items; Convert to Note leaves them in place. Existing libraries are converted once when opened.
+- **Headings:** right-click a heading to sort only its items; Quick Open and Show in Outline open a folded heading to show an item under it.
+- **Quick Open:** with the Calendar first, Create Todo is offered first; `@`, `#` and `>>` open the date, tag and parent pickers while creating.
+
 ## 11.15.0 — 2026-12-09
 
 - **Sort children:** right-click a parent to sort its items once by title, due date, scheduled date, date created, last changed or status; right-click an empty part of the Outline to sort the top level. Headings stay in place, and Undo restores the old order.

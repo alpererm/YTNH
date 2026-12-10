@@ -16,6 +16,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
   const h2=make('Next section');h2.heading=true;
   const p=make('Parent');const c=make('Child','Note',p.id);setOutlineCollapsed(p,true);
   const x=make('X'),y=make('Y'),z=make('Z','Todo');
+  nestHeadingSections(db); // built flat, as an older library: opening it gives each heading its items
   window.ids={h1:h1.id,a:a.id,b:b.id,h2:h2.id,p:p.id,c:c.id,x:x.id,y:y.id,z:z.id};
   render();
  });
@@ -54,7 +55,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.deepEqual(await evalp(id=>childrenOf(db,id).sort((a,b)=>a.order-b.order).map(i=>i.title),g2.z),['X','Y'],'order kept when indenting');
  assert.equal(await evalp(()=>$('tree').querySelectorAll('.row.sel').length),2,'selection kept');
  await page.keyboard.press('Shift+ArrowLeft');
- assert.deepEqual(await evalp(({x,y})=>[itemById(db,x).parentId,itemById(db,y).parentId],g2),[null,null],'both outdent');
+ assert.deepEqual(await evalp(({x,y})=>[itemById(db,x).parentId,itemById(db,y).parentId],g2),[g2.h2,g2.h2],'both outdent, staying under their heading');
  assert.deepEqual((await order()).slice(-3),['Z','X','Y'],'order kept when outdenting');
  await page.keyboard.press('Shift+ArrowUp');
  assert.deepEqual((await order()).slice(-3),['X','Y','Z'],'both move up together');

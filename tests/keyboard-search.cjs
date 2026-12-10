@@ -30,11 +30,12 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await p.keyboard.press('Control+k');await p.waitForFunction(()=>document.activeElement.id==='linkAddress');
  await p.keyboard.type('https://example.org');assert.equal(await p.locator('#linkAddress').inputValue(),'https://example.org');await p.keyboard.press('Escape');
  await p.evaluate(()=>{clearAllFilters();db.settings.groupBy='';selected=noteId;showCalendar();render();focusOutlineItem(selected);window.before=JSON.stringify(db)});
- for(const key of ['n','t']){await p.keyboard.press(key);await p.locator('.inlineEdit').fill('Discard this');await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>JSON.stringify(db)),await p.evaluate(()=>before))}
+ const M=await p.evaluate(()=>/Mac|iPhone|iPad/.test(navigator.platform))?'Meta':'Control';
+ for(const key of ['n','t']){await p.keyboard.press(M+'+Key'+key.toUpperCase());await p.locator('.inlineEdit').fill('Discard this');await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>JSON.stringify(db)),await p.evaluate(()=>before))}
  await p.keyboard.press('Enter');await p.locator('.inlineEdit').fill('Discard rename');await p.keyboard.press('Escape');
  assert.equal(await p.evaluate(()=>itemById(db,noteId).title),'First note');
  await p.evaluate(()=>{edit(noteId);focusBodyStart()});for(const key of ['n','t']){
-   const count=await p.evaluate(()=>db.items.length);await p.keyboard.press('Alt+'+key);assert.equal(await p.evaluate(()=>db.items.length),count+1);assert.equal(await p.evaluate(()=>itemById(db,selected).type),key==='t'?'Todo':'Note');
+   const count=await p.evaluate(()=>db.items.length);await p.keyboard.press(M+'+Alt+Key'+key.toUpperCase());assert.equal(await p.evaluate(()=>db.items.length),count+1);assert.equal(await p.evaluate(()=>itemById(db,selected).type),key==='t'?'Todo':'Note');
  }
  for(const marker of ['- ','1. ','- [ ] ']){
    await p.evaluate(marker=>{const n=itemById(db,noteId);n.content='Previous line\n'+marker+'word';edit(noteId);setSourceMode(false);const line=$('richEditor').children[1];$('richEditor').focus();placeCaretAtBodyStart(line)},marker);

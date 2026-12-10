@@ -82,6 +82,24 @@ fn open_link(app: tauri::AppHandle, href: String) -> Result<(), String> {
         _ => Err("This link type is not supported.".into()),
     }
 }
+// Shows a linked file in Finder or File Explorer, selected in its folder.
+#[tauri::command]
+async fn reveal_link(href: String) -> Result<(), String> {
+    let url = url::Url::parse(&href).map_err(|e| e.to_string())?;
+    if url.scheme() != "file" {
+        return Err("Only links to files on this computer can be shown in their folder.".into());
+    }
+    let path = url
+        .to_file_path()
+        .map_err(|_| "This file path is not valid on this operating system.")?;
+    if !path.exists() {
+        return Err("The linked file was not found on this computer.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || tauri_plugin_opener::reveal_item_in_dir(path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
 #[tauri::command]
 async fn confirm_close(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -210,6 +228,7 @@ fn main() {
             markdown_import::end_markdown_import,
             write_json,
             open_link,
+            reveal_link,
             confirm_close,
             close_app,
             acknowledge_close,
