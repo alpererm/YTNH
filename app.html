@@ -501,7 +501,7 @@ function closeModalShell(){
 const HELP_SHORTCUTS=[
  ['General',[['Mod+,','Settings'],['?','Help (outside text fields)'],['Mod+O','Open a library'],['Mod+S','Save'],['Mod+Shift+S','Save As'],['Mod+N','New Note'],['Mod+T','New Todo'],['Mod+Z','Undo'],[IS_MAC?'Mod+Shift+Z':'Mod+Shift+Z or Mod+Y','Redo'],['Mod+Plus / Mod+Minus / Mod+0','Larger, smaller or default Interface and Editor size'],['Mod+P','Quick Open; type > for commands and settings'],['Ctrl+Shift+Space','Quick Open from any app (can be turned off in Settings)'],['Mod+Alt+D','Jump to a date']]],
  ['Panes and views',[['Mod+1','Outline'],['Mod+2','Editor for the selected item'],['Mod+3','Calendar'],['Mod+4','Targets'],['Mod+Backslash','Show or hide the side panel'],['Mod+Shift+1','Side panel: Properties'],['Mod+Shift+2','Side panel: document outline'],['Alt+F','Side panel: Files'],['Alt+D','Side panel: Details'],['Mod+Shift+D','Daily Planner'],[IS_MAC?'F11 or Ctrl+Mod+F':'F11','Focus Mode'],['/ or Mod+Shift+F','Search the Outline'],['Alt+Shift+F','Filters'],['Alt+Shift+G','Group by'],[IS_MAC?'Alt+Tab':'Ctrl+Tab','Switch between the Outline and the right pane'],[IS_MAC?'Mod+[ / Mod+]':'Alt+Left / Alt+Right','Back or forward through items you opened'],['Escape','Close a dialog or the editor; clear Search']]],
- ['Outline',[['Up / Down','Move the selection'],['Left / Right','Collapse or expand'],['Shift+Left / Shift+Right','Promote or demote'],['Shift+Up / Shift+Down','Reorder among siblings'],['Mod+Up / Mod+Down','First or last item'],['Enter or F2','Rename the selected item'],['Shift+Enter','Open the editor'],['Space','Mark a Todo done or not done'],['Backspace or Delete','Delete (asks first)'],['N / T','New Note or Todo at the same level'],['Alt+N / Alt+T','New child Note or Todo'],['Mod+Enter','Show in Calendar'],['Mod+Shift+C','Also place the item under another parent (linked)'],['Mod+A','Select all visible items'],['Mod+Space','Add or remove an item from the selection'],['Mod+Right / Mod+Left','Zoom into a branch or back out; in a searched or filtered Outline, show the item\u2019s full path and children'],['Alt+Shift+T','Show today in the Outline and Calendar'],['Alt+Shift+N / R / D','Show or hide Notes, recurring items or inactive items (Done, Cancelled, On hold)'],['Alt+Shift+C','Clear all filters and the search']]],
+ ['Outline',[['Up / Down','Move the selection'],['Left / Right','Collapse or expand'],['Shift+Left / Shift+Right','Promote or demote'],['Shift+Up / Shift+Down','Reorder among siblings'],['Mod+Up / Mod+Down','First or last item'],['Enter or F2','Rename the selected item'],['Shift+Enter','Open the editor'],['Space','Mark a Todo done or not done'],['Backspace or Delete','Delete (asks first)'],['N / T','New Note or Todo at the same level'],['Alt+N / Alt+T','New child Note or Todo'],['Alt+I','Show a Todo where it is written inside a note (again: the next place)'],['Mod+Enter','Show in Calendar'],['Mod+Shift+C','Also place the item under another parent (linked)'],['Mod+A','Select all visible items'],['Mod+Space','Add or remove an item from the selection'],['Mod+Right / Mod+Left','Zoom into a branch or back out; in a searched or filtered Outline, show the item\u2019s full path and children'],['Alt+Shift+T','Show today in the Outline and Calendar'],['Alt+Shift+N / R / D','Show or hide Notes, recurring items or inactive items (Done, Cancelled, On hold)'],['Alt+Shift+C','Clear all filters and the search']]],
  ['Calendar and Targets',[['Left / Right','Select the previous or next day'],['Up / Down','Select the same day in the previous or next week'],['Home','Today, or the current years in Targets'],['Page Up / Page Down','Ten weeks back or forward (five years in Targets; the arrows move one year)'],['Delete or middle-click','Remove the selected Calendar item from that day'],['Enter','Show only the selected day\u2019s items in the Outline (Escape clears it)'],['Tab','Move into the selected day\u2019s items; then Up / Down select, Space marks a Todo done, Enter opens, Escape goes back to the day'],['Menu key or Shift+F10','Item menu']]],
  ['Writing',[['Mod+B / Mod+I','Bold or italic'],['Mod+Shift+X','Strikethrough'],['Mod+Shift+H','Highlight'],['Mod+Alt+1 – 6','Heading 1 to 6 (Mod+Alt+0: plain text)'],['Mod+.','Fold or unfold the section'],['Mod+K','Add or edit a link'],['Mod+Shift+7 / 8 / 9','Numbered list, bullet list or checklist'],['Mod+Shift+Q','Quote'],['Mod+Shift+Enter','Tick or untick a checklist item'],['Tab / Shift+Tab','Indent or outdent a list item; next or previous table cell'],[IS_MAC?'Mod+Shift+Up / Down':'Alt+Shift+Up / Down','Move paragraphs'],['Mod+F','Find in the document'],[IS_MAC?'Mod+Alt+F':'Mod+H','Find and replace']]]
 ];
@@ -691,6 +691,7 @@ pinsPane.onclick=e=>{
  if(e.target.closest('.pinHeading')){pinSectionClosed=!pinSectionClosed;localStorage.setItem('ytnh-pinned-closed',String(pinSectionClosed));renderTree();pinsPane.firstElementChild.focus();return}
  const entry=e.target.closest('.pinEntry');if(!entry)return;
  const row=entry.querySelector('.row');selectedLocation=row.dataset.location;selected=row.dataset.id;
+ if(e.target.closest('.inlineTodoIndicator')){showInlineTodoInEditor(row.dataset.id);return}
  if(e.target.closest('.locationButton')){showLocations(e.target.closest('.locationButton'));return}
  row.focus();edit(selected,{keepSearch:true});pinsPane.querySelector('[data-pin-key="'+CSS.escape(entry.dataset.pinKey)+'"] .row')?.focus({preventScroll:true});
 };
@@ -1168,6 +1169,7 @@ $("tree").onclick=e=>{
  if(hit&&db.locations&&(e.shiftKey||e.ctrlKey||e.metaKey)&&!(e.target.closest('.title')&&!e.shiftKey&&!editorIsOpen()&&calendarMode==='weeks')){
    e.preventDefault();clearTimeout(codeSingleClickTimer);paintLocationRange(hit,e);return}
  if(hit&&!e.target.closest('[data-group-toggle]')){locationGroup=hit.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=locationAnchor=hit.dataset.location;multiLocations.clear()}
+ if(e.target.closest('.inlineTodoIndicator')){e.preventDefault();e.stopPropagation();clearTimeout(codeSingleClickTimer);showInlineTodoInEditor(e.target.closest('.inlineTodoIndicator').dataset.inlineHostTodo);return}
  if(e.target.closest('.locationButton')){e.stopPropagation();selected=hit.dataset.id;paintOutlineSelection();showLocations(e.target.closest('.locationButton'));return}
  if(hit&&e.target.closest('.title')&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&!editorIsOpen()&&calendarMode==='weeks'){
    e.preventDefault();clearTimeout(codeSingleClickTimer);multiSelected.clear();
@@ -1225,7 +1227,7 @@ $("tree").onclick=e=>{
  }
 };
 $("tree").oncontextmenu=e=>pinContext(e);
-$("tree").ondblclick=e=>{if(e.target.closest("[data-group-toggle],.treeExpand"))return;const r=e.target.closest("[data-id]");if(!r)return;e.preventDefault();e.stopPropagation();openSelectedInFullEditor(r.dataset.id)};
+$("tree").ondblclick=e=>{if(e.target.closest("[data-group-toggle],.treeExpand,.inlineTodoIndicator"))return;const r=e.target.closest("[data-id]");if(!r)return;e.preventDefault();e.stopPropagation();openSelectedInFullEditor(r.dataset.id)};
 let draggedItemId=null,draggedGroupKey=null;
 $("tree").ondragstart=e=>{
  const row=e.target.closest(".row[data-id]");if(!row)return;
@@ -2124,9 +2126,9 @@ window.addEventListener("keydown",e=>{
  if(!db)return;
  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&e.code==='KeyC'&&!editable&&e.target.closest?.('#tree')&&selected){e.preventDefault();chooseCloneParent();return}
  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
-   const commands={KeyN:"childNote",KeyT:"childTodo",KeyD:"itemDetails",KeyF:"itemFiles",KeyW:"weekMode",KeyY:"today"};
+   const commands={KeyN:"childNote",KeyT:"childTodo",KeyD:"itemDetails",KeyF:"itemFiles",KeyW:"weekMode",KeyY:"today",KeyI:"inlineTodo"};
    const command=commands[e.code];
-   if(command&&!e.isComposing&&!editorComposing&&!e.getModifierState?.("AltGraph")&&(!editable||$("editor").contains(e.target))){e.preventDefault();if(e.repeat)return;if(["childNote","childTodo","itemDetails","itemFiles"].includes(command)&&!selected)return toast(command==="itemFiles"?"Select an item first.":"Select a parent item first.");if(command==="itemFiles"){openItemFiles();return}if(command.startsWith("child"))createChildByShortcut(command==="childTodo"?"Todo":"Note",e.target);else $(command).click();return}
+   if(command&&!e.isComposing&&!editorComposing&&!e.getModifierState?.("AltGraph")&&(!editable||$("editor").contains(e.target))){e.preventDefault();if(e.repeat)return;if(["childNote","childTodo","itemDetails","itemFiles"].includes(command)&&!selected)return toast(command==="itemFiles"?"Select an item first.":"Select a parent item first.");if(command==="itemFiles"){openItemFiles();return}if(command==="inlineTodo"){inlineTodoShortcut();return}if(command.startsWith("child"))createChildByShortcut(command==="childTodo"?"Todo":"Note",e.target);else $(command).click();return}
  }
  const active=document.activeElement;
 
@@ -2562,6 +2564,56 @@ function appendInlineBacklinks(targetId){
  const rows=[];for(const source of activeItems(db))for(const ref of inlineTodoRecords(source.content))if(ref.id===targetId)rows.push({source,ref});if(!rows.length)return;
  const list=$('backlinksList');list.querySelector('.muted')?.remove();const section=document.createElement('details');section.className='inlineBacklinks';section.open=rows.length<=4;const summary=document.createElement('summary');summary.textContent=`Inline references (${rows.length})`;section.append(summary);
  for(const {source,ref} of rows){const b=document.createElement('button');b.type='button';b.className='backlinkItem inlineBacklink';const title=document.createElement('strong');title.textContent=source.title;const preview=document.createElement('span');preview.className='inlineBacklinkPreview';const readable=text=>{for(const r of inlineTodoRecords(text).reverse())text=text.slice(0,r.index)+r.wording+text.slice(r.index+r.length);return text};const before=readable(source.content.slice(0,ref.index)).split('\n').at(-1).slice(-80),after=readable(source.content.slice(ref.index+ref.length)).split('\n')[0].slice(0,80);preview.append(document.createTextNode(before));const mark=document.createElement('mark');mark.textContent=ref.wording;preview.append(mark,document.createTextNode(after));b.append(title,preview);b.onclick=()=>{openBacklink(source.id);const el=[...$('richEditor').querySelectorAll('.inlineTodo')].find(e=>e.dataset.occurrence===ref.occurrence);if(el){el.scrollIntoView({block:'center'});el.classList.add('inlineFlash');setTimeout(()=>el.classList.remove('inlineFlash'),1600);const r=document.createRange();r.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(r);$('richEditor').focus({preventScroll:true})}};section.append(b)}list.append(section);$('backlinksCount').textContent=String(Number($('backlinksCount').textContent)+rows.length);
+}
+// Outline marker for Todos that are written inside a note (inline Todos). Clicking it, or Alt+I on the
+// selected Todo, opens that note and flashes the Todo where it is written; again cycles through the notes.
+const INLINE_MARKER_KEY='ytnh-inline-marker';
+const INLINE_MARKER_STYLES=[['dot','Dot'],['pilcrow','Pilcrow (¶)'],['quote','Quote mark (❝)'],['lines','Text lines'],['off','Off']];
+function inlineMarkerStyle(){try{const v=localStorage.getItem(INLINE_MARKER_KEY);return INLINE_MARKER_STYLES.some(([k])=>k===v)?v:'dot'}catch{return 'dot'}}
+let inlineHostIndex=null,lastInlineShow=null;
+function invalidateInlineHosts(){inlineHostIndex=null}
+function inlineTodoHosts(todoId,{fresh=false}={}){
+ if(fresh||!inlineHostIndex){
+   inlineHostIndex=new Map();
+   for(const source of activeItems(db)){if(!source.content?.includes('data-inline-todo'))continue;
+     for(const ref of inlineTodoRecords(source.content)){if(ref.id===source.id)continue;let list=inlineHostIndex.get(ref.id);if(!list)inlineHostIndex.set(ref.id,list=[]);list.push({source:source.id,occurrence:ref.occurrence})}}
+ }
+ return inlineHostIndex.get(todoId)||[];
+}
+function inlineTodoOutlineMarker(item){
+ if(item.type!=='Todo'||item.heading)return '';const style=inlineMarkerStyle();if(style==='off')return '';
+ const hosts=inlineTodoHosts(item.id);if(!hosts.length)return '';
+ const names=[...new Set(hosts.map(h=>itemById(db,h.source)?.title||'(untitled)'))];
+ const label=`Written in ${names.join(', ')} · Show it in the editor (${shortcutText('Alt+I')})`;
+ const glyph=style==='pilcrow'?'¶':style==='quote'?'❝':style==='lines'?'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>':'';
+ return `<button type="button" tabindex="-1" class="inlineTodoIndicator" data-marker="${style}" data-inline-host-todo="${esc(item.id)}" title="${esc(label)}" aria-label="${esc(label)}">${glyph}</button>`;
+}
+function showInlineTodoInEditor(todoId){
+ const todo=itemById(db,todoId);if(!todo)return;
+ const hosts=inlineTodoHosts(todoId,{fresh:true}).filter(h=>itemById(db,h.source));
+ if(!hosts.length){toast('This Todo isn’t written inside a note.');renderTree();return}
+ const cycle=lastInlineShow?.todo===todoId&&selected===lastInlineShow.host;
+ const index=cycle?(lastInlineShow.index+1)%hosts.length:0,host=hosts[index];
+ lastInlineShow={todo:todoId,index,host:host.source};
+ // Save the editor only when it really holds the selected item: with the editor closed (or showing another
+ // item), syncing would write its stale title and text into whatever is selected now.
+ if(editorIsOpen()&&editorDisplayedId===selected){syncModelFromRich();rememberEditorLocation()}
+ selected=host.source;edit(host.source);setView('editor');revealOutlineItem(host.source,{flash:true});
+ if(sourceMode()){toast('Switch from Source to Rich Text to see the Todo in the note.');return}
+ const el=[...$('richEditor').querySelectorAll('.inlineTodo')].find(e=>e.dataset.occurrence===host.occurrence);
+ if(!el){toast('Not found in the note.');return}
+ const block=el.closest('[data-mdblock]');if(block)revealEditorBlock(block);
+ el.scrollIntoView({block:'center'});
+ el.classList.remove('inlineRevealFlash');void el.offsetWidth;el.classList.add('inlineRevealFlash');setTimeout(()=>el.classList.remove('inlineRevealFlash'),2000);
+ $('richEditor').focus({preventScroll:true});const r=document.createRange();r.setStartAfter(el);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);rememberRichSelection();
+ // The count toast sits at the bottom: skip it when it would cover the Todo just shown.
+ if(hosts.length>1&&el.getBoundingClientRect().bottom<innerHeight-90)toast(`Written in ${hosts.length} places (${index+1} of ${hosts.length}). Press ${shortcutText('Alt+I')} again for the next.`);
+}
+// Alt+I: the selected Todo; after a jump, the note it opened still counts, so pressing again cycles.
+function inlineTodoShortcut(){
+ if(lastInlineShow&&selected===lastInlineShow.host&&itemById(db,lastInlineShow.todo))return showInlineTodoInEditor(lastInlineShow.todo);
+ const item=itemById(db,selected);if(!item||item.type!=='Todo')return toast('Select a Todo that is written inside a note.');
+ showInlineTodoInEditor(item.id);
 }
 function initInlineTodos(){
  const root=$('richEditor');
