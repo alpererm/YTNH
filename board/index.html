@@ -4,42 +4,81 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Board</title>
+<!-- #162: the app icon (cards in a grid, an arrow, one coloured card), also in board-icon.svg -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'> <rect x='44' y='46' width='936' height='932' rx='190' fill='%23335f78'/> <g fill='%23f8f1e7'> <rect x='155' y='212' width='327' height='260' rx='38'/> <rect x='541' y='212' width='327' height='260' rx='38'/> <rect x='155' y='567' width='327' height='251' rx='38'/> </g> <rect x='541' y='567' width='327' height='251' rx='38' fill='%23f9c152'/> <path d='M318 560V617Q318 653 354 653H486' fill='none' stroke='%23335f78' stroke-width='58'/> <path d='M318 466V617Q318 653 354 653H496' fill='none' stroke='%23f8f1e7' stroke-width='26'/> <path d='M487 613L538 653L487 693Z' fill='%23f8f1e7' stroke='%23f8f1e7' stroke-width='6' stroke-linejoin='round'/> </svg>">
 <link rel="stylesheet" href="board.css">
 </head>
 <body>
 <header class="bar">
-  <div class="brand"><span class="logo" aria-hidden="true">▦</span><b id="docName">Board</b><span id="saveState" class="savestate"></span></div>
-  <div class="group">
-    <button id="addCard" class="primary" title="Add a card (Ctrl/⌘ I)">+ Card</button>
-    <button id="undo" title="Undo (Ctrl/⌘ Z)" aria-label="Undo">↶</button>
-    <button id="redo" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo">↷</button>
+  <button class="ib" id="menuBtn" title="Menu" aria-label="Menu" aria-haspopup="menu"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="ib" id="navBtn" title="Projects pane (Ctrl/⌘ Shift .). Ctrl/⌘ P: jump to a project" aria-label="Projects pane" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M9 4v16"/></svg></button>
+  <button class="ib" id="undo" title="Undo (Ctrl/⌘ Z)" aria-label="Undo"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+  <button class="ib" id="redo" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+  <nav id="crumbs" class="crumbs" aria-label="Where you are" hidden></nav>
+  <button class="viewbtn" id="viewBtn" aria-haspopup="menu" title="Views: switch, save, rename or delete"><span class="vname"></span><span class="vdot" title="Changed since it was saved" hidden></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  <span class="spacer"></span>
+  <div class="searchslot" id="searchRow">
+  <button class="ib" id="searchPrev" title="Previous match (Shift+Enter)" aria-label="Previous match"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+  <button class="ib" id="searchNext" title="Next match (Enter)" aria-label="Next match"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="sfield">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="glass"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+        <input id="searchInput" type="search" placeholder="Search cards" aria-label="Search cards" autocomplete="off" tabindex="-1">
+        <span class="scount" id="searchCount"></span>
+        <button class="sscope" id="searchScope" type="button" title="Search this board, or all boards (Enter opens the search page). Alt+Enter: all boards" aria-label="Search in: this board" aria-pressed="false">This board</button>
+        <button class="sclear" id="searchClear" title="Clear search" aria-label="Clear search"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+    <button class="ib" id="searchBtn" title="Search this board or all boards (Ctrl/⌘ F). Ctrl/⌘ K: find any project, card, note or command. Ctrl/⌘ Shift F: search all boards" aria-label="Search cards" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
   </div>
-  <div class="group">
-    <button id="zoomOut" title="Zoom out (Ctrl/⌘ −)" aria-label="Zoom out">−</button>
-    <button id="zoomFit" title="Fit to window (Ctrl/⌘ 0)">Fit</button>
-    <button id="zoomIn" title="Zoom in (Ctrl/⌘ +)" aria-label="Zoom in">+</button>
-  </div>
-  <div class="group">
-    <button id="fileBtn" title="Open, save, import and export">File ▾</button>
-    <button id="themeBtn" title="Light or dark theme" aria-label="Toggle theme">◐</button>
-    <button id="paneBtn" title="Show or hide the settings pane (Ctrl/⌘ .)">Pane</button>
-  </div>
+  <button class="ib" id="filterBtn" title="Filter cards" aria-label="Filter" aria-haspopup="dialog" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><span class="fbadge" hidden></span></button>
+  <button class="ib" id="paneBtn" title="Side panel (Ctrl/⌘ .)" aria-label="Side panel" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M15 4v16"/></svg></button>
 </header>
 <main class="main" id="main">
+  <aside id="nav" class="nav" aria-label="Projects"></aside>
   <div id="scroller" class="scroller" tabindex="-1"><div id="sizer" class="sizer"><div id="canvas" class="canvas"></div></div></div>
   <div id="paneResize" class="pane-resize" title="Drag to resize"></div>
-  <aside id="pane" class="pane" aria-label="Settings"></aside>
+  <aside id="pane" class="pane" aria-label="Side panel">
+    <div id="paneTabs" class="panetabs" role="tablist" aria-label="Side panel">
+      <button role="tab" data-tab="selected" title="What is selected (the board, with nothing selected)"><span class="tablabel">Board</span><span class="badge" hidden></span></button>
+      <button role="tab" data-tab="notes" title="Notes of the selected card, or of the board when no card is selected"><span class="tablabel">Notes</span><span class="dot" hidden></span></button>
+      <button role="tab" data-tab="files" title="Pictures and files of the selected card, or of the board when no card is selected"><span class="tablabel">Files</span><span class="fcount" hidden></span></button>
+    </div>
+    <div id="paneBody" class="pane-body"></div>
+  </aside>
 </main>
-<footer class="statusbar"><span id="status"></span><span id="hint" class="hint"></span></footer>
+<footer class="statusbar"><span id="status"></span><span id="hint" class="hint"></span><span id="fileReminder" class="reminder" hidden><span></span> · <button class="link" id="reminderSave" title="Save this board to a file (Ctrl/⌘ S)">Save…</button></span><span id="saveState" class="savestate"></span><span class="zoombox"><button class="ib" id="zoomOut" title="Zoom out (Ctrl/⌘ −)" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="zoom" id="zoomLabel">100%</span><button class="ib" id="zoomIn" title="Zoom in (Ctrl/⌘ +)" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib" id="zoomFit" title="Fit to window (Ctrl/⌘ 0)" aria-label="Fit to window"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><rect x="8" y="9" width="8" height="6" rx="1.5"/></svg></button></span></footer>
+<div id="filterPop" class="filterpop" role="dialog" aria-label="Filter" hidden></div>
 <div id="menu" class="menu" hidden></div>
 <dialog id="dialog"></dialog>
 <script src="board-model.js"></script>
+<script src="board-todo.js"></script>
+<script src="board-portfolio.js"></script>
+<script src="board-notes.js"></script>
+<script src="board-actions.js"></script>
+<script src="board-richtext.js"></script>
 <script src="board-query.js"></script>
 <script src="board-layout.js"></script>
+<script src="board-index.js"></script>
 <script src="board-router.js"></script>
 <script src="board-io.js"></script>
 <script src="board-export.js"></script>
+<script src="board-templates.js"></script>
 <script src="board-storage.js"></script>
-<script src="board-ui.js"></script>
+<script src="board-tutorial.js"></script>
+<script src="board-dom.js"></script>
+<script src="board-datefield.js"></script>
+<script src="board-ui-core.js"></script>
+<script src="board-ui-draw.js"></script>
+<script src="board-ui-pointer.js"></script>
+<script src="board-ui-files.js"></script>
+<script src="board-ui-pane.js"></script>
+<script src="board-ui-attach.js"></script>
+<script src="board-ui-templates.js"></script>
+<script src="board-ui-dialogs.js"></script>
+<script src="board-ui-command.js"></script>
+<script src="board-ui-search.js"></script>
+<script src="board-ui-nav.js"></script>
+<script src="board-ui-mywork.js"></script>
+<script src="board-ui-plan.js"></script>
+<script src="board-ui-start.js"></script>
 </body>
 </html>

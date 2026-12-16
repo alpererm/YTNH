@@ -307,11 +307,12 @@ function renderYearsCalendar(w){
  w.querySelectorAll('[data-target-id]').forEach(button=>{button.onclick=e=>{e.stopPropagation();selectAndReveal(button.dataset.targetId)};button.ondblclick=()=>openSelectedInFullEditor(button.dataset.targetId);button.oncontextmenu=e=>itemMenu(e,itemById(db,button.dataset.targetId));button.onkeydown=e=>itemKeys(e,button,button.dataset.targetId)});
 }
 function updateCalendarModeControls(){
- for(const [id,mode] of [['weekMode','weeks'],['yearsMode','years']])$(id).classList.toggle('primary',calendarMode===mode);
- $('weeksNavigation').classList.toggle('hidden',calendarMode==='years');$('yearsNavigation').classList.toggle('hidden',calendarMode!=='years');
+ if(calendarMode!=='board')delete $('calendarBody').dataset.boardShown;
+ for(const [id,mode] of [['weekMode','weeks'],['yearsMode','years'],['boardMode','board']])$(id).classList.toggle('primary',calendarMode===mode);
+ $('weeksNavigation').classList.toggle('hidden',calendarMode!=='weeks');$('today').classList.toggle('hidden',calendarMode==='board');$('yearsNavigation').classList.toggle('hidden',calendarMode!=='years');
  $('yearsPrevious').disabled=yearsPageStart<=1;$('yearsNext').disabled=yearsPageStart>=9995;
- $('jumpDate').classList.toggle('hidden',calendarMode==='years');{const label=calendarMode==='years'?'This year':'Today';$('today').setAttribute('aria-label',label);$('today').title=label+(IS_MAC?' (⌥⇧T)':' (Alt+Shift+T)')}
- $('calendarPeriodTitle').disabled=calendarMode==='years';
+ $('jumpDate').classList.toggle('hidden',calendarMode!=='weeks');{const label=calendarMode==='years'?'This year':'Today';$('today').setAttribute('aria-label',label);$('today').title=label+(IS_MAC?' (⌥⇧T)':' (Alt+Shift+T)')}
+ $('calendarPeriodTitle').disabled=calendarMode!=='weeks';
 }
 let renderedCalendarMode=null;
 function renderCalendar(){
@@ -319,16 +320,19 @@ function renderCalendar(){
  if(renderedCalendarMode&&renderedCalendarMode!==calendarMode){pane.classList.remove('viewEnter');void pane.offsetWidth;pane.classList.add('viewEnter')}
  renderedCalendarMode=calendarMode;
  // The Daily Planner belongs to day planning: hide it in Targets, bring it back in Calendar (30).
- if(calendarMode==='years')window.dailyPlanner?.suspend();else if(!editorIsOpen())window.dailyPlanner?.resume();
+ if(calendarMode!=='weeks')window.dailyPlanner?.suspend();else if(!editorIsOpen())window.dailyPlanner?.resume();
  window.dailyPlanner?.follow(calendarCursorDate);
  const top=pane.scrollTop,left=pane.scrollLeft;
  try{renderCalendarContents()}finally{pane.scrollTop=top;pane.scrollLeft=left}
+ // A board opened just now starts at its top left corner (board-view.js marks it).
+ if(pane.dataset.boardScrollReset){delete pane.dataset.boardScrollReset;pane.scrollTop=0;pane.scrollLeft=0}
  updateCalendarPeriodTitle();
 }
 // Header title (42): the month in view ("November 2026"), or the five-year range in Targets.
 function updateCalendarPeriodTitle(){
  const el=$('calendarPeriodTitle');if(!el)return;
  if(calendarMode==='years'){el.textContent=yearsPageStart+' – '+(yearsPageStart+4);return}
+ if(calendarMode==='board'){el.textContent=boardViewItem()?.title||'Top level';return}
  const pane=$('calendarBody'),line=pane.getBoundingClientRect().top+pane.clientHeight/3;
  const row=[...pane.querySelectorAll('.weekrow[data-week]')].find(r=>r.getBoundingClientRect().bottom>line);
  if(!row){el.textContent='';return}

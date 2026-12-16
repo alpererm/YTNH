@@ -161,7 +161,7 @@ const DailyPlanner = (() => {
   grip.onpointerdown=e=>{e.preventDefault();grip.setPointerCapture(e.pointerId);grip.onpointermove=ev=>setWidth(pane.parentElement.getBoundingClientRect().right-ev.clientX);grip.onlostpointercapture=()=>grip.onpointermove=null};
   grip.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){setWidth(pane.offsetWidth+(e.key==='ArrowLeft'?10:-10));e.preventDefault();e.stopPropagation()}};
   const toggle=document.createElement('button');toggle.id='plannerToggle';toggle.type='button';toggle.className='editorIconButton';toggle.innerHTML=sidebarIcons.toggle;
-  $('yearsMode').after(toggle);
+  ($('boardMode')||$('yearsMode')).after(toggle);
   function updateToggle(show){toggle.title=show?'Hide Daily Planner':'Show Daily Planner';toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('aria-pressed',String(show))}
   function restore(){let show=false;try{show=localStorage.getItem('ytnh-planner-open')==='true'}catch{}open(Boolean(db&&show),false)}
   toggle.onclick=()=>open(pane.hidden);updateToggle(false);

@@ -7,7 +7,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
  await page.evaluate(()=>{installDatabase(createEmptyDatabase());autosaveEnabled=false;render();showCalendar();try{localStorage.removeItem('ytnh-help-section')}catch{}openHelp()});
  const items=page.locator('.helpNavItem:visible'),title=()=>page.locator('.helpPage>h3').textContent();
- assert.equal(await items.count(),11);
+ assert.equal(await items.count(),12);
  assert.equal(await title(),'Getting started');
  await page.waitForFunction(()=>document.activeElement.id==='helpSearch');
  assert.equal(await page.locator('#modalOK').isVisible(),false,'no footer button');
@@ -25,7 +25,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.ok(await page.locator('.helpPage mark').count()>0);
  await page.locator('#helpSearch').fill('qqqzzz');
  assert.equal(await items.count(),0);assert.equal(await page.locator('.helpEmpty').isVisible(),true);
- await page.locator('#helpSearch').fill('');assert.equal(await items.count(),11);
+ await page.locator('#helpSearch').fill('');assert.equal(await items.count(),12);
  // Shortcut search keeps only matching rows.
  await items.filter({hasText:'Keyboard shortcuts'}).click();await page.locator('#helpSearch').fill('quick open');
  assert.equal(await title(),'Keyboard shortcuts');
