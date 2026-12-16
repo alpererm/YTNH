@@ -79,6 +79,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "key:Mod+2", "Editor", Some("CmdOrCtrl+2"))?)
         .item(&item(app, "key:Mod+3", "Calendar", Some("CmdOrCtrl+3"))?)
         .item(&item(app, "key:Mod+4", "Targets", Some("CmdOrCtrl+4"))?)
+        .item(&item(app, "key:Mod+5", "Board", Some("CmdOrCtrl+5"))?)
         .separator()
         .item(&item(app, "key:Mod+Shift+D", "Daily Planner", Some("CmdOrCtrl+Shift+D"))?)
         .item(&item(app, "key:Mod+Backslash", "Side Panel", Some("CmdOrCtrl+\\"))?)

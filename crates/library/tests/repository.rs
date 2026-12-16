@@ -430,3 +430,20 @@ fn planner_validation_rejects_bad_schedules_without_changing_head() {
     let reopened = Repository::open(&dir.path().join("local.sqlite")).unwrap();
     assert_eq!(reopened.load().unwrap(), model);
 }
+
+// Board view (step 3): the library's fields and the top level's views, an item's values and its views,
+// are kept exactly through a save and a reopen.
+#[test]
+fn board_fields_values_and_views_round_trip() {
+    let d = tempdir().unwrap();
+    let path = d.path().join("b.sqlite");
+    let mut r = Repository::create(&path, &Uuid::new_v4().to_string(), None).unwrap();
+    let mut m = library();
+    m["boardFields"] = json!([{"id":"f1","name":"Phase","type":"list","values":["Design","Build"]},{"id":"f2","name":"Cost","type":"number"}]);
+    m["boardTopViews"] = json!({"active":"v1","list":[{"id":"v1","name":"Status × Week","x":"status","y":"scheduled-week","show":[]}]});
+    m["items"][0]["boardValues"] = json!({"f1":"Build","f2":99.5});
+    m["items"][1]["boardViews"] = json!({"active":"v2","list":[{"id":"v1","name":"A","x":"status","y":"none","show":["f1"]},{"id":"v2","name":"B","x":"f:f1","y":"due-month","show":[]}]});
+    r.save(&m, None, "desktop-A").unwrap();
+    drop(r);
+    assert_eq!(Repository::open(&path).unwrap().load().unwrap(), m);
+}

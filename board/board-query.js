@@ -10,7 +10,7 @@ const BoardQuery = (() => {
     if (!prop) return '*';
     if (M.isRange(value)) return keyOf(prop, value.from) + ' – ' + keyOf(prop, value.to);
     if (prop.type === 'checkbox') return value ? 'true' : 'false';
-    if (prop.type === 'tags') return (value || []).join(', ');
+    if (M.isList(prop) && (Array.isArray(value) || value == null)) return (value || []).join(', '); // (one of several dates: below)
     if (M.isEmpty(value)) return EMPTY;
     return String(value);
   }
@@ -61,9 +61,15 @@ const BoardQuery = (() => {
   }
   const nextBin = (bin, key) => binKey(bin, shiftDate(bin, binStart(bin, key), 1));
   const binEnd = (bin, key) => addDays(binStart(bin, nextBin(bin, key)), -1);
+  // Formatting dates with the browser is slow when a board shows thousands of them, so each label is
+  // made once and remembered (the formatters are made once too).
+  const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const DAY_FMT = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const labelCache = new Map();
+  const remembered = (key, make) => { let v = labelCache.get(key); if (v === undefined) { if (labelCache.size > 20000) labelCache.clear(); labelCache.set(key, v = make()); } return v; };
   function binLabel(bin, key) {
     if (bin === 'week') { const [y, w] = key.split('-W'); return 'W' + +w + ' ' + y; }
-    if (bin === 'month') return utc(key + '-01').toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    if (bin === 'month') return remembered('m' + key, () => MONTH_FMT.format(utc(key + '-01')));
     if (bin === 'quarter') { const [y, q] = key.split('-Q'); return 'Q' + q + ' ' + y; }
     return key;
   }
@@ -135,28 +141,54 @@ const BoardQuery = (() => {
   // The key of the box a card starts in (a range starts at its `from` value; tags at their first tag).
   const cardKey = (prop, card) => !prop ? '*'
     : prop.type === 'level' ? (prop.levels.has(card.id) ? String(prop.levels.get(card.id) + 1) : EMPTY)
-    : prop.type === 'tags' ? ((card.values[prop.id] || [])[0] ?? EMPTY)
+    : M.multiDates(prop) ? ((card.values[prop.id] || []).length ? axisKeyOf(prop, card.values[prop.id][0]) : EMPTY)
+    : M.isList(prop) ? ((card.values[prop.id] || [])[0] ?? EMPTY)
     : axisKeyOf(prop, M.startOf(card.values[prop.id]));
-  // Keys a value puts on its axis: one for a single value, both ends for a range, every tag for tags.
-  const endKeys = (prop, value) => prop.type === 'tags' ? ((value || []).length ? value : [EMPTY])
+  // Keys a value puts on its axis: one for a single value, both ends for a range, every tag for tags, the
+  // box (day, week, month…) of every date for several dates.
+  const endKeys = (prop, value) => M.multiDates(prop) ? ((value || []).length ? [...new Set(value.map(d => axisKeyOf(prop, d)))] : [EMPTY])
+    : M.isList(prop) ? ((value || []).length ? value : [EMPTY])
     : M.isRange(value) ? [axisKeyOf(prop, value.from), axisKeyOf(prop, value.to)] : [axisKeyOf(prop, value)];
   // Index span [first, last] of the axis keys a card covers.
   function cardSpan(prop, card, keys) {
     if (!prop) return [0, 0];
     if (prop.type === 'level') { const i = keys.indexOf(cardKey(prop, card)); return [Math.max(0, i), Math.max(0, i)]; }
+    // #154: with hidden columns or rows, `keys.full` is the whole axis: a range covers the shown keys
+    // between its ends, also when an end itself is hidden.
+    if (keys.full) {
+      const span = cardSpan(prop, card, keys.full), shown = keys.full.slice(span[0], span[1] + 1).map(k => keys.indexOf(k)).filter(i => i >= 0);
+      return shown.length ? [shown[0], shown[shown.length - 1]] : [0, 0];
+    }
     const idx = endKeys(prop, card.values[prop.id]).map(k => keys.indexOf(k)).filter(i => i >= 0);
     return idx.length ? [Math.min(...idx), Math.max(...idx)] : [0, 0];
   }
+  // #154: the keys of an axis without the ones hidden in the view (always at least one is kept), with the
+  // whole axis as `.full`; and whether a card has any part in the shown keys.
+  function shownKeys(view, prop, keys) {
+    const hidden = new Set(prop && view.hiddenKeys?.[prop.id] || []);
+    if (!hidden.size) return keys;
+    const kept = keys.filter(k => !hidden.has(k)), out = kept.length ? kept : keys.slice(0, 1);
+    out.full = keys;
+    return out;
+  }
+  function inShown(prop, card, keys) {
+    if (!keys.full || !prop) return true;
+    const span = M.isList(prop) ? null : cardSpan(prop, card, keys.full);
+    const own = span ? keys.full.slice(span[0], span[1] + 1) : keys.full.filter(k => endKeys(prop, card.values[prop.id]).includes(k));
+    return own.some(k => keys.includes(k));
+  }
   const cardKeys = (prop, card, keys) => {
-    if (prop && prop.type === 'tags') return keys.filter(k => endKeys(prop, card.values[prop.id]).includes(k));
+    if (M.isList(prop)) return keys.filter(k => endKeys(prop, card.values[prop.id]).includes(k));
     const [a, b] = cardSpan(prop, card, keys);
     return keys.slice(a, b + 1);
   };
   // The runs of neighbouring axis keys a card covers, as index pairs. A range or single value is one run;
   // tags that are not next to each other in the axis order make several runs: one linked copy each.
   function cardRuns(prop, card, keys) {
-    if (!prop || prop.type !== 'tags') return [cardSpan(prop, card, keys)];
+    if (!M.isList(prop)) return [cardSpan(prop, card, keys)];
     const idx = cardKeys(prop, card, keys).map(k => keys.indexOf(k)).sort((a, b) => a - b);
+    // #158: several values of a text property: one instance in every value's box, never stretched.
+    if (prop.multi) return idx.length ? idx.map(i => [i, i]) : [[0, 0]];
     const runs = [];
     for (const i of idx) {
       const last = runs[runs.length - 1];
@@ -174,9 +206,9 @@ const BoardQuery = (() => {
   function keyToValue(prop, key) {
     if (!prop || key === '*' || prop.type === 'level') return undefined;
     if (prop.type === 'checkbox') return key === 'true';
-    if (key === EMPTY) return M.emptyValue(prop.type);
+    if (key === EMPTY) return M.emptyValue(M.vtype(prop));
     if (binOf(prop)) return binStart(binOf(prop), key);
-    return M.normalize(prop.type, key);
+    return M.normalize(M.vtype(prop), key);
   }
 
   // The value that makes a card cover axis keys a..b. On a grouped date axis, an end that stays in the
@@ -206,8 +238,7 @@ const BoardQuery = (() => {
     if (key === EMPTY) return '(empty)';
     if (prop.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(key)) return binLabel(binOf(prop), key);
     if (prop.type === 'date') {
-      const d = new Date(key + 'T00:00:00');
-      return isNaN(d) ? key : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      return remembered('d' + key, () => { const d = new Date(key + 'T00:00:00'); return isNaN(d) ? key : DAY_FMT.format(d); });
     }
     return key;
   }
@@ -276,6 +307,14 @@ const BoardQuery = (() => {
     return null;
   }
   function testTerm(prop, value, term) {
+    // Several dates: a condition holds when one of them meets it ("is not": none of them is).
+    if (M.multiDates(prop)) {
+      const one = { ...prop, multi: false }, list = value || [];
+      if (term.op === 'empty') return !list.length;
+      if (term.op === 'notempty') return !!list.length;
+      if (term.op === 'isnot') return !list.some(d => testTerm(one, d, { ...term, op: 'is' }));
+      return list.some(d => testTerm(one, d, term));
+    }
     if (RELATIVE.includes(term.op)) {
       if (prop.type !== 'date' || M.isEmpty(value)) return false;
       const [a, b] = period(term.op);
@@ -303,7 +342,7 @@ const BoardQuery = (() => {
       }
       case 'isnot': return !testTerm(prop, value, { ...term, op: 'is' });
       default: {
-        if (prop.type === 'tags') return (value || []).some(t => t.toLowerCase() === String(term.value ?? '').toLowerCase());
+        if (M.isList(prop)) return (value || []).some(t => t.toLowerCase() === String(term.value ?? '').toLowerCase());
         return keyOf(prop, value).toLowerCase() === keyOf(prop, M.normalize(prop.type, term.value)).toLowerCase();
       }
     }
@@ -321,11 +360,24 @@ const BoardQuery = (() => {
     const ok = t => { const p = M.prop(doc, t.prop); return testTerm(p, card.values[p.id], t); };
     return filter.match === 'any' ? terms.some(ok) : terms.every(ok);
   }
-  const visibleCards = (doc, view) => doc.cards.filter(c => matches(doc, c, view.filter));
+  // #177: cards hidden in the view (right-click → Hide) are left out as if they were deleted.
+  const hiddenSet = view => new Set(view.hiddenCards || []);
+  // The cards shown on the open board: the ones on it (cards inside cards have their own board), not hidden, matching the filter.
+  // The filter can also hide inactive cards and repeating todos (YTNH's "Hide inactive" and "Hide recurring").
+  // Cards just ticked done stay shown for a moment before "Hide inactive" hides them (as in YTNH).
+  const graceIds = new Set();
+  const visibleCards = (doc, view) => { const hid = hiddenSet(view), f = view.filter; return M.boardCards(doc).filter(c => !hid.has(c.id) && matches(doc, c, f) && !(f.hideInactive && inactive(doc, c) && !graceIds.has(c.id)) && !(f.hideRepeating && c.kind === 'todo' && c.recurrence)); };
+  // #177: the board without the view's hidden cards and their arrows (for calculations along arrows).
+  function withoutHidden(doc, view) {
+    const hid = hiddenSet(view);
+    if (!hid.size) return doc;
+    return { ...doc, cards: M.boardCards(doc).filter(c => !hid.has(c.id)), connections: doc.connections.filter(k => !hid.has(k.from) && !hid.has(k.to)) };
+  }
 
   function compareBy(prop) {
     return (a, b) => {
-      const va = M.startOf(a.values[prop.id]), vb = M.startOf(b.values[prop.id]);
+      const first = v => M.isList(prop) ? (v || [])[0] : M.startOf(v); // #158: several values sort by the first
+      const va = first(a.values[prop.id]), vb = first(b.values[prop.id]);
       const ea = M.isEmpty(va), eb = M.isEmpty(vb);
       if (ea || eb) return ea - eb;
       if (prop.type === 'number') return va - vb;
@@ -338,16 +390,59 @@ const BoardQuery = (() => {
     };
   }
 
+  // ---- #108: amounts per period ----
+  // The date property a number property is counted per period of, or null.
+  const perProp = (doc, p) => p && p.type === 'number' && p.per ? (M.prop(doc, p.per)?.type === 'date' ? M.prop(doc, p.per) : null) : null;
+  // The periods (bins of the date property: years, weeks…) a card's dates cover, in order.
+  function periodKeys(dateProp, card) {
+    const v = card.values[dateProp.id];
+    if (M.isEmpty(v)) return [];
+    const bin = binOf(dateProp), key = s => bin ? binKey(bin, s) : s;
+    const first = key(M.startOf(v)), last = key(M.isRange(v) ? v.to : v);
+    const keys = [first];
+    for (let k = first, n = 0; k < last && n < 400; n++) keys.push(k = bin ? nextBin(bin, k) : addDays(k, 1));
+    return keys;
+  }
+  // A card's amounts for the periods it covers: [{ key, label, n }] (n undefined when none is entered),
+  // or null when the property isn't counted per period.
+  function periodAmounts(doc, p, card) {
+    const dp = perProp(doc, p);
+    if (!dp) return null;
+    const m = card.amounts?.[p.id] || {};
+    return periodKeys(dp, card).map(key => ({ key, label: label(dp, key), n: m[key] }));
+  }
+
   // Sums of a number property per column, row, box and overall.
   function totals(doc, view, cards) {
-    const tp = M.prop(doc, view.total);
+    // "Number of cards" counts each card once in every column, row and box it covers.
+    const tp = view.total === M.COUNT ? { id: M.COUNT, type: 'number', count: true } : M.prop(doc, view.total);
     if (!tp || tp.type !== 'number') return null;
     const xp = axisProp(doc, view.x), yp = axisProp(doc, view.y);
-    const xKeys = axisKeys(xp, doc.cards), yKeys = axisKeys(yp, doc.cards);
+    const xKeys = axisKeys(xp, M.boardCards(doc)), yKeys = axisKeys(yp, M.boardCards(doc));
     const out = { cols: {}, rows: {}, boxes: {}, all: 0 };
     const add = (map, key, n) => { map[key] = (map[key] || 0) + n; };
+    // #108: with amounts per period and the date property on an axis, each column (row) of that axis
+    // counts the card's amount for its period.
+    const dp = perProp(doc, tp), along = dp && xp?.id === dp.id ? 'x' : dp && yp?.id === dp.id ? 'y' : null;
     for (const c of cards) {
-      const n = M.startOf(c.values[tp.id]);
+      const m = along && c.amounts?.[tp.id];
+      if (m) {
+        const xs = cardKeys(xp, c, xKeys), ys = cardKeys(yp, c, yKeys);
+        const [periods, others] = along === 'x' ? [xs, ys] : [ys, xs];
+        const [pMap, oMap] = along === 'x' ? [out.cols, out.rows] : [out.rows, out.cols];
+        const div = tp.totalSplit ? others.length : 1;
+        let sum = 0;
+        for (const pk of periods) {
+          const n = m[pk] || 0;
+          sum += n;
+          add(pMap, pk, n);
+          for (const ok of others) add(out.boxes, along === 'x' ? pk + '\u0001' + ok : ok + '\u0001' + pk, n / div);
+        }
+        for (const ok of others) add(oMap, ok, sum / div);
+        out.all += sum;
+        continue;
+      }
+      const n = tp.count ? 1 : M.startOf(c.values[tp.id]);
       if (typeof n !== 'number') continue;
       // A spanning card counts fully in every box it covers, or is split evenly when the property says so.
       const xs = cardKeys(xp, c, xKeys), ys = cardKeys(yp, c, yKeys);
@@ -359,12 +454,78 @@ const BoardQuery = (() => {
     }
     return out;
   }
+  // ---- Deadlines: late cards and arrows that go against the dates ----
+  const endOf = v => M.isRange(v) ? v.to : Array.isArray(v) ? v[v.length - 1] : v;
+  const isDone = (doc, card, d) => {
+    const p = d.done && M.prop(doc, d.done);
+    if (!p) return false;
+    const v = card.values[p.id];
+    // A todo's built-in Status: Done and Cancelled are both finished (and a note is never late on it).
+    if (p.builtin === 'status') return card.kind !== 'todo' || v === 'Done' || v === 'Cancelled';
+    return p.type === 'checkbox' ? !!v : M.isList(p) ? (v || []).includes(d.value) : M.startOf(v) === d.value || (M.isRange(v) && v.to === d.value);
+  };
+  // The deadline properties of a board (date properties marked as deadlines).
+  const deadlines = doc => doc.properties.filter(p => p.type === 'date' && p.deadline);
+  // The deadline properties whose date has passed on a card that is not done, or [].
+  // An unfinished todo is also late when its Milestone week or its Target months have passed (as in YTNH).
+  function lateBy(doc, card, today = todayISO()) {
+    const out = deadlines(doc).filter(p => { const v = card.values[p.id]; return !M.isEmpty(v) && endOf(v) < today && !isDone(doc, card, p.deadline); });
+    if (card.kind === 'todo' && !['Done', 'Cancelled'].includes(card.values['todo-status'])) {
+      const ms = M.prop(doc, 'todo-milestone'), tg = M.prop(doc, 'todo-target');
+      const mv = ms && endOf(card.values[ms.id]), tv = tg && endOf(card.values[tg.id]);
+      if (mv) { const d = new Date(mv + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (7 - (d.getUTCDay() || 7))); if (d.toISOString().slice(0, 10) < today) out.push(ms); }
+      if (tv && tv.slice(0, 7) < today.slice(0, 7)) out.push(tg);
+    }
+    return out;
+  }
+  // YTNH's "inactive": a todo that is Done, Cancelled or On hold; a note follows the nearest todo it sits in.
+  function inactive(doc, card) {
+    const done = c => ['Done', 'Cancelled', 'On hold'].includes(c.values['todo-status']);
+    const seen = new Set();
+    for (let c = card; c && !seen.has(c.id); c = c.parent && M.card(doc, c.parent)) {
+      seen.add(c.id);
+      if (c.kind === 'todo') return done(c);
+    }
+    return false;
+  }
+  // Arrows of an ordered type ("comes before") whose first card is due after the second one.
+  function dateConflicts(doc, connections = doc.connections) {
+    const d = deadlines(doc)[0];
+    if (!d) return new Set();
+    const ordered = new Set(doc.connectionTypes.filter(t => t.ordered).map(t => t.id));
+    const out = new Set();
+    for (const k of connections) {
+      if (!ordered.has(k.type)) continue;
+      const a = M.card(doc, k.from)?.values[d.id], b = M.card(doc, k.to)?.values[d.id];
+      if (!M.isEmpty(a) && !M.isEmpty(b) && endOf(a) > endOf(b)) out.add(k.id);
+    }
+    return out;
+  }
+  // The axis keys some of these cards cover (to hide empty columns or rows).
+  function usedKeys(prop, keys, cards) {
+    if (!prop) return keys;
+    const used = new Set(cards.flatMap(c => cardKeys(prop, c, keys)));
+    const kept = keys.filter(k => used.has(k)), out = kept.length ? kept : keys.slice(0, 1);
+    if (keys.full) out.full = keys.full; // #154
+    return out;
+  }
   const formatNumber = n => Number.isInteger(n) ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
   // Text shown for a value on cards and in the editor.
   function display(prop, value) {
     if (M.isRange(value)) return label(prop, keyOf(prop, value.from)) + ' – ' + label(prop, keyOf(prop, value.to));
     return label(prop, keyOf(prop, value));
+  }
+  // #151: how a date shows on cards: 'date' 30/11/2026, 'week' W48 2026, 'month' Nov 2026, 'quarter' Q4 2026,
+  // 'year' 2026; anything else (no choice) keeps the usual 30 Nov 2026. A range whose ends fall in the same
+  // week, month… shows it once.
+  const DATE_SHOWS = ['date', 'week', 'month', 'quarter', 'year'];
+  function dateText(prop, value, fmt) {
+    if (!DATE_SHOWS.includes(fmt) || M.isEmpty(value)) return display(prop, value);
+    const one = s => fmt === 'date' ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : binLabel(fmt, binKey(fmt, s));
+    if (!M.isRange(value)) return one(value);
+    const a = one(value.from), b = one(value.to);
+    return a === b ? a : a + ' – ' + b;
   }
 
   // ---- Calculations along arrows ----
@@ -422,7 +583,38 @@ const BoardQuery = (() => {
     return dist;
   }
 
-  return { EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, cardRuns, retag, display, keyToValue, spanValue, shiftValue,
-    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, compareBy, totals, formatNumber };
+  // #140: the colour an arrow is drawn in on a given background. The chosen colour is kept as it is when it
+  // stands out enough (contrast of at least 3:1, the usual minimum for lines and graphics); otherwise only its
+  // lightness changes, darker on a light background and lighter on a dark one, so its hue stays recognisable.
+  const MIN_CONTRAST = 3;
+  function luminance(hex) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return null;
+    const [r, g, b] = m.slice(1).map(x => parseInt(x, 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  function hslHex(hue, sat, light) {
+    const f = n => { const k = (n + hue / 30) % 12, a = sat * Math.min(light, 1 - light); return light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return '#' + [0, 8, 4].map(n => Math.round(f(n) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  // #142: `min` lets grid lines ask for less contrast than arrows, so subtle lines stay subtle but never vanish.
+  function legibleColor(hex, bg, need = MIN_CONTRAST) {
+    if (luminance(hex) === null || luminance(bg) === null || contrast(hex, bg) >= need) return hex;
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+    const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    const hue = !d ? 0 : max === r ? 60 * (((g - b) / d) % 6) : max === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    const darken = luminance(bg) > 0.18;
+    for (let step = 1; step <= 100; step++) {
+      const nl = darken ? l * (1 - step / 100) : l + (1 - l) * step / 100;
+      const c = hslHex((hue + 360) % 360, s, nl);
+      if (contrast(c, bg) >= need) return c;
+    }
+    return darken ? '#000000' : '#ffffff';
+  }
+
+  return { contrast, shownKeys, inShown, EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, cardRuns, retag, display, keyToValue, spanValue, shiftValue,
+    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, inactive, graceIds, withoutHidden, compareBy, totals, formatNumber, lateBy, dateConflicts, deadlines, usedKeys, perProp, periodKeys, periodAmounts, legibleColor, DATE_SHOWS, dateText };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;

@@ -283,6 +283,7 @@ function itemMenu(e,item,{date=null,row=null,inOutline=false,inCalendar=false,re
  if(live){const ids=pinnedIds(),pinned=ids.includes(item.id);actions.push([pinned?'Unpin':'Pin to top',()=>savePins(pinned?ids.filter(id=>id!==item.id):[...ids,item.id])])}
  if(live)actions.push(['Move to…',()=>moveItemTo(item.id)]);
  actions.push(['Copy link',()=>copyPlainText(`[[${refToken(item.id)}]]`)]);
+ if(live&&typeof boardFields==='function'&&boardFields().length)actions.push(['Board fields…',()=>openBoardValuesDialog(item)]);
  actions.push(...extra);
  // Every item action lives here, the same in every view; destructive ones last.
  if(live)actions.push('-',['Archive…',()=>{selected=item.id;$('archive')?.click()}],['Delete…',()=>{selected=item.id;$('delete')?.click()},{danger:true}]);

@@ -28,6 +28,12 @@ fn main() {
         "help-details.js",
         "due-dates.js",
         "calendar.js",
+        "board/board-model.js",
+        "board/board-query.js",
+        "board/board-notes.js",
+        "board/board-layout.js",
+        "board/board-router.js",
+        "board-view.js",
         "ui-setup.js",
         "commands.js",
         "layout.js",
@@ -40,6 +46,7 @@ fn main() {
         "vendor/icaljs/ical.js",
         "planner-outlook.js",
         "markdown-import.js",
+        "board-import.js",
         "tour-library.js",
     ] {
         println!("cargo:rerun-if-changed=../{name}");
