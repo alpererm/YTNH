@@ -766,3 +766,17 @@ html.no-motion #richEditor .inlineTodo.inlineRevealFlash{animation:none;backgrou
 .bvFull{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;flex:none}
 .bvFull:hover,.bvFull:focus-visible,.bvFull[aria-pressed="true"]{color:var(--ink);background:var(--soft)}
 .bvFull svg{width:14px;height:14px}
+/* Task order: chips under an Outline row (⧗ after …, Ready to start, → next), a dashed marker on a Todo that
+   still waits, the red ⚠ when its dates come before what it waits for ends, and Properties' Waits for / Then. */
+.orderChip{display:inline-flex;align-items:center;max-width:24ch;padding:0 5px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--muted);font:inherit;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.orderChip{cursor:pointer}
+button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);background:var(--soft)}
+.orderChip.orderWaits{border-style:dashed}
+.orderChip.orderClash{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 55%,transparent)}
+.orderChip.orderReady{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.itemMarker[data-marker-waits] svg :is(circle,path){stroke-dasharray:3.2 2.4}
+.orderList .orderOpenRow .bvArrowWord{color:var(--ink)}
+.orderList .bvArrowRow{grid-template-columns:62px 1fr 22px}
+.orderAdd{display:flex;gap:12px;margin-top:2px}
+.orderAdd .link{padding:0;border:0;background:none;color:var(--accent);cursor:pointer;font-size:12px}
+.typeChecks .readyChoice{margin-left:auto}

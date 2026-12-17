@@ -121,11 +121,12 @@ function boardArrowChange(from,to,fn){
  if(editorIsOpen())syncModelFromRich();
  checkpoint();fn(a,b);
  for(const x of [a,b])if(Array.isArray(x.precedes)&&!x.precedes.length)delete x.precedes;
- touch(db,a);render();return true;
+ touch(db,a);orderInvalidate();render();return true;
 }
 // A new arrow replaces one the other way round (two cards can't each come first).
 function addBoardArrow(from,to){
  if((itemById(db,from)?.precedes||[]).includes(to))return false;
+ if(!(itemById(db,to)?.precedes||[]).includes(from)&&orderMakesLoop(from,to)){toast('That would make a loop: “'+(itemById(db,to)?.title||'(untitled)')+'” already comes before “'+(itemById(db,from)?.title||'(untitled)')+'”.');return false}
  return boardArrowChange(from,to,(a,b)=>{a.precedes=[...(a.precedes||[]),to];b.precedes=(b.precedes||[]).filter(x=>x!==from)});
 }
 function removeBoardArrow(from,to){return boardArrowChange(from,to,a=>{a.precedes=(a.precedes||[]).filter(x=>x!==to)})}
@@ -657,25 +658,12 @@ function openBoardValuesDialog(item){
 function renderBoardFieldsSection(item){
  const host=document.querySelector('#editor .editorOptions');if(!host)return;
  let sec=$('boardFieldsBox');
- const arrows=item&&boardArrowsEditor(item);
+ const arrows=item&&orderPropertiesEditor(item);
  if(!item||(!boardFields().length&&!arrows)){sec?.remove();return}
  if(!sec){sec=document.createElement('div');sec.id='boardFieldsBox';sec.className='boardFieldsBox';host.append(sec)}
  sec.innerHTML='';
  if(boardFields().length){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Board fields</div>');sec.append(boardValuesEditor(item))}
- if(arrows){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Arrows</div>');sec.append(arrows)}
-}
-// The items this one comes before and after (arrows on a board); ✕ removes an arrow.
-function boardArrowsEditor(item){
- const before=(item.precedes||[]).map(id=>itemById(db,id)).filter(x=>x&&!x.archived),after=db.items.filter(x=>!x.archived&&(x.precedes||[]).includes(item.id));
- if(!before.length&&!after.length)return null;
- const box=document.createElement('div');box.className='bvArrowList';
- const row=(label,other,from,to)=>`<div class="bvArrowRow"><span class="bvArrowWord">${label}</span><button type="button" class="bvArrowItem" data-open-item="${boardEsc(other.id)}">${itemMarker(other)}<span>${boardEsc(other.title||'Untitled')}</span></button><button type="button" class="bvArrowRemove" data-unlink="${boardEsc(from+BOARD_SEP+to)}" aria-label="Remove the arrow" title="Remove the arrow">✕</button></div>`;
- box.innerHTML=after.map(o=>row('After',o,o.id,item.id)).join('')+before.map(o=>row('Before',o,item.id,o.id)).join('');
- box.onclick=e=>{
-   const open=e.target.closest('[data-open-item]');if(open){openSelectedInFullEditor(open.dataset.openItem);return}
-   const un=e.target.closest('[data-unlink]');if(un){const [a,b]=un.dataset.unlink.split(BOARD_SEP);removeBoardArrow(a,b);if(editorIsOpen())renderBoardFieldsSection(itemById(db,selected))}
- };
- return box;
+ if(arrows){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Order</div>');sec.append(arrows)}
 }
 
 // ---- Events (one set of listeners) ----

@@ -18,7 +18,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await page.locator(`#tree .row[data-id="${ids.t}"] .title`).click({button:'right'});
  const top=await labels(menu());
  assert.deepEqual(top.slice(0,5),['Todo','Done','Waiting for','On hold','Cancelled'],top.join('|'));
- assert.deepEqual(top.slice(5),['Open','Show in Calendar','New','Dates','Pin to top','Move to…','Copy link','Archive…','Delete…']);
+ assert.deepEqual(top.slice(5),['Open','Show in Calendar','New','Dates','Comes after…','Comes before…','Pin to top','Move to…','Copy link','Archive…','Delete…']);
  assert.equal(await menu().locator('.menuStatusRow button.on').getAttribute('aria-label'),'Todo');
  // Each status icon has a tooltip with its name, shown above the menu.
  await menu().locator('.menuStatusRow button[aria-label="Done"]').hover();

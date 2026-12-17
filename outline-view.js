@@ -91,7 +91,7 @@ function setCalendarNoteDates(mode){
 }
 function displayFilterActive(){return !!(weekendsHidden()||db?.settings?.hideRecurring)}
 function statusFilterActive(){
- return !!(selectedStatusFilters().length||statusRecurringOnly()||selectedItemTypes().length||outlineDayFilter||statusNotRecurring()||displayFilterActive());
+ return !!(selectedStatusFilters().length||orderReadyFilter()||statusRecurringOnly()||selectedItemTypes().length||outlineDayFilter||statusNotRecurring()||displayFilterActive());
 }
 function isWeekendDateString(ds){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds||""))return false;
@@ -102,6 +102,7 @@ function itemPassesDisplayFilters(item){
  if(!itemMatchesSelectedTypes(item)||(item.type==='Todo'&&!doneIsVisible(item.status,parseSearchQuery($("search").value).statuses.length?parseSearchQuery($("search").value).statuses:selectedStatusFilters(),item)))return false;
  if(outlineDayFilter&&!scheduledGroupingDates(item).includes(outlineDayFilter)&&calendarDatedDay(item)!==outlineDayFilter)return false;
  if(db?.settings?.hideRecurring&&item.type==="Todo"&&item.recurrence?.frequency)return false;
+ if(!orderPassesFilter(item))return false;
  if(weekendsHidden()){
    const dates=scheduledGroupingDates(item);
    if(dates.length&&dates.every(isWeekendDateString))return false;
@@ -116,6 +117,7 @@ function updateStatusFilterLabel(){
  const recurrence=$('filterRecurrence').value;
  if(recurrence)add('recurrence',recurrence==='recurring'?'Recurring':'Non-recurring',()=>{$('filterRecurrence').value='';$('filterRecurrence').dispatchEvent(new Event('change'))});
  for(const status of selectedStatusFilters())add('status-'+status,status,()=>{const cb=[...document.querySelectorAll('[data-status-filter]')].find(c=>c.dataset.statusFilter===status);cb.checked=false;cb.dispatchEvent(new Event('change'))});
+ if(orderReadyFilter())add('ready','Ready to start',()=>{$('filterReady').checked=false;$('filterReady').dispatchEvent(new Event('change'))});
  if(showDoneItems())add('show-done','Show inactive',()=>{$('showDone').checked=false;$('showDone').dispatchEvent(new Event('change'))});
  const shortDate=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB');
  for(const [key,label] of [['created','Created'],['scheduled','Scheduled']]){
@@ -392,7 +394,7 @@ function unwrapHeadingChildren(h){
  const at=childrenOf(db,h.parentId||null).findIndex(x=>x.id===h.id)+1;
  delete h.heading;kids.forEach((x,n)=>moveItem(db,x.id,h.parentId||null,at+n));
 }
-function renderOutlineTree(){invalidateInlineHosts();const navigationSessions=upcomingItemSessions();locationIndex=null;queueMicrotask(updateOutlinePaneMarker);refreshInlineTodos();paintTargetSelection();
+function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const navigationSessions=upcomingItemSessions();locationIndex=null;queueMicrotask(updateOutlinePaneMarker);refreshInlineTodos();paintTargetSelection();
  updateBranchZoomBar();
  const previousScrollTop=$("tree").scrollTop;
  rememberFocusedItem();
@@ -436,6 +438,7 @@ function renderOutlineTree(){invalidateInlineHosts();const navigationSessions=up
    const showArrow=hasDisclosureChild(shownKids),groupArrow=heading&&(!ks.length||showArrow);
    const icons=inlineTodoOutlineMarker(i);
    const metadata=[
+     orderOutlineChips(i),
      isMilestone(i)?`<span class="outlineMilestone" aria-label="Milestone ${esc(weekLabel(i.milestone.targetWeek))}">${esc(weekLabel(i.milestone.targetWeek))}</span>`:'',
      i.type==='Todo'&&i.target?`<span class="outlineTarget" aria-label="Target ${esc(i.target.startMonth)} to ${esc(i.target.endMonth)}">${outlineTargetRange(i.target)}</span>`:'',
      !i.heading&&tags.length&&outlineTagsShown()?`<span class="tags">${tags.map(tag=>`<span class="outlineTag">#${esc(tag)}</span>`).join('')}</span>`:'',
@@ -499,7 +502,7 @@ function mondayOf(date){
 // that row from the arguments of the last full redraw. Searches, filters, grouping, zoom,
 // linked items, pins and any change in the number of rows all fall back to a full redraw.
 let outlineRowContext=null;
-function outlineFilterKey(){return JSON.stringify([$('search').value,selectedStatusFilters(),selectedItemTypes(),statusRecurringOnly(),statusNotRecurring(),showDoneItems(),['createdFrom','createdTo','scheduledFrom','scheduledTo'].map(id=>$(id).value),currentGroupBy(),outlineDayFilter,branchZoomRoot,db?.settings?.hideWeekends,db?.settings?.hideRecurring])}
+function outlineFilterKey(){return JSON.stringify([$('search').value,selectedStatusFilters(),orderReadyFilter(),selectedItemTypes(),statusRecurringOnly(),statusNotRecurring(),showDoneItems(),['createdFrom','createdTo','scheduledFrom','scheduledTo'].map(id=>$(id).value),currentGroupBy(),outlineDayFilter,branchZoomRoot,db?.settings?.hideWeekends,db?.settings?.hideRecurring])}
 function outlinePatchable({finishingEdit=false}={}){
  const c=outlineRowContext;
  return !!(c&&db&&c.db===db&&!c.searching&&!c.mode&&!db.locations&&!hierarchyViews.outline&&!branchZoomRoot

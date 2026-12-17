@@ -34,6 +34,7 @@ fn main() {
         "board/board-layout.js",
         "board/board-router.js",
         "board-view.js",
+        "task-order.js",
         "ui-setup.js",
         "commands.js",
         "layout.js",
