@@ -1347,8 +1347,9 @@ async function main() {
     // The search box: This board | All boards; with All boards, Enter opens the search page with the text.
     await js(`openSearch(); return true;`);
     // Slower machines: the field may not take the focus at once while it opens.
-    await until(`const i = document.getElementById('searchInput'); if (document.activeElement !== i) i.focus(); return document.activeElement === i;`, 'the search field has the focus');
-    await type('t'); await type('a'); await type('n'); await type('k');
+    await sleep(400); // past the field's opening animation
+    await until(`const i = document.getElementById('searchInput'); if (document.activeElement !== i) i.focus(); i.setSelectionRange(i.value.length, i.value.length); return document.activeElement === i;`, 'the search field has the focus');
+    await type('tank');
     assert(await js(`return document.getElementById('searchInput').value === 'tank';`), 'typed into the search field: ' + await js(`return document.getElementById('searchInput').value;`));
     await click(`document.getElementById('searchScope')`);
     assert(await js(`return document.getElementById('searchScope').textContent === 'All boards' && document.activeElement?.id === 'searchInput';`), 'All boards');
