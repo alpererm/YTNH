@@ -99,7 +99,7 @@ const BoardImport=(()=>{
    for(const c of doc.cards)place(c);
    // Arrows: "comes before" links between the new items.
    let arrows=0;
-   for(const k of doc.connections){const a=made.get(k.from),b=made.get(k.to);if(a&&b&&a!==b&&!(a.precedes||[]).includes(b.id)){a.precedes=[...(a.precedes||[]),b.id];arrows++}}
+   for(const k of doc.connections){const a=made.get(k.from),b=made.get(k.to);if(a&&b&&a!==b&&!(a.precedes||[]).includes(b.id)){a.precedes=[...(a.precedes||[]),b.id];if(typeof k.label==='string'&&k.label.trim())a.arrowLabels={...(a.arrowLabels||{}),[b.id]:k.label.trim().slice(0,200)};arrows++}}
    if(typeof orderInvalidate==='function')orderInvalidate();
    // Views: the ones whose columns and rows YTNH can show, with the fields their cards show.
    const list=[];

@@ -120,7 +120,11 @@ function boardArrowChange(from,to,fn){
  const a=itemById(db,from),b=itemById(db,to);if(!a||!b||from===to)return false;
  if(editorIsOpen())syncModelFromRich();
  checkpoint();fn(a,b);
- for(const x of [a,b])if(Array.isArray(x.precedes)&&!x.precedes.length)delete x.precedes;
+ for(const x of [a,b]){
+   if(Array.isArray(x.precedes)&&!x.precedes.length)delete x.precedes;
+   // An arrow's text lives on the earlier item, by the later one's id; it goes when the arrow goes.
+   if(x.arrowLabels){for(const k of Object.keys(x.arrowLabels))if(!(x.precedes||[]).includes(k)||!x.arrowLabels[k])delete x.arrowLabels[k];if(!Object.keys(x.arrowLabels).length)delete x.arrowLabels}
+ }
  touch(db,a);orderInvalidate();render();return true;
 }
 // A new arrow replaces one the other way round (two cards can't each come first).
@@ -130,7 +134,32 @@ function addBoardArrow(from,to){
  return boardArrowChange(from,to,(a,b)=>{a.precedes=[...(a.precedes||[]),to];b.precedes=(b.precedes||[]).filter(x=>x!==from)});
 }
 function removeBoardArrow(from,to){return boardArrowChange(from,to,a=>{a.precedes=(a.precedes||[]).filter(x=>x!==to)})}
-function reverseBoardArrow(from,to){return boardArrowChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])]})}
+function reverseBoardArrow(from,to){const t=boardArrowLabel(from,to);return boardArrowChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])];if(t)b.arrowLabels={...(b.arrowLabels||{}),[from]:t}})}
+function boardArrowLabel(from,to){const t=itemById(db,from)?.arrowLabels?.[to];return typeof t==='string'?t:''}
+function setBoardArrowLabel(from,to,text){
+ const t=String(text||'').replace(/\s+/g,' ').trim().slice(0,200);if(t===boardArrowLabel(from,to))return false;
+ return boardArrowChange(from,to,a=>{const m={...(a.arrowLabels||{})};if(t)m[to]=t;else delete m[to];a.arrowLabels=m});
+}
+function editBoardArrowLabel(from,to){
+ boardAskName(boardArrowLabel(from,to)?'Arrow text':'Add text to the arrow','Save',boardArrowLabel(from,to),t=>setBoardArrowLabel(from,to,t),{allowEmpty:true});
+}
+// Moves one end of an arrow to another card (its text goes with it); one Undo step.
+function moveBoardArrowEnd(from,to,end,card){
+ const nf=end==='from'?card:from,nt=end==='to'?card:to;
+ if(nf===nt||(nf===from&&nt===to))return false;
+ if((itemById(db,nf)?.precedes||[]).includes(nt)){toast('That arrow is already there.');return false}
+ const t=boardArrowLabel(from,to),a=itemById(db,from);
+ // A loop is checked without the arrow being moved.
+ const was=a.precedes;a.precedes=(was||[]).filter(x=>x!==to);const loop=orderMakesLoop(nf,nt);a.precedes=was;orderInvalidate();
+ if(loop){toast('That would make a loop.');return false}
+ if(editorIsOpen())syncModelFromRich();
+ checkpoint();
+ a.precedes=(a.precedes||[]).filter(x=>x!==to);if(a.arrowLabels)delete a.arrowLabels[to];
+ const f=itemById(db,nf),g=itemById(db,nt);f.precedes=[...(f.precedes||[]),nt];g.precedes=(g.precedes||[]).filter(x=>x!==nf);
+ if(t)f.arrowLabels={...(f.arrowLabels||{}),[nt]:t};
+ for(const x of [a,f,g]){if(Array.isArray(x.precedes)&&!x.precedes.length)delete x.precedes;if(x.arrowLabels&&!Object.keys(x.arrowLabels).length)delete x.arrowLabels;touch(db,x)}
+ boardSelectedArrow=nf+BOARD_SEP+nt;orderInvalidate();render();return true;
+}
 let boardSelectedArrow=null;
 
 // ---- Stretching: which axes a card can be stretched along ----
@@ -304,7 +333,7 @@ function renderBoardView(w){
  const fields=boardFields();
  const show=`<details class="bvShow"${boardShowOpen?' open':''}><summary>Show${view.show.length?` (${view.show.length})`:''}</summary><div class="bvShowList"><label><input type="checkbox" data-board-arrows${view.arrows?' checked':''}> Arrows</label><hr>${fields.length?fields.map(f=>`<label><input type="checkbox" data-board-show="${boardEsc(f.id)}"${view.show.includes(f.id)?' checked':''}> ${boardEsc(f.name)}</label>`).join(''):'<p>No fields yet.</p>'}<button type="button" data-board-fields>Fields…</button></div></details>`;
  const hint=items.length?'':`<span class="bvHint">Nothing in it yet. Double-click a box to add a card.</span>`;
- const bar=`<div class="bvBar"><nav class="bvPath" aria-label="Board path">${crumbs}</nav>${hint}<span class="bvSpace"></span>${viewSelect}${select('x','Columns')}${select('y','Rows')}${show}<button type="button" class="bvFull" data-board-full aria-pressed="${boardFocus}" title="${boardFocus?'Leave Focus Mode':'Focus Mode: the board fills the window'} (${shortcutText(IS_MAC?'Ctrl+Mod+F':'F11')})" aria-label="Focus Mode"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${boardFocus?'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4':'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
+ const bar=`<div class="bvBar"><nav class="bvPath" aria-label="Board path">${crumbs}</nav>${hint}<span class="bvSpace"></span>${viewSelect}${select('x','Columns')}${select('y','Rows')}${show}<button type="button" class="bvFull" data-board-full aria-pressed="${boardFocus}" title="${boardFocus?'Leave Focus Mode':'Focus Mode: the board fills the window'} (${shortcutText(IS_MAC?'Ctrl+Mod+F':'F11')})" aria-label="Focus Mode">${sidebarIcons.focus}</button></div>`;
  const doc=boardDocFor(items,axes,view.show,view.positions),L=BoardLayout,Q=BoardQuery;
  const lay=L.compute(doc,doc.views[0]);boardLastLayout=lay;boardLastDoc=doc;
  const byId=new Map(items.map(x=>[x.id,x])),hd=lay.hdr,parts=[];
@@ -337,14 +366,23 @@ function renderBoardView(w){
 }
 
 // Arrows routed by Board's own router (around cards, along the gaps), over the cards.
+// The point halfway along a route (where an arrow's text goes).
+function boardPathMiddle(p){
+ const len=[];let total=0;for(let i=1;i<p.length;i++){const l=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);len.push(l);total+=l}
+ let left=total/2;for(let i=1;i<p.length;i++){if(left<=len[i-1]){const t=len[i-1]?left/len[i-1]:0;return {x:Math.round(p[i-1].x+(p[i].x-p[i-1].x)*t),y:Math.round(p[i-1].y+(p[i].y-p[i-1].y)*t)}}left-=len[i-1]}
+ return p[0];
+}
 function boardArrowsSvg(lay,conns){
  if(!conns.length)return '';
  const R=BoardRouter,{routes}=R.route(lay,conns);
  const out=routes.map(rt=>{
    const key=rt.from+BOARD_SEP+rt.to,sel=key===boardSelectedArrow,d=R.pathD(rt.points);
    const lines=R.runs(rt).map((run,i,all)=>{const pd=R.pathD(rt.points.slice(run.from,run.to+1));return `<path class="bvArrowLine${run.crossing?' crossing':''}" d="${pd}"${i===all.length-1?' marker-end="url(#bvArrowHead)"':''}/>`}).join('');
-   const a=itemById(db,rt.from),b=itemById(db,rt.to);
-   return `<g class="bvArrow${sel?' selected':''}" data-arrow="${boardEsc(key)}" tabindex="-1" role="button" aria-label="${boardEsc((a?.title||'Untitled')+' comes before '+(b?.title||'Untitled'))}"><path class="bvArrowHit" d="${d}"/>${lines}</g>`;
+   const a=itemById(db,rt.from),b=itemById(db,rt.to),text=boardArrowLabel(rt.from,rt.to);
+   const p=rt.points,mid=boardPathMiddle(p),[s,e]=[p[0],p[p.length-1]];
+   const label=text?`<text class="bvArrowText" x="${mid.x}" y="${mid.y}" text-anchor="middle" dominant-baseline="central">${boardEsc(text)}</text>`:'';
+   const ends=`<circle class="bvArrowEnd" data-arrow-end="from" cx="${s.x}" cy="${s.y}" r="5"><title>Drag to another card</title></circle><circle class="bvArrowEnd" data-arrow-end="to" cx="${e.x}" cy="${e.y}" r="5"><title>Drag to another card</title></circle>`;
+   return `<g class="bvArrow${sel?' selected':''}" data-arrow="${boardEsc(key)}" tabindex="-1" role="button" aria-label="${boardEsc((a?.title||'Untitled')+' comes before '+(b?.title||'Untitled')+(text?': '+text:''))}"><path class="bvArrowHit" d="${d}"/>${lines}${label}${ends}</g>`;
  }).join('');
  return `<svg class="bvArrows" width="${lay.width}" height="${lay.height}"><defs><marker id="bvArrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z"/></marker></defs>${out}</svg>`;
 }
@@ -579,15 +617,41 @@ function boardStartLink(e,card){
  const esc=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();end(null)}};
  addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('keydown',esc,true);
 }
+// Dragging a selected arrow's end handle to another card moves that end there.
+function boardStartArrowEnd(e,key,end){
+ const w=$('calendarBody'),canvas=w.querySelector('.bvCanvas'),lay=boardLastLayout;if(!canvas||!lay)return;
+ const [from,to]=key.split(BOARD_SEP),g=w.querySelector(`[data-arrow="${CSS.escape(key)}"]`);
+ const fixed=g?.querySelector(`[data-arrow-end="${end==='from'?'to':'from'}"]`);if(!fixed)return;
+ const fx=+fixed.getAttribute('cx'),fy=+fixed.getAttribute('cy');let target=null,moved=false;
+ const line=document.createElementNS('http://www.w3.org/2000/svg','svg');line.setAttribute('class','bvLinkDraw');line.setAttribute('width',lay.width);line.setAttribute('height',lay.height);
+ line.innerHTML=`<path d="M${fx},${fy}L${fx},${fy}"${end==='to'?' marker-end':' marker-start'}="url(#bvArrowHeadMove)"/><defs><marker id="bvArrowHeadMove" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z"/></marker></defs>`;
+ const mark=t=>{canvas.querySelectorAll('.bvLinkTarget').forEach(c=>c.classList.remove('bvLinkTarget'));t?.classList.add('bvLinkTarget')};
+ const move=ev=>{
+   if(!moved){moved=true;canvas.append(line);g?.classList.add('moving');document.body.classList.add('bvDragging')}
+   const cr=canvas.getBoundingClientRect(),x=ev.clientX-cr.left,y=ev.clientY-cr.top;
+   line.firstChild.setAttribute('d',end==='to'?`M${fx},${fy}L${x},${y}`:`M${x},${y}L${fx},${fy}`);
+   const t=document.elementFromPoint(ev.clientX,ev.clientY)?.closest?.('[data-board-card]');
+   const id=t&&boardItemIdOf(t.dataset.boardCard);target=t&&id!==(end==='from'?to:from)?t:null;mark(target);
+ };
+ const finish=ev=>{
+   removeEventListener('pointermove',move);removeEventListener('pointerup',finish);removeEventListener('keydown',esc,true);
+   line.remove();mark(null);g?.classList.remove('moving');document.body.classList.remove('bvDragging');
+   if(!moved)return;
+   w.dataset.boardDragged='1';setTimeout(()=>delete w.dataset.boardDragged,0);
+   if(ev&&target)moveBoardArrowEnd(from,to,end,boardItemIdOf(target.dataset.boardCard));
+ };
+ const esc=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();finish(null)}};
+ addEventListener('pointermove',move);addEventListener('pointerup',finish);addEventListener('keydown',esc,true);
+}
 function paintBoardArrows(){$('calendarBody').querySelectorAll('[data-arrow]').forEach(g=>g.classList.toggle('selected',g.dataset.arrow===boardSelectedArrow))}
 function boardArrowMenu(e,key,returnFocus){
  const [from,to]=key.split(BOARD_SEP);
- DailyPlanner.popup(e.clientX,e.clientY,[['Reverse arrow',()=>reverseBoardArrow(from,to)],'-',['Delete arrow',()=>{boardSelectedArrow=null;removeBoardArrow(from,to)},{danger:true}]],returnFocus);
+ DailyPlanner.popup(e.clientX,e.clientY,[[boardArrowLabel(from,to)?'Edit text…':'Add text…',()=>editBoardArrowLabel(from,to)],['Reverse arrow',()=>reverseBoardArrow(from,to)],'-',['Delete arrow',()=>{boardSelectedArrow=null;removeBoardArrow(from,to)},{danger:true}]],returnFocus);
 }
 
 // ---- Views: new, rename, delete; what cards show ----
-function boardAskName(title,label,value,fn){
- modal(title,'',label,()=>{const v=$('boardNameInput')?.value.trim();if(v)fn(v)});
+function boardAskName(title,label,value,fn,{allowEmpty=false}={}){
+ modal(title,'',label,()=>{const v=$('boardNameInput')?.value.trim();if(v||allowEmpty)fn(v)});
  $('modalExtra').innerHTML=`<input id="boardNameInput" class="field" aria-label="Name" value="${boardEsc(value)}">`;
  const input=$('boardNameInput');input.focus();input.select();
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('modalOK').click()}};
@@ -680,6 +744,8 @@ function boardViewEvents(){
  const cardOf=e=>calendarMode==='board'?e.target.closest?.('[data-board-card]'):null;
  w.addEventListener('pointerdown',e=>{
    if(calendarMode!=='board'||e.button!==0||e.target.closest('button,select,input,summary,label'))return;
+   const endHandle=e.target.closest?.('[data-arrow-end]');
+   if(endHandle){e.preventDefault();e.stopPropagation();boardStartArrowEnd(e,endHandle.closest('[data-arrow]').dataset.arrow,endHandle.dataset.arrowEnd);return}
    const arrow=e.target.closest?.('[data-arrow]');
    if(arrow){e.preventDefault();boardSelectedArrow=arrow.dataset.arrow;paintBoardArrows();arrow.focus({preventScroll:true});activePane='calendar';return}
    if(boardSelectedArrow){boardSelectedArrow=null;paintBoardArrows()}
@@ -702,6 +768,7 @@ function boardViewEvents(){
  document.addEventListener('keydown',e=>{if(boardShowOpen&&e.key==='Escape'&&w.querySelector('.bvShow[open]')){e.preventDefault();e.stopPropagation();closeShow()}},true);
  w.addEventListener('dblclick',e=>{
    if(calendarMode!=='board'||e.target.closest('[data-board-open],.bvNew'))return;
+   const arrow=e.target.closest?.('[data-arrow]');if(arrow){e.stopPropagation();const [a,b]=arrow.dataset.arrow.split(BOARD_SEP);editBoardArrowLabel(a,b);return}
    const card=cardOf(e);if(card){e.stopPropagation();openSelectedInFullEditor(card.dataset.boardCard);return}
    const box=e.target.closest?.('[data-board-box]');if(box){e.stopPropagation();boardNewCardInput(box)}
  });
@@ -711,6 +778,7 @@ function boardViewEvents(){
    if(arrow){
      if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();e.stopPropagation();const [a,b]=arrow.dataset.arrow.split(BOARD_SEP);boardSelectedArrow=null;removeBoardArrow(a,b)}
      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();boardSelectedArrow=null;paintBoardArrows()}
+     else if(e.key==='Enter'||e.key==='F2'){e.preventDefault();e.stopPropagation();const [a,b]=arrow.dataset.arrow.split(BOARD_SEP);editBoardArrowLabel(a,b)}
      return;
    }
    // Ctrl/Cmd+Down opens the board inside the selected card; Ctrl/Cmd+Up goes up to the board outside, with the

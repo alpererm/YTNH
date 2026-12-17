@@ -330,6 +330,8 @@ function markerAction(marker){
  if(editorIsOpen())syncModelFromRich();
  const row=marker.closest('.row'),date=marker.dataset.markerDate;
  if(row){selected=item.id;selectedLocation=row.dataset.location;setOutlineCompletion(item,toggledTodoStatus(item))}
+ // On a board card the board is redrawn at once: the card stays (struck through, in its new column).
+ else if(marker.closest('[data-board-card]')){const next=toggledTodoStatus(item);checkpoint();selected=item.id;setItemCompletionStatus(item,next);touch(db,item);cancelCompletionGrace(item.id);render();if(next==='Done')playCompletionSound();if(editorIsOpen()&&selected===item.id)edit(item.id)}
  else if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,toggledOccurrenceStatus(item,date));renderTree()}
  else {const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);if(next==='Done'&&!showDoneItems()&&!isRecurringTodo(item))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
  document.querySelector('#refSearch')?.dispatchEvent(new Event('input'));
