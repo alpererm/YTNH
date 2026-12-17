@@ -18,12 +18,12 @@
 const BOARD_STATUSES=['Todo','Waiting for','On hold','Done','Cancelled'];
 // Board's status colours (board/board-todo.js), so cards look as they do in the Boards app.
 const BOARD_STATUS_COLORS={Todo:'#9fd0f2','Waiting for':'#ffe27a','On hold':'#f2b48e',Done:'#a8e0a1',Cancelled:'#d3d7de'};
-// YTNH's own fields a board can be laid out by. Dates are grouped by week or month.
+// YTNH's own fields a board can be laid out by. Dates are grouped by day, week or month.
 const BOARD_BUILTIN_AXES=[
- ['status','Status'],['scheduled-week','Scheduled · week'],['scheduled-month','Scheduled · month'],
- ['due-week','Due · week'],['due-month','Due · month'],['tags','Tags'],['type','Note or Todo']
+ ['status','Status'],['scheduled-day','Scheduled · day'],['scheduled-week','Scheduled · week'],['scheduled-month','Scheduled · month'],
+ ['due-day','Due · day'],['due-week','Due · week'],['due-month','Due · month'],['tags','Tags'],['type','Note or Todo']
 ];
-const BOARD_BUILTIN_PROP={status:'todo-status','scheduled-week':'todo-scheduled','scheduled-month':'todo-scheduled','due-week':'todo-due','due-month':'todo-due',tags:'tags',type:'kind',none:null};
+const BOARD_BUILTIN_PROP={status:'todo-status','scheduled-day':'todo-scheduled','due-day':'todo-due','scheduled-week':'todo-scheduled','scheduled-month':'todo-scheduled','due-week':'todo-due','due-month':'todo-due',tags:'tags',type:'kind',none:null};
 const BOARD_FIELD_TYPES=[['list','One from a list'],['several','Several from a list'],['text','Text'],['number','Number'],['date','Date'],['checkbox','Checkbox']];
 const BOARD_DEFAULT_VIEW={id:'v1',name:'Status × Week',x:'status',y:'scheduled-week',show:[]};
 
@@ -146,14 +146,14 @@ function setBoardAxes(next){changeActiveView(v=>{Object.assign(v,next)})}
 function boardAxisList(){
  const out=[...BOARD_BUILTIN_AXES];
  for(const f of boardFields()){
-   if(f.type==='date')out.push(['f:'+f.id+':week',f.name+' · week'],['f:'+f.id+':month',f.name+' · month']);
+   if(f.type==='date')out.push(['f:'+f.id+':day',f.name+' · day'],['f:'+f.id+':week',f.name+' · week'],['f:'+f.id+':month',f.name+' · month']);
    else out.push(['f:'+f.id,f.name]);
  }
  return out;
 }
 const boardAxisField=axis=>/^f:/.test(axis||'')?boardField(axis.split(':')[1]):null;
 const boardAxisProp=axis=>axis==='none'?null:boardAxisField(axis)?'f_'+boardAxisField(axis).id:BOARD_BUILTIN_PROP[axis]??null;
-const boardBin=axis=>/month$/.test(axis)?'month':'week';
+const boardBin=axis=>/month$/.test(axis)?'month':/day$/.test(axis)?'day':'week';
 const boardIsDateAxis=axis=>/^(scheduled|due)-/.test(axis)||boardAxisField(axis)?.type==='date';
 
 // ---- Which board ----
@@ -231,7 +231,12 @@ function boardDocFor(items,axes,show=[],positions={}){
    const end=Q.shiftDate(b,Q.binStart(b,last>now?last:now),1);
    // The current week is added at the start too when it is close (an old card shouldn't add months of rows).
    const start=now<first&&boardBinsBetween(b,now,first)<=8?Q.binStart(b,now):Q.binStart(b,first);
-   for(const d of [start,end])rooms.push({pid,d});
+   if(b==='day'){
+     // Days have no timeline of their own on a board: every day in between gets a room card (up to a year),
+     // weekends only when they are shown in YTNH (or a card is on one).
+     let last=end;while(weekendsHidden()&&isWeekendDateString(last))last=Q.shiftDate('day',last,1); // room past the last card on a shown day
+     for(let d=start,n=0;d<=last&&n<370;d=Q.shiftDate('day',d,1),n++)if(!weekendsHidden()||!isWeekendDateString(d)||keys.includes(d))rooms.push({pid,d});
+   }else for(const d of [start,end])rooms.push({pid,d});
  }
  rooms.forEach((r,i)=>{
    const values={title:'',...base,'todo-scheduled':'','todo-due':''};
@@ -307,6 +312,8 @@ function renderBoardView(w){
  const head=(prop,key)=>{
    if(prop?.type==='checkbox')return key==='true'?prop.name:'Not '+prop.name;
    if(prop?.id==='todo-status'&&key===Q.EMPTY)return 'Notes';
+   // A day reads as YTNH writes days elsewhere: "Thu 17 Dec" (with the year when it isn't this year).
+   if(prop?.type==='date'&&validDate(key)){const d=new Date(key+'T12:00:00'),f=o=>d.toLocaleDateString('en-GB',o);return f({weekday:'short'})+' '+d.getDate()+' '+f({month:'short'})+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'')}
    if(prop?.type==='date')return Q.label(prop,key).replace(/^\(empty\)$/,'No date');
    if(key===Q.EMPTY)return '(none)';
    return prop?.id==='tags'?'#'+key:Q.label(prop,key);
@@ -349,6 +356,7 @@ function boardArrowsSvg(lay,conns){
 function boardBinsBetween(bin,a,b){
  const Q=BoardQuery;
  if(bin==='week')return Math.round((new Date(Q.binStart('week',b)+'T12:00:00')-new Date(Q.binStart('week',a)+'T12:00:00'))/(7*864e5));
+ if(bin==='day')return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
  const [ya,ma]=a.split('-').map(Number),[yb,mb]=b.split('-').map(Number);return (yb*12+mb)-(ya*12+ma);
 }
 // A single date moved from bin a to bin b (from no date: the start, or for a deadline the end, of b).
