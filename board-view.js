@@ -713,6 +713,20 @@ function boardViewEvents(){
      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();boardSelectedArrow=null;paintBoardArrows()}
      return;
    }
+   // Ctrl/Cmd+Down opens the board inside the selected card; Ctrl/Cmd+Up goes up to the board outside, with the
+   // card you came from selected (as in the Boards app).
+   if(calendarMode==='board'&&(e.key==='ArrowUp'||e.key==='ArrowDown')&&(IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey){
+     e.preventDefault();e.stopPropagation();if(e.repeat)return;
+     if(e.key==='ArrowDown'){
+       const c=cardOf(e)||w.querySelector(`[data-board-card="${CSS.escape(selected||'')}"]`),it=c&&itemById(db,boardItemIdOf(c.dataset.boardCard));
+       if(!it)return toast('Select a card first.');
+       openBoardOf(it.id);boardFocusFirstCard();return;
+     }
+     const cur=boardViewItem();if(!cur)return toast('This is the top level.');
+     let up=cur.parentId||'';while(up&&itemById(db,up)?.heading)up=itemById(db,up).parentId||'';
+     openBoardOf(up);selected=cur.id;paintBoardSelection();revealOutlineItem(cur.id);
+     w.querySelector(`[data-board-card="${CSS.escape(cur.id)}"]`)?.focus({preventScroll:false});return;
+   }
    const card=cardOf(e);if(!card)return;const item=itemById(db,card.dataset.boardCard);if(!item)return;
    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey||e.code==='Space'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
      e.preventDefault();e.stopPropagation();if(e.repeat||item.type!=='Todo')return;selected=item.id;if(editorIsOpen())syncModelFromRich();checkpoint();setItemCompletionStatus(item,toggledTodoStatus(item));touch(db,item);render();
@@ -740,4 +754,6 @@ function boardViewFollowSelection(){
  renderCalendarContents();updateCalendarPeriodTitle();
 }
 // Entering the Board view starts at the selected item's board.
+// After opening a board from the keyboard the focus stays on the board: on its first card, or the board itself.
+function boardFocusFirstCard(){const w=$('calendarBody'),c=w.querySelector('[data-board-card]');(c||w).focus({preventScroll:true})}
 function enterBoardView(){boardViewId=null;boardViewEvents()}
