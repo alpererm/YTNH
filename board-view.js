@@ -248,6 +248,10 @@ function boardDocFor(items,axes,show=[],positions={}){
 }
 
 // ---- Drawing ----
+// The desktop app's security policy drops style="" written into HTML (Tauri adds a style nonce, which turns
+// off 'unsafe-inline'), while styles set from script still apply: the board writes its positions as
+// data-bv-style and copies them into each element's style here.
+function boardApplyStyles(root){for(const e of root.querySelectorAll('[data-bv-style]')){e.style.cssText=e.dataset.bvStyle;e.removeAttribute('data-bv-style')}}
 function boardCardHtml(item,r,piece,selectedId,show,stretch){
  const todo=item.type==='Todo',state=todo?item.status||'Todo':'',done=state==='Done'||state==='Cancelled';
  const meta=[];
@@ -261,7 +265,7 @@ function boardCardHtml(item,r,piece,selectedId,show,stretch){
  const inside=childrenOf(db,item.id).length;
  const edges=[...(stretch.x?['l','r']:[]),...(stretch.y?['t','b']:[])].map(e=>`<span class="bvEdge ${e}" data-edge="${e}" title="Drag to stretch"></span>`).join('');
  const color=todo?BOARD_STATUS_COLORS[state]||BOARD_STATUS_COLORS.Todo:'var(--line)';
- return `<div class="bvCard${done?' done':''}" role="button" tabindex="-1" data-board-card="${boardEsc(item.id)}" data-piece="${boardEsc(piece)}" data-box="${boardEsc(r.box)}" data-selected="${item.id===selectedId}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;min-height:${r.h}px;--bv-c:${color}">
+ return `<div class="bvCard${done?' done':''}" role="button" tabindex="-1" data-board-card="${boardEsc(item.id)}" data-piece="${boardEsc(piece)}" data-box="${boardEsc(r.box)}" data-selected="${item.id===selectedId}" data-bv-style="left:${r.x}px;top:${r.y}px;width:${r.w}px;min-height:${r.h}px;--bv-c:${color}">
   <div class="bvTitle">${itemMarker(item)}<span>${boardEsc(item.title||'Untitled')}</span></div>
   ${meta.length?`<div class="bvMeta">${meta.join('')}</div>`:''}${fieldLines}
   ${inside?`<button type="button" class="bvInside" data-board-open="${boardEsc(item.id)}" title="Open the board of “${boardEsc(item.title||'Untitled')}”">▸ ${inside} inside</button>`:''}${edges}<span class="bvLink" data-board-link title="Drag to another card: this comes before it"></span></div>`;
@@ -296,20 +300,21 @@ function renderBoardView(w){
    return prop?.id==='tags'?'#'+key:Q.label(prop,key);
  };
  if(lay.xp){
-   if(hd.colAxisH)parts.push(`<div class="bvAxisName x" style="left:${lay.left}px;top:0;width:${lay.width-lay.left}px;height:${hd.colAxisH}px">${boardEsc(lay.xp.name)}</div>`);
-   for(const col of lay.cols){const dot=lay.xp.id==='todo-status'&&BOARD_STATUS_COLORS[col.key]?`<span class="bvDot" style="--bv-c:${BOARD_STATUS_COLORS[col.key]}"></span>`:'';
-     parts.push(`<div class="bvHead col${col.key===Q.todayKey(lay.xp)?' today':''}" style="left:${col.x}px;top:${hd.colAxisH}px;width:${col.w}px;height:${hd.colHeadH}px">${dot}<span>${boardEsc(head(lay.xp,col.key))}</span><span class="bvCount">${count(lay.xp,col.key,'x')}</span></div>`)}
+   if(hd.colAxisH)parts.push(`<div class="bvAxisName x" data-bv-style="left:${lay.left}px;top:0;width:${lay.width-lay.left}px;height:${hd.colAxisH}px">${boardEsc(lay.xp.name)}</div>`);
+   for(const col of lay.cols){const dot=lay.xp.id==='todo-status'&&BOARD_STATUS_COLORS[col.key]?`<span class="bvDot" data-bv-style="--bv-c:${BOARD_STATUS_COLORS[col.key]}"></span>`:'';
+     parts.push(`<div class="bvHead col${col.key===Q.todayKey(lay.xp)?' today':''}" data-bv-style="left:${col.x}px;top:${hd.colAxisH}px;width:${col.w}px;height:${hd.colHeadH}px">${dot}<span>${boardEsc(head(lay.xp,col.key))}</span><span class="bvCount">${count(lay.xp,col.key,'x')}</span></div>`)}
  }
  if(lay.yp){
-   if(hd.rowAxisW)parts.push(`<div class="bvAxisName y" style="left:0;top:${lay.top}px;width:${hd.rowAxisW}px;height:${lay.height-lay.top}px"><span>${boardEsc(lay.yp.name)}</span></div>`);
-   for(const row of lay.rows)parts.push(`<div class="bvHead row${row.key===Q.todayKey(lay.yp)?' today':''}" style="left:${hd.rowAxisW}px;top:${row.y}px;width:${hd.rowHeadW}px;height:${row.h}px"><span>${boardEsc(head(lay.yp,row.key))}</span><span class="bvCount">${count(lay.yp,row.key,'y')}</span></div>`);
+   if(hd.rowAxisW)parts.push(`<div class="bvAxisName y" data-bv-style="left:0;top:${lay.top}px;width:${hd.rowAxisW}px;height:${lay.height-lay.top}px"><span>${boardEsc(lay.yp.name)}</span></div>`);
+   for(const row of lay.rows)parts.push(`<div class="bvHead row${row.key===Q.todayKey(lay.yp)?' today':''}" data-bv-style="left:${hd.rowAxisW}px;top:${row.y}px;width:${hd.rowHeadW}px;height:${row.h}px"><span>${boardEsc(head(lay.yp,row.key))}</span><span class="bvCount">${count(lay.yp,row.key,'y')}</span></div>`);
  }
- for(const b of lay.boxes.values())parts.push(`<div class="bvBox" data-board-box="${boardEsc(b.key)}" title="Double-click to add a card here" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"></div>`);
+ for(const b of lay.boxes.values())parts.push(`<div class="bvBox" data-board-box="${boardEsc(b.key)}" title="Double-click to add a card here" data-bv-style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"></div>`);
  const stretch={x:!!lay.xp&&boardStretchable(axes.x),y:!!lay.yp&&boardStretchable(axes.y)};
  // Arrows run in the gaps between cards, under them, so a card's edges and handles stay easy to grab.
  if(view.arrows)parts.push(boardArrowsSvg(lay,boardArrowsAmong(items.map(i=>i.id))));
  for(const [piece,r] of lay.cards){const it=byId.get(boardItemIdOf(r.card));if(it)parts.push(boardCardHtml(it,r,piece,selected,view.show,stretch))}
- w.innerHTML=`${bar}<div class="bvCanvas" style="width:${lay.width+24}px;height:${lay.height+24}px">${parts.join('')}</div>`;
+ w.innerHTML=`${bar}<div class="bvCanvas" data-bv-style="width:${lay.width+24}px;height:${lay.height+24}px">${parts.join('')}</div>`;
+ boardApplyStyles(w);
 }
 
 // Arrows routed by Board's own router (around cards, along the gaps), over the cards.

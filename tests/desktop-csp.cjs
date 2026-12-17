@@ -89,7 +89,21 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.locator('#richEditor [data-text-size]').evaluate(el=>getComputedStyle(el).fontSize),'27px');
     await page.evaluate(()=>{setSourceMode(true);setSourceMode(false)});
     assert.equal(await page.locator('#richEditor [data-text-size]').evaluate(el=>getComputedStyle(el).fontSize),'27px');
+    // The Board view places its headings, boxes and cards by position: under the policy they must not all
+    // land in the top left corner (style="" written into HTML is dropped there).
+    await page.evaluate(()=>{
+      const p=createItem(db,'Note');p.title='Board under CSP';
+      for(const [t,st] of [['One','Todo'],['Two','Done'],['Three','Waiting for']]){const x=createItem(db,'Todo',p.id);x.title=t;x.status=st}
+      selected=p.id;render();$('boardMode').click();
+    });
+    await page.waitForSelector('[data-board-card]');
+    const boxes=await page.locator('.bvCanvas > *').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return [e.className.split(' ')[0],Math.round(r.left),Math.round(r.top),Math.round(r.width)]}));
+    const cardLefts=new Set(boxes.filter(b=>b[0]==='bvCard').map(b=>b[1]));
+    assert.equal(cardLefts.size,3,'three cards in three status columns: '+JSON.stringify(boxes));
+    const heads=boxes.filter(b=>b[0]==='bvHead');
+    assert.ok(new Set(heads.map(b=>b[1]+','+b[2])).size===heads.length,'every heading has its own place');
+    assert.ok(await page.locator('.bvCard').first().evaluate(e=>e.style.left.endsWith('px')&&!e.hasAttribute('data-bv-style')));
     assert.deepEqual(errors, []);
-    console.log('PASS enforced desktop CSP: hierarchy in every grouping/theme, flat pins, resized image after navigation, Source and reload');
+    console.log('PASS enforced desktop CSP: hierarchy in every grouping/theme, flat pins, resized image after navigation, Source and reload, Board positions');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
