@@ -792,3 +792,28 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 .orderAdd{display:flex;gap:12px;margin-top:2px}
 .orderAdd .link{padding:0;border:0;background:none;color:var(--accent);cursor:pointer;font-size:12px}
 .typeChecks .readyChoice{margin-left:auto}
+
+/* The card panel beside the board (the sidebar button on the board). */
+#boardPanel{display:none}
+#calendarBody:not(.hidden)~#boardPanel:not([hidden]){display:flex;flex-direction:column;gap:12px;position:absolute;right:0;bottom:0;width:300px;overflow:auto;padding:12px 14px 20px;background:var(--panel);border-left:1px solid var(--line);z-index:4;font-size:13px;box-sizing:border-box}
+.panel:has(>#boardPanel){position:relative}
+#layout.board-panel #calendarBody:not(.hidden){margin-right:300px}
+.bpHead{display:flex;align-items:center;justify-content:space-between}
+.bpHeading{font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+.bpClose{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px}
+.bpEmpty,.bpNote{color:var(--muted);margin:0}
+.bpSection{display:grid;gap:5px}
+.bpLabel{font-size:12px;color:var(--muted)}
+.bpTitleRow{display:flex;align-items:center;gap:6px}
+.bpTitle{flex:1;min-width:0;font-weight:600}
+.bpActions{display:flex;gap:6px;flex-wrap:wrap}
+.bpActions button,.bpAdd{font:inherit;font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
+.bpActions button:hover,.bpAdd:hover{background:var(--soft)}
+.bpChips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.bpChip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border-radius:999px;background:var(--soft);font-size:12px}
+.bpChip.inline{padding-right:8px;color:var(--muted)}
+.bpChip.late{color:var(--danger,#c0392b)}
+.bpChip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 3px}
+.bpTagInput{flex:1;min-width:90px;font-size:12px;padding:3px 6px}
+/* A narrow board (the card panel open) wraps its bar instead of hiding the last controls. */
+#calendarBody .bvBar{flex-wrap:wrap;row-gap:6px}

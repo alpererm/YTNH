@@ -317,7 +317,7 @@ function updateCalendarModeControls(){
 let renderedCalendarMode=null;
 function renderCalendar(){
  const pane=$("calendarBody");
- if(calendarMode!=='board'&&typeof boardFocus!=='undefined'&&boardFocus)setBoardFocus(false);
+ if(calendarMode!=='board'&&typeof boardFocus!=='undefined'&&boardFocus)setBoardFocus(false);if(calendarMode!=='board'&&typeof renderBoardPanel==='function')renderBoardPanel();
  if(renderedCalendarMode&&renderedCalendarMode!==calendarMode){pane.classList.remove('viewEnter');void pane.offsetWidth;pane.classList.add('viewEnter')}
  renderedCalendarMode=calendarMode;
  // The Daily Planner belongs to day planning: hide it in Targets, bring it back in Calendar (30).
