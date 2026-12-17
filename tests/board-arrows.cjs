@@ -133,11 +133,11 @@ const shot=name=>process.env.SHOT_DIR?process.env.SHOT_DIR+'/'+name:require('nod
  // ---- The editor's Properties list the arrows; ✕ removes one ----
  await card('Pressure test').dblclick();
  await page.waitForSelector('#boardFieldsBox .bvArrowList');
- assert.equal(await page.locator('#boardFieldsBox .bvArrowRow').innerText().then(t=>t.replace(/\s+/g,' ').trim()),'After Install valves ✕');
+ assert.equal(await page.locator('#boardFieldsBox .bvArrowRow').innerText().then(t=>t.replace(/\s+/g,' ').trim()),'Waits for Install valves ✕');
  assert.equal(await page.locator(`#boardFieldsBox input[data-part="to"]`).count(),1,'a date field has an end date');
  await page.locator('#boardFieldsBox .bvArrowRemove').click();
  assert.equal(await get('a','precedes'),null);
- assert.equal(await page.locator('#boardFieldsBox .bvArrowList').count(),0);
+ assert.equal(await page.locator('#boardFieldsBox .bvArrowRow').count(),0,'no order left; a Todo keeps + Comes after… / before…');
  // The range in the editor: a start and an end.
  await page.keyboard.press('Escape');
  await ev(()=>{openSelectedInFullEditor(ids.a)});

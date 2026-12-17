@@ -279,6 +279,7 @@ function itemMenu(e,item,{date=null,row=null,inOutline=false,inCalendar=false,re
  if(live&&removeDate&&date&&dates.includes(date))dateChoices.push(['Remove this date',()=>unscheduleExplicit(item,date)]);
  if(live&&dates.length&&!(removeDate&&date&&dates.length===1&&dates[0]===date))dateChoices.push(['Unschedule all dates',()=>unscheduleExplicit(item)]);
  if(dateChoices.length)actions.push(['Dates',dateChoices]);
+ if(live&&typeof orderMenuActions==='function')actions.push(...orderMenuActions(item));
  actions.push('-');
  if(live){const ids=pinnedIds(),pinned=ids.includes(item.id);actions.push([pinned?'Unpin':'Pin to top',()=>savePins(pinned?ids.filter(id=>id!==item.id):[...ids,item.id])])}
  if(live)actions.push(['Move to…',()=>moveItemTo(item.id)]);

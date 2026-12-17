@@ -653,13 +653,13 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 .bvHead.row .bvCount{margin-left:0}
 .bvDot{width:9px;height:9px;border-radius:50%;background:var(--bv-c);flex:none}
 .bvBox{border:1px solid var(--soft);border-radius:8px}
-.bvCard{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--bv-c);border-radius:8px;padding:7px 9px;font-size:13px;box-shadow:0 1px 2px #0000000d;cursor:default;display:flex;flex-direction:column;gap:4px;overflow:hidden}
-.bvCard:hover{border-color:var(--muted);border-left-color:var(--bv-c)}
+.bvCard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;box-shadow:0 1px 2px #0000000d;cursor:default;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.bvCard:hover{border-color:var(--muted)}
 .bvCard[data-selected="true"]{outline:2px solid var(--accent);outline-offset:1px;background:var(--selection-bg)}
 .bvTitle{display:flex;gap:6px;align-items:flex-start;font-weight:550;line-height:1.3}
 .bvTitle>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .bvTitle .itemMarker{flex:none;margin-top:1px}
-.bvCard.done .bvTitle>span{color:var(--muted);text-decoration:line-through}
+.bvCard.done .bvTitle>span:not(.itemMarker){color:var(--muted);text-decoration:line-through}
 .bvMeta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;color:var(--muted)}
 .bvDue.late{color:#b04a4a;font-weight:600}
 .bvTag{color:var(--accent)}
@@ -670,7 +670,7 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 .bvCard:focus{outline:none}
 .bvCard:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
-.bvGhost{position:fixed;z-index:1000;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--bv-c);border-radius:8px;padding:7px 9px;font-size:13px;box-shadow:0 8px 22px #0000002e;transform:rotate(1.5deg);opacity:.95;display:flex;flex-direction:column;gap:4px}
+.bvGhost{position:fixed;z-index:1000;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;box-shadow:0 8px 22px #0000002e;transform:rotate(1.5deg);opacity:.95;display:flex;flex-direction:column;gap:4px}
 .bvDrop{border:2px solid var(--accent);border-radius:8px;background:color-mix(in srgb,var(--accent) 8%,transparent);pointer-events:none;z-index:0}
 .bvDrop.no{border-color:#b04a4a;background:color-mix(in srgb,#b04a4a 8%,transparent)}
 .bvBox{cursor:cell}
@@ -734,6 +734,17 @@ body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
 .bvArrow:hover .bvArrowLine{stroke:var(--ink)}
 .bvArrow.selected .bvArrowLine{stroke:var(--accent);stroke-width:2.4}
 .bvArrow:focus{outline:none}
+/* An arrow's text sits on the line, with a halo of the board's background. */
+.bvArrowText{font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round;pointer-events:all;cursor:pointer}
+.bvArrow.selected .bvArrowText{fill:var(--accent)}
+/* The ends of the selected arrow can be dragged to another card. */
+.bvArrowEnd{display:none;fill:var(--panel);stroke:var(--accent);stroke-width:2;pointer-events:all;cursor:grab}
+.bvArrow.selected .bvArrowEnd{display:inline}
+.bvArrow.moving{opacity:.3}
+/* While an arrow is selected it lies above the cards, so its end handles can be reached where they touch a card. */
+.bvArrows:has(.bvArrow.selected){z-index:2}
+/* …and the cards' new-arrow handles, at the same spot as an arrow's tail, step aside. */
+.bvCanvas:has(.bvArrow.selected) .bvLink{display:none}
 .bvLinkDraw path{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4}
 .bvLinkDraw marker path{fill:var(--accent);stroke:none}
 .bvShowList hr{border:0;border-top:1px solid var(--soft);margin:2px 0}
@@ -747,3 +758,62 @@ body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
 .bvArrowItem:hover{background:var(--soft)}
 .bvArrowRemove{border:0;background:none;color:var(--muted);cursor:pointer}
 .bvMore{color:var(--muted)}
+/* Outline marker for a Todo that is written inside a note: quiet until hovered; the style is chosen in Settings. */
+.outlineIcons .inlineTodoIndicator{display:inline-flex;align-items:center;justify-content:center;min-width:14px;height:16px;padding:0 1px;border:0;border-radius:3px;background:transparent;color:var(--muted);opacity:.7;font-size:12px;line-height:1;cursor:pointer}
+.outlineIcons .inlineTodoIndicator:hover,.outlineIcons .inlineTodoIndicator:focus-visible{opacity:1;color:var(--accent);background:var(--soft)}
+.outlineIcons .inlineTodoIndicator[data-marker="dot"]::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
+.outlineIcons .inlineTodoIndicator[data-marker="dot"]{color:var(--accent);opacity:.55}
+.outlineIcons .inlineTodoIndicator svg{width:12px;height:12px;display:block}
+/* The Todo shown in the editor gets the same tint flash as a row shown in the Outline. */
+@keyframes inlineRevealFlash{0%,35%{background-color:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}100%{background-color:transparent;box-shadow:0 0 0 2px transparent}}
+#richEditor .inlineTodo.inlineRevealFlash{border-radius:3px;animation:inlineRevealFlash 2s ease-out}
+@media (prefers-reduced-motion:reduce){#richEditor .inlineTodo.inlineRevealFlash{animation:none;background-color:color-mix(in srgb,var(--accent) 22%,transparent)}}
+html.no-motion #richEditor .inlineTodo.inlineRevealFlash{animation:none;background-color:color-mix(in srgb,var(--accent) 22%,transparent)}
+
+/* Focus Mode for the Board: only the board, across the whole window. */
+:root body #layout.board-focus:has(#calendarBody:not(.hidden)){grid-template-columns:minmax(0,1fr)!important}
+:root body #layout.board-focus:has(#calendarBody:not(.hidden))>:is(.treepanel,#splitter,#dailyPlanner){display:none!important}
+:root body #layout.board-focus:has(#calendarBody:not(.hidden))>.mainpanel{grid-column:1;display:flex}
+/* The same round button as the editor's Focus Mode button. */
+.bvFull{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:6px;border:1px solid var(--editor-frame);border-radius:50%;background:transparent;color:var(--muted);box-shadow:none;cursor:pointer;flex:none}
+.bvFull:hover,.bvFull:focus-visible,.bvFull[aria-pressed="true"]{color:var(--ink);background:var(--soft)}
+.bvFull svg{width:16px;height:16px}
+/* Task order: chips under an Outline row (⧗ after …, Ready to start, → next), a dashed marker on a Todo that
+   still waits, the red ⚠ when its dates come before what it waits for ends, and Properties' Waits for / Then. */
+.orderChip{display:inline-flex;align-items:center;max-width:24ch;padding:0 5px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--muted);font:inherit;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.orderChip{cursor:pointer}
+button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);background:var(--soft)}
+.orderChip.orderWaits{border-style:dashed}
+.orderChip.orderClash{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 55%,transparent)}
+.orderChip.orderReady{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.itemMarker[data-marker-waits] svg :is(circle,path){stroke-dasharray:3.2 2.4}
+.orderList .orderOpenRow .bvArrowWord{color:var(--ink)}
+.orderList .bvArrowRow{grid-template-columns:62px 1fr 22px}
+.orderAdd{display:flex;gap:12px;margin-top:2px}
+.orderAdd .link{padding:0;border:0;background:none;color:var(--accent);cursor:pointer;font-size:12px}
+.typeChecks .readyChoice{margin-left:auto}
+
+/* The card panel beside the board (the sidebar button on the board). */
+#boardPanel{display:none}
+#calendarBody:not(.hidden)~#boardPanel:not([hidden]){display:flex;flex-direction:column;gap:12px;position:absolute;right:0;bottom:0;width:300px;overflow:auto;padding:12px 14px 20px;background:var(--panel);border-left:1px solid var(--line);z-index:4;font-size:13px;box-sizing:border-box}
+.panel:has(>#boardPanel){position:relative}
+#layout.board-panel #calendarBody:not(.hidden){margin-right:300px}
+.bpHead{display:flex;align-items:center;justify-content:space-between}
+.bpHeading{font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+.bpClose{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px}
+.bpEmpty,.bpNote{color:var(--muted);margin:0}
+.bpSection{display:grid;gap:5px}
+.bpLabel{font-size:12px;color:var(--muted)}
+.bpTitleRow{display:flex;align-items:center;gap:6px}
+.bpTitle{flex:1;min-width:0;font-weight:600}
+.bpActions{display:flex;gap:6px;flex-wrap:wrap}
+.bpActions button,.bpAdd{font:inherit;font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
+.bpActions button:hover,.bpAdd:hover{background:var(--soft)}
+.bpChips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.bpChip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border-radius:999px;background:var(--soft);font-size:12px}
+.bpChip.inline{padding-right:8px;color:var(--muted)}
+.bpChip.late{color:var(--danger,#c0392b)}
+.bpChip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 3px}
+.bpTagInput{flex:1;min-width:90px;font-size:12px;padding:3px 6px}
+/* A narrow board (the card panel open) wraps its bar instead of hiding the last controls. */
+#calendarBody .bvBar{flex-wrap:wrap;row-gap:6px}

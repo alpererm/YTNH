@@ -1,0 +1,108 @@
+// Task order (mockup C): a Todo can wait for other Todos ("comes before" links, the same as Board arrows).
+// Outline chips (⧗ after …, Ready to start, → next, ⚠ on clashing dates), a dashed marker, the Ready to start
+// filter, Comes after… / Comes before… / Remove order in the item menu and Properties, Mod+Alt+A, loops refused,
+// a warning when a waiting Todo is marked done, Undo, and the same link drawn as a Board arrow.
+const assert=require('node:assert/strict');
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+(async()=>{
+ const browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{});
+ try{
+ const page=await browser.newPage({viewport:{width:1400,height:860}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
+ const M=await page.evaluate(()=>IS_MAC)?'Meta':'Control';
+ await page.evaluate(()=>{
+   autosaveEnabled=false;installDatabase(createEmptyDatabase());
+   const p=createItem(db,'Note');p.title='Boiler replacement';
+   const mk=(t,f)=>{const x=createItem(db,'Todo',p.id);x.title=t;Object.assign(x,f);return x};
+   const a=mk('Order valves',{status:'Done',scheduledDates:['2026-12-14']});
+   const b=mk('Install valves',{scheduledDates:['2026-12-18']});
+   const c=mk('Pressure test',{scheduledDates:['2026-12-22']});
+   const d=mk('Commission boiler',{scheduledDates:['2026-12-21']});
+   const n=mk('Write report',{});
+   a.precedes=[b.id];b.precedes=[c.id];
+   window.ids={p:p.id,a:a.id,b:b.id,c:c.id,d:d.id,n:n.id};selected=null;render();
+ });
+ const ev=f=>page.evaluate(f);
+ const row=t=>page.locator('#tree .row',{has:page.locator('.title',{hasText:new RegExp('^'+t+'$')})}).first();
+ const chips=async t=>(await row(t).locator('.orderChip').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim());
+ const toast=()=>page.locator('#toast, .toast').last().innerText().catch(()=>'');
+
+ // Chips: Install valves is ready (Order valves is done) and comes before Pressure test, which waits.
+ assert.deepEqual(await chips('Install valves'),['Ready to start','→ Pressure test']);
+ assert.deepEqual(await chips('Pressure test'),['⧗ after Install valves']);
+ assert.equal(await row('Pressure test').locator('.itemMarker[data-marker-waits]').count(),1,'a waiting Todo has a dashed marker');
+ assert.equal(await row('Install valves').locator('.itemMarker[data-marker-waits]').count(),0);
+ assert.match(await row('Pressure test').locator('.itemMarker').getAttribute('aria-label'),/waits for Install valves/);
+ assert.deepEqual(await chips('Write report'),[]);
+
+ // Clicking a chip selects that item.
+ await row('Pressure test').locator('.orderChip').click();
+ assert.equal(await ev(()=>selected),await ev(()=>ids.b));
+
+ // Comes after… from the item menu: Commission boiler waits for Pressure test; its date (21 Dec) comes
+ // before Pressure test (22 Dec), so the chip is red with ⚠.
+ await row('Commission boiler').click({button:'right'});
+ await page.locator('.planMenu [role=menuitem]',{hasText:'Comes after…'}).click();
+ await page.locator('#refSearch').fill('Pressure test');await page.keyboard.press('Enter');
+ assert.deepEqual(await ev(()=>itemById(db,ids.c).precedes),[await ev(()=>ids.d)]);
+ assert.deepEqual(await chips('Commission boiler'),['⚠ ⧗ after Pressure test']);
+ assert.equal(await row('Commission boiler').locator('.orderChip.orderClash').count(),1);
+ assert.deepEqual(await chips('Pressure test'),['⧗ after Install valves','→ Commission boiler']);
+
+ // A loop is refused: Install valves can't come after Commission boiler.
+ await ev(()=>chooseOrder(ids.b,true));
+ await page.locator('#refSearch').fill('Commission boiler');await page.keyboard.press('Enter');
+ assert.match(await toast(),/would make a loop/);
+ assert.deepEqual(await ev(()=>itemById(db,ids.d).precedes||[]),[]);
+ if(await page.locator('#modalbg.open').count())await page.keyboard.press('Escape');
+
+ // Ready to start (Filters): hides the Todos that still wait; its chip clears it.
+ await ev(()=>{$('filterReady').checked=true;$('filterReady').dispatchEvent(new Event('change'))});
+ const titles=()=>page.locator('#tree .row .title').allInnerTexts();
+ assert.deepEqual(await titles(),['Boiler replacement','Install valves','Write report']);
+ assert.ok((await page.locator('#activeFilterChips').innerText()).includes('Ready to start'));
+ await page.locator('#activeFilterChips button[data-remove-filter="ready"]').click();
+ assert.equal((await titles()).length,5);
+
+ // Marking a waiting Todo done is allowed, with a warning.
+ await ev(()=>applyTodoStatus(itemById(db,ids.d),'Done'));
+ await page.waitForTimeout(50);
+ assert.match(await toast(),/waited for “Pressure test”/);
+ await ev(()=>undo());
+ assert.equal(await ev(()=>itemById(db,ids.d).status),'Todo');
+
+ // Properties: Waits for / Then, ✕ removes one link (Undo brings it back), + Comes before….
+ await ev(()=>{selected=ids.c;edit(ids.c)});
+ const order=()=>page.locator('#boardFieldsBox .orderList .bvArrowRow').evaluateAll(rs=>rs.map(r=>r.querySelector('.bvArrowWord').textContent+': '+r.querySelector('.bvArrowItem>span:last-child').textContent));
+ assert.deepEqual(await order(),['Waits for: Install valves','Then: Commission boiler']);
+ await page.locator('#boardFieldsBox .bvArrowRow',{hasText:'Commission boiler'}).locator('.bvArrowRemove').click();
+ assert.deepEqual(await order(),['Waits for: Install valves']);
+ assert.deepEqual(await chips('Commission boiler'),[]);
+ await ev(()=>undo());
+ assert.deepEqual(await chips('Commission boiler'),['⚠ ⧗ after Pressure test']);
+ await ev(()=>{selected=ids.n;edit(ids.n)});
+ await page.locator('#boardFieldsBox [data-order-add="before"]').click();
+ await page.locator('#refSearch').fill('Commission boiler');await page.keyboard.press('Enter');
+ assert.deepEqual(await chips('Write report'),['→ Commission boiler']);
+ assert.deepEqual(await chips('Commission boiler'),['⚠ ⧗ after Pressure test +1']);
+
+ // Mod+Alt+A on the selected item opens Comes after….
+ await ev(()=>{selected=ids.n;setView('outline');focusOutlineItem(ids.n)});
+ await page.keyboard.press(M+'+Alt+KeyA');
+ assert.equal(await page.locator('#modalTitle').innerText(),'Comes after…');
+ await page.keyboard.press('Escape');
+
+ // Remove order ▸ in the item menu.
+ await row('Write report').click({button:'right'});
+ await page.locator('.planMenu [role=menuitem]',{hasText:'Remove order'}).click();
+ await page.locator('.planSubmenu [role=menuitem]',{hasText:'Before “Commission boiler”'}).click();
+ assert.deepEqual(await chips('Write report'),[]);
+
+ // On the Board the same links are arrows.
+ await ev(()=>{selected=ids.p;render();focusAppArea(5)});await page.waitForSelector('[data-board-card]');
+ assert.equal(await page.locator('.bvArrow').count(),3,'Order valves → Install valves → Pressure test → Commission boiler');
+ assert.deepEqual(errors,[]);
+ console.log('PASS task order: chips, dashed marker, clash ⚠, Ready to start filter, Comes after/before (menu, Properties, Mod+Alt+A), loops refused, done warning, Undo, Board arrows');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

@@ -304,8 +304,9 @@ function itemMarker(item,{status=null,date=null,passive=false,code=false,planner
  else if(item.type==='Todo'&&state==='Cancelled')shape+='<path d="m8 8 8 8m0-8-8 8"/>';
  else if(item.type==='Todo'&&state==='On hold')shape+='<path d="M7 12h10"/>';
  else if(item.type==='Todo'&&state==='Waiting for'&&!special)shape+='<path d="M12 8.5V12l2.5 1.5"/>'; // a shape cue, not colour alone
- const label=kind+(item.type==='Todo'?' · '+state:'')+(!passive&&item.type==='Todo'?' · '+(state==='Done'?'Mark Todo':'Mark done'):'');
- return '<span class="itemMarker'+(code?' code':'')+'" data-marker-id="'+esc(item.id||'')+'" data-marker-type="'+esc(item.type)+'" data-marker-kind="'+kind+'" data-marker-status="'+esc(state)+'"'+(date?' data-marker-date="'+esc(date)+'"':'')+(code?' data-code="'+esc(item.id)+'"':'')+(planner?' data-marker-planner="true"':'')+(plainRecurring?' data-marker-plain="true"':'')+(passive?' data-marker-passive="true" aria-label="'+esc(label)+'"':nested?' aria-hidden="true"':' role="button" tabindex="'+(outline?'-1':'0')+'" aria-label="'+esc(label)+'"')+' title="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shape+'</svg></span>';
+ const waits=!date&&typeof orderWaitsFor==='function'?orderWaitsFor(item):[];
+ const label=kind+(item.type==='Todo'?' · '+state:'')+(waits.length?' · ⧗ waits for '+waits.map(x=>x.title||'(untitled)').join(', '):'')+(!passive&&item.type==='Todo'?' · '+(state==='Done'?'Mark Todo':'Mark done'):'');
+ return '<span class="itemMarker'+(code?' code':'')+'" data-marker-id="'+esc(item.id||'')+'" data-marker-type="'+esc(item.type)+'" data-marker-kind="'+kind+'" data-marker-status="'+esc(state)+'"'+(waits.length?' data-marker-waits="true"':'')+(date?' data-marker-date="'+esc(date)+'"':'')+(code?' data-code="'+esc(item.id)+'"':'')+(planner?' data-marker-planner="true"':'')+(plainRecurring?' data-marker-plain="true"':'')+(passive?' data-marker-passive="true" aria-label="'+esc(label)+'"':nested?' aria-hidden="true"':' role="button" tabindex="'+(outline?'-1':'0')+'" aria-label="'+esc(label)+'"')+' title="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shape+'</svg></span>';
 }
 function copyItemCode(item,location=null){
  const graph=db.locations?locationsForRead(db):null;
@@ -329,6 +330,8 @@ function markerAction(marker){
  if(editorIsOpen())syncModelFromRich();
  const row=marker.closest('.row'),date=marker.dataset.markerDate;
  if(row){selected=item.id;selectedLocation=row.dataset.location;setOutlineCompletion(item,toggledTodoStatus(item))}
+ // On a board card the board is redrawn at once: the card stays (struck through, in its new column).
+ else if(marker.closest('[data-board-card]')){const next=toggledTodoStatus(item);checkpoint();selected=item.id;setItemCompletionStatus(item,next);touch(db,item);cancelCompletionGrace(item.id);render();if(next==='Done')playCompletionSound();if(editorIsOpen()&&selected===item.id)edit(item.id)}
  else if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,toggledOccurrenceStatus(item,date));renderTree()}
  else {const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);if(next==='Done'&&!showDoneItems()&&!isRecurringTodo(item))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
  document.querySelector('#refSearch')?.dispatchEvent(new Event('input'));

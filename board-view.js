@@ -18,12 +18,12 @@
 const BOARD_STATUSES=['Todo','Waiting for','On hold','Done','Cancelled'];
 // Board's status colours (board/board-todo.js), so cards look as they do in the Boards app.
 const BOARD_STATUS_COLORS={Todo:'#9fd0f2','Waiting for':'#ffe27a','On hold':'#f2b48e',Done:'#a8e0a1',Cancelled:'#d3d7de'};
-// YTNH's own fields a board can be laid out by. Dates are grouped by week or month.
+// YTNH's own fields a board can be laid out by. Dates are grouped by day, week or month.
 const BOARD_BUILTIN_AXES=[
- ['status','Status'],['scheduled-week','Scheduled · week'],['scheduled-month','Scheduled · month'],
- ['due-week','Due · week'],['due-month','Due · month'],['tags','Tags'],['type','Note or Todo']
+ ['status','Status'],['scheduled-day','Scheduled · day'],['scheduled-week','Scheduled · week'],['scheduled-month','Scheduled · month'],
+ ['due-day','Due · day'],['due-week','Due · week'],['due-month','Due · month'],['tags','Tags'],['type','Note or Todo']
 ];
-const BOARD_BUILTIN_PROP={status:'todo-status','scheduled-week':'todo-scheduled','scheduled-month':'todo-scheduled','due-week':'todo-due','due-month':'todo-due',tags:'tags',type:'kind',none:null};
+const BOARD_BUILTIN_PROP={status:'todo-status','scheduled-day':'todo-scheduled','due-day':'todo-due','scheduled-week':'todo-scheduled','scheduled-month':'todo-scheduled','due-week':'todo-due','due-month':'todo-due',tags:'tags',type:'kind',none:null};
 const BOARD_FIELD_TYPES=[['list','One from a list'],['several','Several from a list'],['text','Text'],['number','Number'],['date','Date'],['checkbox','Checkbox']];
 const BOARD_DEFAULT_VIEW={id:'v1',name:'Status × Week',x:'status',y:'scheduled-week',show:[]};
 
@@ -120,16 +120,46 @@ function boardArrowChange(from,to,fn){
  const a=itemById(db,from),b=itemById(db,to);if(!a||!b||from===to)return false;
  if(editorIsOpen())syncModelFromRich();
  checkpoint();fn(a,b);
- for(const x of [a,b])if(Array.isArray(x.precedes)&&!x.precedes.length)delete x.precedes;
- touch(db,a);render();return true;
+ for(const x of [a,b]){
+   if(Array.isArray(x.precedes)&&!x.precedes.length)delete x.precedes;
+   // An arrow's text lives on the earlier item, by the later one's id; it goes when the arrow goes.
+   if(x.arrowLabels){for(const k of Object.keys(x.arrowLabels))if(!(x.precedes||[]).includes(k)||!x.arrowLabels[k])delete x.arrowLabels[k];if(!Object.keys(x.arrowLabels).length)delete x.arrowLabels}
+ }
+ touch(db,a);orderInvalidate();render();return true;
 }
 // A new arrow replaces one the other way round (two cards can't each come first).
 function addBoardArrow(from,to){
  if((itemById(db,from)?.precedes||[]).includes(to))return false;
+ if(!(itemById(db,to)?.precedes||[]).includes(from)&&orderMakesLoop(from,to)){toast('That would make a loop: “'+(itemById(db,to)?.title||'(untitled)')+'” already comes before “'+(itemById(db,from)?.title||'(untitled)')+'”.');return false}
  return boardArrowChange(from,to,(a,b)=>{a.precedes=[...(a.precedes||[]),to];b.precedes=(b.precedes||[]).filter(x=>x!==from)});
 }
 function removeBoardArrow(from,to){return boardArrowChange(from,to,a=>{a.precedes=(a.precedes||[]).filter(x=>x!==to)})}
-function reverseBoardArrow(from,to){return boardArrowChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])]})}
+function reverseBoardArrow(from,to){const t=boardArrowLabel(from,to);return boardArrowChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])];if(t)b.arrowLabels={...(b.arrowLabels||{}),[from]:t}})}
+function boardArrowLabel(from,to){const t=itemById(db,from)?.arrowLabels?.[to];return typeof t==='string'?t:''}
+function setBoardArrowLabel(from,to,text){
+ const t=String(text||'').replace(/\s+/g,' ').trim().slice(0,200);if(t===boardArrowLabel(from,to))return false;
+ return boardArrowChange(from,to,a=>{const m={...(a.arrowLabels||{})};if(t)m[to]=t;else delete m[to];a.arrowLabels=m});
+}
+function editBoardArrowLabel(from,to){
+ boardAskName(boardArrowLabel(from,to)?'Arrow text':'Add text to the arrow','Save',boardArrowLabel(from,to),t=>setBoardArrowLabel(from,to,t),{allowEmpty:true});
+}
+// Moves one end of an arrow to another card (its text goes with it); one Undo step.
+function moveBoardArrowEnd(from,to,end,card){
+ const nf=end==='from'?card:from,nt=end==='to'?card:to;
+ if(nf===nt||(nf===from&&nt===to))return false;
+ if((itemById(db,nf)?.precedes||[]).includes(nt)){toast('That arrow is already there.');return false}
+ const t=boardArrowLabel(from,to),a=itemById(db,from);
+ // A loop is checked without the arrow being moved.
+ const was=a.precedes;a.precedes=(was||[]).filter(x=>x!==to);const loop=orderMakesLoop(nf,nt);a.precedes=was;orderInvalidate();
+ if(loop){toast('That would make a loop.');return false}
+ if(editorIsOpen())syncModelFromRich();
+ checkpoint();
+ a.precedes=(a.precedes||[]).filter(x=>x!==to);if(a.arrowLabels)delete a.arrowLabels[to];
+ const f=itemById(db,nf),g=itemById(db,nt);f.precedes=[...(f.precedes||[]),nt];g.precedes=(g.precedes||[]).filter(x=>x!==nf);
+ if(t)f.arrowLabels={...(f.arrowLabels||{}),[nt]:t};
+ for(const x of [a,f,g]){if(Array.isArray(x.precedes)&&!x.precedes.length)delete x.precedes;if(x.arrowLabels&&!Object.keys(x.arrowLabels).length)delete x.arrowLabels;touch(db,x)}
+ boardSelectedArrow=nf+BOARD_SEP+nt;orderInvalidate();render();return true;
+}
 let boardSelectedArrow=null;
 
 // ---- Stretching: which axes a card can be stretched along ----
@@ -145,14 +175,14 @@ function setBoardAxes(next){changeActiveView(v=>{Object.assign(v,next)})}
 function boardAxisList(){
  const out=[...BOARD_BUILTIN_AXES];
  for(const f of boardFields()){
-   if(f.type==='date')out.push(['f:'+f.id+':week',f.name+' · week'],['f:'+f.id+':month',f.name+' · month']);
+   if(f.type==='date')out.push(['f:'+f.id+':day',f.name+' · day'],['f:'+f.id+':week',f.name+' · week'],['f:'+f.id+':month',f.name+' · month']);
    else out.push(['f:'+f.id,f.name]);
  }
  return out;
 }
 const boardAxisField=axis=>/^f:/.test(axis||'')?boardField(axis.split(':')[1]):null;
 const boardAxisProp=axis=>axis==='none'?null:boardAxisField(axis)?'f_'+boardAxisField(axis).id:BOARD_BUILTIN_PROP[axis]??null;
-const boardBin=axis=>/month$/.test(axis)?'month':'week';
+const boardBin=axis=>/month$/.test(axis)?'month':/day$/.test(axis)?'day':'week';
 const boardIsDateAxis=axis=>/^(scheduled|due)-/.test(axis)||boardAxisField(axis)?.type==='date';
 
 // ---- Which board ----
@@ -230,7 +260,12 @@ function boardDocFor(items,axes,show=[],positions={}){
    const end=Q.shiftDate(b,Q.binStart(b,last>now?last:now),1);
    // The current week is added at the start too when it is close (an old card shouldn't add months of rows).
    const start=now<first&&boardBinsBetween(b,now,first)<=8?Q.binStart(b,now):Q.binStart(b,first);
-   for(const d of [start,end])rooms.push({pid,d});
+   if(b==='day'){
+     // Days have no timeline of their own on a board: every day in between gets a room card (up to a year),
+     // weekends only when they are shown in YTNH (or a card is on one).
+     let last=end;while(weekendsHidden()&&isWeekendDateString(last))last=Q.shiftDate('day',last,1); // room past the last card on a shown day
+     for(let d=start,n=0;d<=last&&n<370;d=Q.shiftDate('day',d,1),n++)if(!weekendsHidden()||!isWeekendDateString(d)||keys.includes(d))rooms.push({pid,d});
+   }else for(const d of [start,end])rooms.push({pid,d});
  }
  rooms.forEach((r,i)=>{
    const values={title:'',...base,'todo-scheduled':'','todo-due':''};
@@ -248,6 +283,21 @@ function boardDocFor(items,axes,show=[],positions={}){
 }
 
 // ---- Drawing ----
+// The desktop app's security policy drops style="" written into HTML (Tauri adds a style nonce, which turns
+// off 'unsafe-inline'), while styles set from script still apply: the board writes its positions as
+// data-bv-style and copies them into each element's style here.
+// Focus Mode for the Board: the Outline (and the Daily Planner) step aside so the board fills the window.
+// F11 / Ctrl+Cmd+F or the bar's button; Esc or the same key brings them back; leaving the Board ends it.
+let boardFocus=false;
+function boardFocusActive(){return boardFocus&&calendarMode==='board'&&!$('calendarBody').classList.contains('hidden')}
+function setBoardFocus(on){
+ on=!!on&&calendarMode==='board';if(on===boardFocus)return;boardFocus=on;
+ $('layout').classList.toggle('board-focus',on);
+ if(on)window.dailyPlanner?.suspend();
+ const b=document.querySelector('[data-board-full]');if(b){b.setAttribute('aria-pressed',String(on));b.title=(on?'Leave Focus Mode':'Focus Mode: the board fills the window')+' ('+shortcutText(IS_MAC?'Ctrl+Mod+F':'F11')+')'}
+ if(calendarMode==='board')renderCalendar();
+}
+function boardApplyStyles(root){for(const e of root.querySelectorAll('[data-bv-style]')){e.style.cssText=e.dataset.bvStyle;e.removeAttribute('data-bv-style')}}
 function boardCardHtml(item,r,piece,selectedId,show,stretch){
  const todo=item.type==='Todo',state=todo?item.status||'Todo':'',done=state==='Done'||state==='Cancelled';
  const meta=[];
@@ -261,7 +311,7 @@ function boardCardHtml(item,r,piece,selectedId,show,stretch){
  const inside=childrenOf(db,item.id).length;
  const edges=[...(stretch.x?['l','r']:[]),...(stretch.y?['t','b']:[])].map(e=>`<span class="bvEdge ${e}" data-edge="${e}" title="Drag to stretch"></span>`).join('');
  const color=todo?BOARD_STATUS_COLORS[state]||BOARD_STATUS_COLORS.Todo:'var(--line)';
- return `<div class="bvCard${done?' done':''}" role="button" tabindex="-1" data-board-card="${boardEsc(item.id)}" data-piece="${boardEsc(piece)}" data-box="${boardEsc(r.box)}" data-selected="${item.id===selectedId}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;min-height:${r.h}px;--bv-c:${color}">
+ return `<div class="bvCard${done?' done':''}" role="button" tabindex="-1" data-board-card="${boardEsc(item.id)}" data-piece="${boardEsc(piece)}" data-box="${boardEsc(r.box)}" data-selected="${item.id===selectedId}" data-bv-style="left:${r.x}px;top:${r.y}px;width:${r.w}px;min-height:${r.h}px;--bv-c:${color}">
   <div class="bvTitle">${itemMarker(item)}<span>${boardEsc(item.title||'Untitled')}</span></div>
   ${meta.length?`<div class="bvMeta">${meta.join('')}</div>`:''}${fieldLines}
   ${inside?`<button type="button" class="bvInside" data-board-open="${boardEsc(item.id)}" title="Open the board of “${boardEsc(item.title||'Untitled')}”">▸ ${inside} inside</button>`:''}${edges}<span class="bvLink" data-board-link title="Drag to another card: this comes before it"></span></div>`;
@@ -283,7 +333,7 @@ function renderBoardView(w){
  const fields=boardFields();
  const show=`<details class="bvShow"${boardShowOpen?' open':''}><summary>Show${view.show.length?` (${view.show.length})`:''}</summary><div class="bvShowList"><label><input type="checkbox" data-board-arrows${view.arrows?' checked':''}> Arrows</label><hr>${fields.length?fields.map(f=>`<label><input type="checkbox" data-board-show="${boardEsc(f.id)}"${view.show.includes(f.id)?' checked':''}> ${boardEsc(f.name)}</label>`).join(''):'<p>No fields yet.</p>'}<button type="button" data-board-fields>Fields…</button></div></details>`;
  const hint=items.length?'':`<span class="bvHint">Nothing in it yet. Double-click a box to add a card.</span>`;
- const bar=`<div class="bvBar"><nav class="bvPath" aria-label="Board path">${crumbs}</nav>${hint}<span class="bvSpace"></span>${viewSelect}${select('x','Columns')}${select('y','Rows')}${show}</div>`;
+ const bar=`<div class="bvBar"><nav class="bvPath" aria-label="Board path">${crumbs}</nav>${hint}<span class="bvSpace"></span>${viewSelect}${select('x','Columns')}${select('y','Rows')}${show}<button type="button" class="bvFull" data-board-full aria-pressed="${boardFocus}" title="${boardFocus?'Leave Focus Mode':'Focus Mode: the board fills the window'} (${shortcutText(IS_MAC?'Ctrl+Mod+F':'F11')})" aria-label="Focus Mode">${sidebarIcons.focus}</button></div>`;
  const doc=boardDocFor(items,axes,view.show,view.positions),L=BoardLayout,Q=BoardQuery;
  const lay=L.compute(doc,doc.views[0]);boardLastLayout=lay;boardLastDoc=doc;
  const byId=new Map(items.map(x=>[x.id,x])),hd=lay.hdr,parts=[];
@@ -291,36 +341,48 @@ function renderBoardView(w){
  const head=(prop,key)=>{
    if(prop?.type==='checkbox')return key==='true'?prop.name:'Not '+prop.name;
    if(prop?.id==='todo-status'&&key===Q.EMPTY)return 'Notes';
+   // A day reads as YTNH writes days elsewhere: "Thu 17 Dec" (with the year when it isn't this year).
+   if(prop?.type==='date'&&validDate(key)){const d=new Date(key+'T12:00:00'),f=o=>d.toLocaleDateString('en-GB',o);return f({weekday:'short'})+' '+d.getDate()+' '+f({month:'short'})+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'')}
    if(prop?.type==='date')return Q.label(prop,key).replace(/^\(empty\)$/,'No date');
    if(key===Q.EMPTY)return '(none)';
    return prop?.id==='tags'?'#'+key:Q.label(prop,key);
  };
  if(lay.xp){
-   if(hd.colAxisH)parts.push(`<div class="bvAxisName x" style="left:${lay.left}px;top:0;width:${lay.width-lay.left}px;height:${hd.colAxisH}px">${boardEsc(lay.xp.name)}</div>`);
-   for(const col of lay.cols){const dot=lay.xp.id==='todo-status'&&BOARD_STATUS_COLORS[col.key]?`<span class="bvDot" style="--bv-c:${BOARD_STATUS_COLORS[col.key]}"></span>`:'';
-     parts.push(`<div class="bvHead col${col.key===Q.todayKey(lay.xp)?' today':''}" style="left:${col.x}px;top:${hd.colAxisH}px;width:${col.w}px;height:${hd.colHeadH}px">${dot}<span>${boardEsc(head(lay.xp,col.key))}</span><span class="bvCount">${count(lay.xp,col.key,'x')}</span></div>`)}
+   if(hd.colAxisH)parts.push(`<div class="bvAxisName x" data-bv-style="left:${lay.left}px;top:0;width:${lay.width-lay.left}px;height:${hd.colAxisH}px">${boardEsc(lay.xp.name)}</div>`);
+   for(const col of lay.cols){const dot=lay.xp.id==='todo-status'&&BOARD_STATUS_COLORS[col.key]?`<span class="bvDot" data-bv-style="--bv-c:${BOARD_STATUS_COLORS[col.key]}"></span>`:'';
+     parts.push(`<div class="bvHead col${col.key===Q.todayKey(lay.xp)?' today':''}" data-bv-style="left:${col.x}px;top:${hd.colAxisH}px;width:${col.w}px;height:${hd.colHeadH}px">${dot}<span>${boardEsc(head(lay.xp,col.key))}</span><span class="bvCount">${count(lay.xp,col.key,'x')}</span></div>`)}
  }
  if(lay.yp){
-   if(hd.rowAxisW)parts.push(`<div class="bvAxisName y" style="left:0;top:${lay.top}px;width:${hd.rowAxisW}px;height:${lay.height-lay.top}px"><span>${boardEsc(lay.yp.name)}</span></div>`);
-   for(const row of lay.rows)parts.push(`<div class="bvHead row${row.key===Q.todayKey(lay.yp)?' today':''}" style="left:${hd.rowAxisW}px;top:${row.y}px;width:${hd.rowHeadW}px;height:${row.h}px"><span>${boardEsc(head(lay.yp,row.key))}</span><span class="bvCount">${count(lay.yp,row.key,'y')}</span></div>`);
+   if(hd.rowAxisW)parts.push(`<div class="bvAxisName y" data-bv-style="left:0;top:${lay.top}px;width:${hd.rowAxisW}px;height:${lay.height-lay.top}px"><span>${boardEsc(lay.yp.name)}</span></div>`);
+   for(const row of lay.rows)parts.push(`<div class="bvHead row${row.key===Q.todayKey(lay.yp)?' today':''}" data-bv-style="left:${hd.rowAxisW}px;top:${row.y}px;width:${hd.rowHeadW}px;height:${row.h}px"><span>${boardEsc(head(lay.yp,row.key))}</span><span class="bvCount">${count(lay.yp,row.key,'y')}</span></div>`);
  }
- for(const b of lay.boxes.values())parts.push(`<div class="bvBox" data-board-box="${boardEsc(b.key)}" title="Double-click to add a card here" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"></div>`);
+ for(const b of lay.boxes.values())parts.push(`<div class="bvBox" data-board-box="${boardEsc(b.key)}" title="Double-click to add a card here" data-bv-style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"></div>`);
  const stretch={x:!!lay.xp&&boardStretchable(axes.x),y:!!lay.yp&&boardStretchable(axes.y)};
  // Arrows run in the gaps between cards, under them, so a card's edges and handles stay easy to grab.
  if(view.arrows)parts.push(boardArrowsSvg(lay,boardArrowsAmong(items.map(i=>i.id))));
  for(const [piece,r] of lay.cards){const it=byId.get(boardItemIdOf(r.card));if(it)parts.push(boardCardHtml(it,r,piece,selected,view.show,stretch))}
- w.innerHTML=`${bar}<div class="bvCanvas" style="width:${lay.width+24}px;height:${lay.height+24}px">${parts.join('')}</div>`;
+ w.innerHTML=`${bar}<div class="bvCanvas" data-bv-style="width:${lay.width+24}px;height:${lay.height+24}px">${parts.join('')}</div>`;
+ boardApplyStyles(w);renderBoardPanel();
 }
 
 // Arrows routed by Board's own router (around cards, along the gaps), over the cards.
+// The point halfway along a route (where an arrow's text goes).
+function boardPathMiddle(p){
+ const len=[];let total=0;for(let i=1;i<p.length;i++){const l=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);len.push(l);total+=l}
+ let left=total/2;for(let i=1;i<p.length;i++){if(left<=len[i-1]){const t=len[i-1]?left/len[i-1]:0;return {x:Math.round(p[i-1].x+(p[i].x-p[i-1].x)*t),y:Math.round(p[i-1].y+(p[i].y-p[i-1].y)*t)}}left-=len[i-1]}
+ return p[0];
+}
 function boardArrowsSvg(lay,conns){
  if(!conns.length)return '';
  const R=BoardRouter,{routes}=R.route(lay,conns);
  const out=routes.map(rt=>{
    const key=rt.from+BOARD_SEP+rt.to,sel=key===boardSelectedArrow,d=R.pathD(rt.points);
    const lines=R.runs(rt).map((run,i,all)=>{const pd=R.pathD(rt.points.slice(run.from,run.to+1));return `<path class="bvArrowLine${run.crossing?' crossing':''}" d="${pd}"${i===all.length-1?' marker-end="url(#bvArrowHead)"':''}/>`}).join('');
-   const a=itemById(db,rt.from),b=itemById(db,rt.to);
-   return `<g class="bvArrow${sel?' selected':''}" data-arrow="${boardEsc(key)}" tabindex="-1" role="button" aria-label="${boardEsc((a?.title||'Untitled')+' comes before '+(b?.title||'Untitled'))}"><path class="bvArrowHit" d="${d}"/>${lines}</g>`;
+   const a=itemById(db,rt.from),b=itemById(db,rt.to),text=boardArrowLabel(rt.from,rt.to);
+   const p=rt.points,mid=boardPathMiddle(p),[s,e]=[p[0],p[p.length-1]];
+   const label=text?`<text class="bvArrowText" x="${mid.x}" y="${mid.y}" text-anchor="middle" dominant-baseline="central">${boardEsc(text)}</text>`:'';
+   const ends=`<circle class="bvArrowEnd" data-arrow-end="from" cx="${s.x}" cy="${s.y}" r="5"><title>Drag to another card</title></circle><circle class="bvArrowEnd" data-arrow-end="to" cx="${e.x}" cy="${e.y}" r="5"><title>Drag to another card</title></circle>`;
+   return `<g class="bvArrow${sel?' selected':''}" data-arrow="${boardEsc(key)}" tabindex="-1" role="button" aria-label="${boardEsc((a?.title||'Untitled')+' comes before '+(b?.title||'Untitled')+(text?': '+text:''))}"><path class="bvArrowHit" d="${d}"/>${lines}${label}${ends}</g>`;
  }).join('');
  return `<svg class="bvArrows" width="${lay.width}" height="${lay.height}"><defs><marker id="bvArrowHead" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z"/></marker></defs>${out}</svg>`;
 }
@@ -332,6 +394,7 @@ function boardArrowsSvg(lay,conns){
 function boardBinsBetween(bin,a,b){
  const Q=BoardQuery;
  if(bin==='week')return Math.round((new Date(Q.binStart('week',b)+'T12:00:00')-new Date(Q.binStart('week',a)+'T12:00:00'))/(7*864e5));
+ if(bin==='day')return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
  const [ya,ma]=a.split('-').map(Number),[yb,mb]=b.split('-').map(Number);return (yb*12+mb)-(ya*12+ma);
 }
 // A single date moved from bin a to bin b (from no date: the start, or for a deadline the end, of b).
@@ -554,15 +617,41 @@ function boardStartLink(e,card){
  const esc=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();end(null)}};
  addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('keydown',esc,true);
 }
+// Dragging a selected arrow's end handle to another card moves that end there.
+function boardStartArrowEnd(e,key,end){
+ const w=$('calendarBody'),canvas=w.querySelector('.bvCanvas'),lay=boardLastLayout;if(!canvas||!lay)return;
+ const [from,to]=key.split(BOARD_SEP),g=w.querySelector(`[data-arrow="${CSS.escape(key)}"]`);
+ const fixed=g?.querySelector(`[data-arrow-end="${end==='from'?'to':'from'}"]`);if(!fixed)return;
+ const fx=+fixed.getAttribute('cx'),fy=+fixed.getAttribute('cy');let target=null,moved=false;
+ const line=document.createElementNS('http://www.w3.org/2000/svg','svg');line.setAttribute('class','bvLinkDraw');line.setAttribute('width',lay.width);line.setAttribute('height',lay.height);
+ line.innerHTML=`<path d="M${fx},${fy}L${fx},${fy}"${end==='to'?' marker-end':' marker-start'}="url(#bvArrowHeadMove)"/><defs><marker id="bvArrowHeadMove" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z"/></marker></defs>`;
+ const mark=t=>{canvas.querySelectorAll('.bvLinkTarget').forEach(c=>c.classList.remove('bvLinkTarget'));t?.classList.add('bvLinkTarget')};
+ const move=ev=>{
+   if(!moved){moved=true;canvas.append(line);g?.classList.add('moving');document.body.classList.add('bvDragging')}
+   const cr=canvas.getBoundingClientRect(),x=ev.clientX-cr.left,y=ev.clientY-cr.top;
+   line.firstChild.setAttribute('d',end==='to'?`M${fx},${fy}L${x},${y}`:`M${x},${y}L${fx},${fy}`);
+   const t=document.elementFromPoint(ev.clientX,ev.clientY)?.closest?.('[data-board-card]');
+   const id=t&&boardItemIdOf(t.dataset.boardCard);target=t&&id!==(end==='from'?to:from)?t:null;mark(target);
+ };
+ const finish=ev=>{
+   removeEventListener('pointermove',move);removeEventListener('pointerup',finish);removeEventListener('keydown',esc,true);
+   line.remove();mark(null);g?.classList.remove('moving');document.body.classList.remove('bvDragging');
+   if(!moved)return;
+   w.dataset.boardDragged='1';setTimeout(()=>delete w.dataset.boardDragged,0);
+   if(ev&&target)moveBoardArrowEnd(from,to,end,boardItemIdOf(target.dataset.boardCard));
+ };
+ const esc=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();finish(null)}};
+ addEventListener('pointermove',move);addEventListener('pointerup',finish);addEventListener('keydown',esc,true);
+}
 function paintBoardArrows(){$('calendarBody').querySelectorAll('[data-arrow]').forEach(g=>g.classList.toggle('selected',g.dataset.arrow===boardSelectedArrow))}
 function boardArrowMenu(e,key,returnFocus){
  const [from,to]=key.split(BOARD_SEP);
- DailyPlanner.popup(e.clientX,e.clientY,[['Reverse arrow',()=>reverseBoardArrow(from,to)],'-',['Delete arrow',()=>{boardSelectedArrow=null;removeBoardArrow(from,to)},{danger:true}]],returnFocus);
+ DailyPlanner.popup(e.clientX,e.clientY,[[boardArrowLabel(from,to)?'Edit text…':'Add text…',()=>editBoardArrowLabel(from,to)],['Reverse arrow',()=>reverseBoardArrow(from,to)],'-',['Delete arrow',()=>{boardSelectedArrow=null;removeBoardArrow(from,to)},{danger:true}]],returnFocus);
 }
 
 // ---- Views: new, rename, delete; what cards show ----
-function boardAskName(title,label,value,fn){
- modal(title,'',label,()=>{const v=$('boardNameInput')?.value.trim();if(v)fn(v)});
+function boardAskName(title,label,value,fn,{allowEmpty=false}={}){
+ modal(title,'',label,()=>{const v=$('boardNameInput')?.value.trim();if(v||allowEmpty)fn(v)});
  $('modalExtra').innerHTML=`<input id="boardNameInput" class="field" aria-label="Name" value="${boardEsc(value)}">`;
  const input=$('boardNameInput');input.focus();input.select();
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('modalOK').click()}};
@@ -641,25 +730,12 @@ function openBoardValuesDialog(item){
 function renderBoardFieldsSection(item){
  const host=document.querySelector('#editor .editorOptions');if(!host)return;
  let sec=$('boardFieldsBox');
- const arrows=item&&boardArrowsEditor(item);
+ const arrows=item&&orderPropertiesEditor(item);
  if(!item||(!boardFields().length&&!arrows)){sec?.remove();return}
  if(!sec){sec=document.createElement('div');sec.id='boardFieldsBox';sec.className='boardFieldsBox';host.append(sec)}
  sec.innerHTML='';
  if(boardFields().length){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Board fields</div>');sec.append(boardValuesEditor(item))}
- if(arrows){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Arrows</div>');sec.append(arrows)}
-}
-// The items this one comes before and after (arrows on a board); ✕ removes an arrow.
-function boardArrowsEditor(item){
- const before=(item.precedes||[]).map(id=>itemById(db,id)).filter(x=>x&&!x.archived),after=db.items.filter(x=>!x.archived&&(x.precedes||[]).includes(item.id));
- if(!before.length&&!after.length)return null;
- const box=document.createElement('div');box.className='bvArrowList';
- const row=(label,other,from,to)=>`<div class="bvArrowRow"><span class="bvArrowWord">${label}</span><button type="button" class="bvArrowItem" data-open-item="${boardEsc(other.id)}">${itemMarker(other)}<span>${boardEsc(other.title||'Untitled')}</span></button><button type="button" class="bvArrowRemove" data-unlink="${boardEsc(from+BOARD_SEP+to)}" aria-label="Remove the arrow" title="Remove the arrow">✕</button></div>`;
- box.innerHTML=after.map(o=>row('After',o,o.id,item.id)).join('')+before.map(o=>row('Before',o,item.id,o.id)).join('');
- box.onclick=e=>{
-   const open=e.target.closest('[data-open-item]');if(open){openSelectedInFullEditor(open.dataset.openItem);return}
-   const un=e.target.closest('[data-unlink]');if(un){const [a,b]=un.dataset.unlink.split(BOARD_SEP);removeBoardArrow(a,b);if(editorIsOpen())renderBoardFieldsSection(itemById(db,selected))}
- };
- return box;
+ if(arrows){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Order</div>');sec.append(arrows)}
 }
 
 // ---- Events (one set of listeners) ----
@@ -668,6 +744,8 @@ function boardViewEvents(){
  const cardOf=e=>calendarMode==='board'?e.target.closest?.('[data-board-card]'):null;
  w.addEventListener('pointerdown',e=>{
    if(calendarMode!=='board'||e.button!==0||e.target.closest('button,select,input,summary,label'))return;
+   const endHandle=e.target.closest?.('[data-arrow-end]');
+   if(endHandle){e.preventDefault();e.stopPropagation();boardStartArrowEnd(e,endHandle.closest('[data-arrow]').dataset.arrow,endHandle.dataset.arrowEnd);return}
    const arrow=e.target.closest?.('[data-arrow]');
    if(arrow){e.preventDefault();boardSelectedArrow=arrow.dataset.arrow;paintBoardArrows();arrow.focus({preventScroll:true});activePane='calendar';return}
    if(boardSelectedArrow){boardSelectedArrow=null;paintBoardArrows()}
@@ -678,6 +756,7 @@ function boardViewEvents(){
  w.addEventListener('click',e=>{
    if(calendarMode!=='board'||w.dataset.boardDragged)return;
    if(e.target.closest?.('[data-board-fields]')){e.preventDefault();boardShowOpen=false;w.querySelector('.bvShow[open]')?.removeAttribute('open');openBoardFieldsDialog();return}
+   if(e.target.closest?.('[data-board-full]')){e.stopPropagation();setBoardFocus(!boardFocus);return}
    const open=e.target.closest?.('[data-board-open]');if(open){e.stopPropagation();openBoardOf(open.dataset.boardOpen);return}
    const card=cardOf(e);if(!card)return;e.stopPropagation();
    selectAndReveal(card.dataset.boardCard);paintBoardSelection();
@@ -689,6 +768,7 @@ function boardViewEvents(){
  document.addEventListener('keydown',e=>{if(boardShowOpen&&e.key==='Escape'&&w.querySelector('.bvShow[open]')){e.preventDefault();e.stopPropagation();closeShow()}},true);
  w.addEventListener('dblclick',e=>{
    if(calendarMode!=='board'||e.target.closest('[data-board-open],.bvNew'))return;
+   const arrow=e.target.closest?.('[data-arrow]');if(arrow){e.stopPropagation();const [a,b]=arrow.dataset.arrow.split(BOARD_SEP);editBoardArrowLabel(a,b);return}
    const card=cardOf(e);if(card){e.stopPropagation();openSelectedInFullEditor(card.dataset.boardCard);return}
    const box=e.target.closest?.('[data-board-box]');if(box){e.stopPropagation();boardNewCardInput(box)}
  });
@@ -698,7 +778,22 @@ function boardViewEvents(){
    if(arrow){
      if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();e.stopPropagation();const [a,b]=arrow.dataset.arrow.split(BOARD_SEP);boardSelectedArrow=null;removeBoardArrow(a,b)}
      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();boardSelectedArrow=null;paintBoardArrows()}
+     else if(e.key==='Enter'||e.key==='F2'){e.preventDefault();e.stopPropagation();const [a,b]=arrow.dataset.arrow.split(BOARD_SEP);editBoardArrowLabel(a,b)}
      return;
+   }
+   // Ctrl/Cmd+Down opens the board inside the selected card; Ctrl/Cmd+Up goes up to the board outside, with the
+   // card you came from selected (as in the Boards app).
+   if(calendarMode==='board'&&(e.key==='ArrowUp'||e.key==='ArrowDown')&&(IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey){
+     e.preventDefault();e.stopPropagation();if(e.repeat)return;
+     if(e.key==='ArrowDown'){
+       const c=cardOf(e)||w.querySelector(`[data-board-card="${CSS.escape(selected||'')}"]`),it=c&&itemById(db,boardItemIdOf(c.dataset.boardCard));
+       if(!it)return toast('Select a card first.');
+       openBoardOf(it.id);boardFocusFirstCard();return;
+     }
+     const cur=boardViewItem();if(!cur)return toast('This is the top level.');
+     let up=cur.parentId||'';while(up&&itemById(db,up)?.heading)up=itemById(db,up).parentId||'';
+     openBoardOf(up);selected=cur.id;paintBoardSelection();revealOutlineItem(cur.id);
+     w.querySelector(`[data-board-card="${CSS.escape(cur.id)}"]`)?.focus({preventScroll:false});return;
    }
    const card=cardOf(e);if(!card)return;const item=itemById(db,card.dataset.boardCard);if(!item)return;
    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey||e.code==='Space'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
@@ -716,7 +811,7 @@ function boardViewEvents(){
    const show=e.target.closest?.('[data-board-show]');if(show){boardShowOpen=true;const id=show.dataset.boardShow,on=show.checked;changeActiveView(v=>{const list=(v.show||[]).filter(x=>x!==id);v.show=on?[...list,id]:list})}
  });
 }
-function paintBoardSelection(){$('calendarBody').querySelectorAll('[data-board-card]').forEach(c=>c.dataset.selected=String(c.dataset.boardCard===selected))}
+function paintBoardSelection(){$('calendarBody').querySelectorAll('[data-board-card]').forEach(c=>c.dataset.selected=String(c.dataset.boardCard===selected));renderBoardPanel()}
 
 // A new selection opens that item's board, unless it is one of the cards on the board (only when the Board view shows).
 function boardViewFollowSelection(){
@@ -727,4 +822,113 @@ function boardViewFollowSelection(){
  renderCalendarContents();updateCalendarPeriodTitle();
 }
 // Entering the Board view starts at the selected item's board.
+// After opening a board from the keyboard the focus stays on the board: on its first card, or the board itself.
+function boardFocusFirstCard(){const w=$('calendarBody'),c=w.querySelector('[data-board-card]');(c||w).focus({preventScroll:true})}
 function enterBoardView(){boardViewId=null;boardViewEvents()}
+
+// ---- The panel beside the board ----
+// The sidebar button (and Mod+Shift+D, Mod+\) on the board opens a panel beside it with the selected card's
+// properties: title, status, dates, tags, board fields and order. Each change is its own Undo step; it never
+// goes through the editor, which isn't open while the board is shown.
+const BOARD_PANEL_KEY='ytnh-board-panel';
+let boardPanelOpen=(()=>{try{return localStorage.getItem(BOARD_PANEL_KEY)==='true'}catch{return false}})();
+function boardPanelShown(){return boardPanelOpen&&calendarMode==='board'&&!$('calendarBody')?.classList.contains('hidden')}
+function setBoardPanel(on){
+ boardPanelOpen=!!on;try{localStorage.setItem(BOARD_PANEL_KEY,String(boardPanelOpen))}catch{}
+ if(boardPanelOpen)window.dailyPlanner?.suspend();
+ renderBoardPanel();
+ if(boardPanelOpen)queueMicrotask(()=>$('boardPanel')?.querySelector('input,select,button')?.focus({preventScroll:true}));
+}
+function boardPanelToggleLabel(){
+ const t=$('plannerToggle');if(!t)return;
+ if(calendarMode==='board'){const on=boardPanelShown();t.title=(on?'Hide':'Show')+' the card panel';t.setAttribute('aria-pressed',String(on))}
+ else{const on=!$('dailyPlanner')?.hidden&&!!$('dailyPlanner');t.title=on?'Hide Daily Planner':'Show Daily Planner';t.setAttribute('aria-pressed',String(on))}
+ t.setAttribute('aria-label',t.title);t.dataset.tip=t.title;t.removeAttribute('title'); // the toolbar's own tooltip shows it
+}
+function boardPanelChange(item,fn){
+ if(editorIsOpen())syncModelFromRich();
+ checkpoint();fn(item);touch(db,item);render();
+}
+function boardPanelSignature(item){return JSON.stringify([item?.id,item,db?.updatedAt,boardFields().length])}
+function renderBoardPanel(){
+ const body=$('calendarBody');if(!body)return;
+ let p=$('boardPanel');
+ const shown=boardPanelShown();
+ $('layout').classList.toggle('board-panel',shown);boardPanelToggleLabel();
+ if(!shown){if(p){p.hidden=true;p.dataset.sig=''}return}
+ if(!p){p=document.createElement('aside');p.id='boardPanel';p.className='boardPanel';p.setAttribute('aria-label','Card');body.after(p);boardPanelEvents(p)}
+ p.hidden=false;p.style.top=body.offsetTop+'px';
+ const item=selected&&itemById(db,selected)&&!itemById(db,selected).archived?itemById(db,selected):null;
+ // Typing in the panel isn't interrupted by a redraw that changes nothing it shows.
+ const sig=boardPanelSignature(item);if(p.dataset.sig===sig&&p.contains(document.activeElement))return;p.dataset.sig=sig;
+ p.innerHTML='';
+ const head=document.createElement('div');head.className='bpHead';
+ head.innerHTML=`<span class="bpHeading">Card</span><button type="button" class="bpClose" data-bp-close aria-label="Close the card panel" title="Close">✕</button>`;
+ p.append(head);
+ if(!item){p.insertAdjacentHTML('beforeend','<p class="bpEmpty">Select a card to see its properties here.</p>');return}
+ const todo=item.type==='Todo',sec=(label,el)=>{const s=document.createElement('section');s.className='bpSection';s.innerHTML=`<div class="bpLabel">${boardEsc(label)}</div>`;if(typeof el==='string')s.insertAdjacentHTML('beforeend',el);else if(el)s.append(el);p.append(s);return s};
+ sec('Title',`<div class="bpTitleRow">${itemMarker(item)}<input class="field bpTitle" data-bp="title" aria-label="Title" value="${boardEsc(item.title||'')}" placeholder="Untitled"></div>`);
+ const actions=document.createElement('div');actions.className='bpActions';
+ const kids=childrenOf(db,item.id).length;
+ actions.innerHTML=`<button type="button" data-bp-open-editor>Open in editor</button>${kids?`<button type="button" data-board-open="${boardEsc(item.id)}">▸ ${kids} inside</button>`:''}`;
+ p.append(actions);
+ if(todo)sec('Status',`<select class="field" data-bp="status" aria-label="Status">${TODO_STATUSES.map(s=>`<option${(item.status||'Todo')===s?' selected':''}>${boardEsc(s)}</option>`).join('')}</select>`);
+ if(isRecurringTodo(item))sec('Scheduled','<p class="bpNote">Repeats. Change its dates in the editor.</p>');
+ else{
+   const dates=(item.scheduledDates||[]).filter(validDate).sort();
+   sec('Scheduled',`<div class="bpChips">${dates.map(d=>`<span class="bpChip">${boardEsc(displayDay(d))}<button type="button" data-bp-unschedule="${d}" aria-label="Remove ${boardEsc(displayDay(d))}">✕</button></span>`).join('')}<button type="button" class="bpAdd" data-bp-schedule>+ Date</button></div>`);
+ }
+ if(canHaveDueDate(item)){
+   const due=validDate(item.dueDate)?item.dueDate:'';
+   sec('Due',`<div class="bpChips">${due?`<span class="bpChip${!['Done','Cancelled'].includes(item.status)&&due<today()?' late':''}">⚑ ${boardEsc(displayDay(due))}<button type="button" data-bp-undue aria-label="Remove the due date">✕</button></span>`:''}<button type="button" class="bpAdd" data-bp-due>${due?'Change':'+ Due date'}</button></div>`);
+ }
+ const own=normalizeTagList(item.explicitTags||[]),inline=ownTags(item).filter(t=>!own.includes(t));
+ sec('Tags',`<div class="bpChips">${own.map(t=>`<span class="bpChip">#${boardEsc(t)}<button type="button" data-bp-untag="${boardEsc(t)}" aria-label="Remove #${boardEsc(t)}">✕</button></span>`).join('')}${inline.map(t=>`<span class="bpChip inline" title="Written in the text">#${boardEsc(t)}</span>`).join('')}<input class="field bpTagInput" data-bp="tag" aria-label="Add tag" placeholder="Add tag"></div>`);
+ if(boardFields().length)sec('Board fields',boardValuesEditor(item));
+ const order=orderPropertiesEditor(item);if(order)sec('Order',order);
+}
+function boardPanelEvents(p){
+ const item=()=>selected&&itemById(db,selected);
+ p.addEventListener('click',e=>{
+   const it=item(),b=e.target.closest('button');if(!b)return;
+   if(b.matches('[data-bp-close]')){setBoardPanel(false);$('calendarBody').focus({preventScroll:true});return}
+   if(!it)return;
+   if(b.matches('[data-bp-open-editor]')){openSelectedInFullEditor(it.id);return}
+   if(b.matches('[data-board-open]')){openBoardOf(b.dataset.boardOpen);return}
+   if(b.dataset.bpUnschedule){const d=b.dataset.bpUnschedule;boardPanelChange(it,x=>{x.scheduledDates=(x.scheduledDates||[]).filter(y=>y!==d)});return}
+   if(b.matches('[data-bp-undue]')){setDueDates([it.id],null);return}
+   if(b.dataset.bpUntag){const t=b.dataset.bpUntag;boardPanelChange(it,x=>{x.explicitTags=normalizeTagList(x.explicitTags||[]).filter(y=>y!==t)});return}
+   if(b.matches('[data-bp-schedule],[data-bp-due]')){
+     const due=b.matches('[data-bp-due]');
+     datePickerPopup({value:due?it.dueDate||today():today(),anchorRect:()=>b.getBoundingClientRect(),label:due?'Due date':'Add a scheduled date',onPick:d=>{
+       if(due)setDueDates([it.id],d);
+       else if(!(it.scheduledDates||[]).includes(d))boardPanelChange(it,x=>{x.scheduledDates=[...(x.scheduledDates||[]),d].sort()});
+     }});
+   }
+ });
+ p.addEventListener('change',e=>{
+   const it=item();if(!it)return;const k=e.target.dataset.bp;
+   if(k==='title'){const v=e.target.value.trim();if(v!==(it.title||''))boardPanelChange(it,x=>{x.title=v})}
+   else if(k==='status'&&e.target.value!==(it.status||'Todo')){const v=e.target.value;if(editorIsOpen())syncModelFromRich();checkpoint();setItemCompletionStatus(it,v);touch(db,it);cancelCompletionGrace(it.id);render()}
+ });
+ p.addEventListener('keydown',e=>{
+   const it=item();if(!it)return;
+   if(e.target.dataset.bp==='title'&&e.key==='Enter'){e.preventDefault();e.target.blur()}
+   if(e.target.dataset.bp==='title'&&e.key==='Escape'){e.preventDefault();e.stopPropagation();e.target.value=it.title||'';e.target.blur()}
+   if(e.target.dataset.bp==='tag'&&e.key==='Enter'){
+     e.preventDefault();const add=normalizeTagList(e.target.value.split(',')),own=normalizeTagList(it.explicitTags||[]);
+     const next=[...new Set([...own,...add])];if(next.length!==own.length)boardPanelChange(it,x=>{x.explicitTags=next});
+     queueMicrotask(()=>$('boardPanel')?.querySelector('[data-bp="tag"]')?.focus());
+   }
+ });
+}
+// On the board the sidebar button opens this panel instead of the Daily Planner.
+document.addEventListener('click',e=>{
+ if(!e.target.closest?.('#plannerToggle')||calendarMode!=='board'||$('calendarBody')?.classList.contains('hidden'))return;
+ e.preventDefault();e.stopImmediatePropagation();setBoardPanel(!boardPanelShown());
+},true);
+document.addEventListener('keydown',e=>{
+ if(e.code!=='Backslash'||e.shiftKey||e.altKey||!(IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)||!boardPanelReachable()||isTextEntry(e.target))return;
+ e.preventDefault();e.stopImmediatePropagation();setBoardPanel(!boardPanelShown());
+},true);
+function boardPanelReachable(){return calendarMode==='board'&&!$('calendarBody')?.classList.contains('hidden')&&!$('modalbg')?.classList.contains('open')}
