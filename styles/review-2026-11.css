@@ -747,3 +747,14 @@ body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
 .bvArrowItem:hover{background:var(--soft)}
 .bvArrowRemove{border:0;background:none;color:var(--muted);cursor:pointer}
 .bvMore{color:var(--muted)}
+/* Outline marker for a Todo that is written inside a note: quiet until hovered; the style is chosen in Settings. */
+.outlineIcons .inlineTodoIndicator{display:inline-flex;align-items:center;justify-content:center;min-width:14px;height:16px;padding:0 1px;border:0;border-radius:3px;background:transparent;color:var(--muted);opacity:.7;font-size:12px;line-height:1;cursor:pointer}
+.outlineIcons .inlineTodoIndicator:hover,.outlineIcons .inlineTodoIndicator:focus-visible{opacity:1;color:var(--accent);background:var(--soft)}
+.outlineIcons .inlineTodoIndicator[data-marker="dot"]::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
+.outlineIcons .inlineTodoIndicator[data-marker="dot"]{color:var(--accent);opacity:.55}
+.outlineIcons .inlineTodoIndicator svg{width:12px;height:12px;display:block}
+/* The Todo shown in the editor gets the same tint flash as a row shown in the Outline. */
+@keyframes inlineRevealFlash{0%,35%{background-color:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}100%{background-color:transparent;box-shadow:0 0 0 2px transparent}}
+#richEditor .inlineTodo.inlineRevealFlash{border-radius:3px;animation:inlineRevealFlash 2s ease-out}
+@media (prefers-reduced-motion:reduce){#richEditor .inlineTodo.inlineRevealFlash{animation:none;background-color:color-mix(in srgb,var(--accent) 22%,transparent)}}
+html.no-motion #richEditor .inlineTodo.inlineRevealFlash{animation:none;background-color:color-mix(in srgb,var(--accent) 22%,transparent)}

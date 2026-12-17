@@ -392,7 +392,7 @@ function unwrapHeadingChildren(h){
  const at=childrenOf(db,h.parentId||null).findIndex(x=>x.id===h.id)+1;
  delete h.heading;kids.forEach((x,n)=>moveItem(db,x.id,h.parentId||null,at+n));
 }
-function renderOutlineTree(){const navigationSessions=upcomingItemSessions();locationIndex=null;queueMicrotask(updateOutlinePaneMarker);refreshInlineTodos();paintTargetSelection();
+function renderOutlineTree(){invalidateInlineHosts();const navigationSessions=upcomingItemSessions();locationIndex=null;queueMicrotask(updateOutlinePaneMarker);refreshInlineTodos();paintTargetSelection();
  updateBranchZoomBar();
  const previousScrollTop=$("tree").scrollTop;
  rememberFocusedItem();
@@ -434,7 +434,7 @@ function renderOutlineTree(){const navigationSessions=upcomingItemSessions();loc
    // Only children that would actually be shown (filters, hidden weekends/recurring items, search) earn an arrow.
    const shownKids=(filtering||graph)&&match&&!grouped?ks.filter(k=>match.locations?match.locations.has(k.id):match.has((k.item||k).id)):ks;
    const showArrow=hasDisclosureChild(shownKids),groupArrow=heading&&(!ks.length||showArrow);
-   const icons='';
+   const icons=inlineTodoOutlineMarker(i);
    const metadata=[
      isMilestone(i)?`<span class="outlineMilestone" aria-label="Milestone ${esc(weekLabel(i.milestone.targetWeek))}">${esc(weekLabel(i.milestone.targetWeek))}</span>`:'',
      i.type==='Todo'&&i.target?`<span class="outlineTarget" aria-label="Target ${esc(i.target.startMonth)} to ${esc(i.target.endMonth)}">${outlineTargetRange(i.target)}</span>`:'',
@@ -520,7 +520,7 @@ function patchOutlineRow(id){
 // The Calendar only shows items with dates, recurrence, a target or a milestone.
 function onCalendar(item){return !!(item&&((item.scheduledDates||[]).length||isRecurringTodo(item)||item.target||isMilestone(item)))}
 function patchRenderFinish(ids){window.dailyPlanner?.refresh();if(!editorIsOpen()&&ids.some(id=>onCalendar(itemById(db,id))))renderCalendar();renderStatus();refreshInlineTodos();paintOutlineSelection()}
-function patchRender(ids,options={}){
+function patchRender(ids,options={}){invalidateInlineHosts();
  if(!outlinePatchable(options))return false;
  const pins=new Set(pinnedIds());if(ids.some(id=>pins.has(id)))return false;
  for(const id of ids)if(!patchOutlineRow(id))return false;
