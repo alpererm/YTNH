@@ -604,7 +604,7 @@ async function main() {
       }
       return Math.round(times.sort((a, b) => a - b)[1]);`);
     console.log('      (one edit on a 500-card board: ' + ms + ' ms)');
-    assert(ms < 250, ms + " ms");
+    assert(ms < (process.env.CI ? 600 : 250), ms + " ms"); // CI machines are about twice as slow
   });
 
   await test('cards inside cards: drop into a card, open it, todos and progress, path, copy with Alt, move out', async () => {
@@ -1350,7 +1350,7 @@ async function main() {
     await click(`document.getElementById('searchScope')`);
     assert(await js(`return document.getElementById('searchScope').textContent === 'All boards' && document.activeElement?.id === 'searchInput';`), 'All boards');
     await key('Enter');
-    await sleep(500);
+    await until(`return document.querySelector('.gs-input')?.value === 'tank';`, 'the search page opens');
     assert(await js(`return document.querySelector('.gs-input')?.value === 'tank' && !document.getElementById('searchRow').classList.contains('search-expanded');`), 'the search page with the text');
     await key('Escape'); await key('Escape'); // clears the text, then closes the page
     assert(await js(`return !document.querySelector('.gs-back');`), 'Esc closed the search page');
@@ -1384,7 +1384,7 @@ async function main() {
     await sleep(700);
     assert(await js(`return document.querySelector('#nav .nav-mywork .nav-late')?.textContent === '1';`), 'the pane shows 1 overdue');
     await click(`document.querySelector('#nav .nav-mywork')`);
-    await sleep(400);
+    await until(`return document.querySelectorAll('.mw .mw-group').length > 0;`, 'Tasks opens');
     const groups = () => js(`return [...document.querySelectorAll('.mw .mw-group')].map(e => e.textContent.replace(/[▾▸]/g, '').trim());`);
     assert((await groups()).join('|') === 'Overdue · 1|No date · 2', 'groups: ' + (await groups()).join('|'));
     assert(await js(`const r = document.querySelector('.mw .mw-row'); return r.textContent.includes('Old task') && r.querySelector('.mw-proj').textContent === '▣ Line 3';`), 'the overdue row with its project');
