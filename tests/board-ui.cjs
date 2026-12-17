@@ -1346,7 +1346,10 @@ async function main() {
     assert(await js(`return boardApp.doc.board === PC;`), 'Enter opened Tank 4');
     // The search box: This board | All boards; with All boards, Enter opens the search page with the text.
     await js(`openSearch(); return true;`);
+    // Slower machines: the field may not take the focus at once while it opens.
+    await until(`const i = document.getElementById('searchInput'); if (document.activeElement !== i) i.focus(); return document.activeElement === i;`, 'the search field has the focus');
     await type('t'); await type('a'); await type('n'); await type('k');
+    assert(await js(`return document.getElementById('searchInput').value === 'tank';`), 'typed into the search field: ' + await js(`return document.getElementById('searchInput').value;`));
     await click(`document.getElementById('searchScope')`);
     assert(await js(`return document.getElementById('searchScope').textContent === 'All boards' && document.activeElement?.id === 'searchInput';`), 'All boards');
     await js(`window.__keys = []; addEventListener('keydown', e => __keys.push(e.key + '@' + (e.target.id || e.target.className)), true); return true;`);
