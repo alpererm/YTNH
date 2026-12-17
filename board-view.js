@@ -251,6 +251,17 @@ function boardDocFor(items,axes,show=[],positions={}){
 // The desktop app's security policy drops style="" written into HTML (Tauri adds a style nonce, which turns
 // off 'unsafe-inline'), while styles set from script still apply: the board writes its positions as
 // data-bv-style and copies them into each element's style here.
+// Focus Mode for the Board: the Outline (and the Daily Planner) step aside so the board fills the window.
+// F11 / Ctrl+Cmd+F or the bar's button; Esc or the same key brings them back; leaving the Board ends it.
+let boardFocus=false;
+function boardFocusActive(){return boardFocus&&calendarMode==='board'&&!$('calendarBody').classList.contains('hidden')}
+function setBoardFocus(on){
+ on=!!on&&calendarMode==='board';if(on===boardFocus)return;boardFocus=on;
+ $('layout').classList.toggle('board-focus',on);
+ if(on)window.dailyPlanner?.suspend();
+ const b=document.querySelector('[data-board-full]');if(b){b.setAttribute('aria-pressed',String(on));b.title=(on?'Leave Focus Mode':'Focus Mode: the board fills the window')+' ('+shortcutText(IS_MAC?'Ctrl+Mod+F':'F11')+')'}
+ if(calendarMode==='board')renderCalendar();
+}
 function boardApplyStyles(root){for(const e of root.querySelectorAll('[data-bv-style]')){e.style.cssText=e.dataset.bvStyle;e.removeAttribute('data-bv-style')}}
 function boardCardHtml(item,r,piece,selectedId,show,stretch){
  const todo=item.type==='Todo',state=todo?item.status||'Todo':'',done=state==='Done'||state==='Cancelled';
@@ -287,7 +298,7 @@ function renderBoardView(w){
  const fields=boardFields();
  const show=`<details class="bvShow"${boardShowOpen?' open':''}><summary>Show${view.show.length?` (${view.show.length})`:''}</summary><div class="bvShowList"><label><input type="checkbox" data-board-arrows${view.arrows?' checked':''}> Arrows</label><hr>${fields.length?fields.map(f=>`<label><input type="checkbox" data-board-show="${boardEsc(f.id)}"${view.show.includes(f.id)?' checked':''}> ${boardEsc(f.name)}</label>`).join(''):'<p>No fields yet.</p>'}<button type="button" data-board-fields>Fields…</button></div></details>`;
  const hint=items.length?'':`<span class="bvHint">Nothing in it yet. Double-click a box to add a card.</span>`;
- const bar=`<div class="bvBar"><nav class="bvPath" aria-label="Board path">${crumbs}</nav>${hint}<span class="bvSpace"></span>${viewSelect}${select('x','Columns')}${select('y','Rows')}${show}</div>`;
+ const bar=`<div class="bvBar"><nav class="bvPath" aria-label="Board path">${crumbs}</nav>${hint}<span class="bvSpace"></span>${viewSelect}${select('x','Columns')}${select('y','Rows')}${show}<button type="button" class="bvFull" data-board-full aria-pressed="${boardFocus}" title="${boardFocus?'Leave Focus Mode':'Focus Mode: the board fills the window'} (${shortcutText(IS_MAC?'Ctrl+Mod+F':'F11')})" aria-label="Focus Mode"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${boardFocus?'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4':'M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4'}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
  const doc=boardDocFor(items,axes,view.show,view.positions),L=BoardLayout,Q=BoardQuery;
  const lay=L.compute(doc,doc.views[0]);boardLastLayout=lay;boardLastDoc=doc;
  const byId=new Map(items.map(x=>[x.id,x])),hd=lay.hdr,parts=[];
@@ -683,6 +694,7 @@ function boardViewEvents(){
  w.addEventListener('click',e=>{
    if(calendarMode!=='board'||w.dataset.boardDragged)return;
    if(e.target.closest?.('[data-board-fields]')){e.preventDefault();boardShowOpen=false;w.querySelector('.bvShow[open]')?.removeAttribute('open');openBoardFieldsDialog();return}
+   if(e.target.closest?.('[data-board-full]')){e.stopPropagation();setBoardFocus(!boardFocus);return}
    const open=e.target.closest?.('[data-board-open]');if(open){e.stopPropagation();openBoardOf(open.dataset.boardOpen);return}
    const card=cardOf(e);if(!card)return;e.stopPropagation();
    selectAndReveal(card.dataset.boardCard);paintBoardSelection();

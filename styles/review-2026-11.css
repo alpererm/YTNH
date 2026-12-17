@@ -758,3 +758,11 @@ body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
 #richEditor .inlineTodo.inlineRevealFlash{border-radius:3px;animation:inlineRevealFlash 2s ease-out}
 @media (prefers-reduced-motion:reduce){#richEditor .inlineTodo.inlineRevealFlash{animation:none;background-color:color-mix(in srgb,var(--accent) 22%,transparent)}}
 html.no-motion #richEditor .inlineTodo.inlineRevealFlash{animation:none;background-color:color-mix(in srgb,var(--accent) 22%,transparent)}
+
+/* Focus Mode for the Board: only the board, across the whole window. */
+:root body #layout.board-focus:has(#calendarBody:not(.hidden)){grid-template-columns:minmax(0,1fr)!important}
+:root body #layout.board-focus:has(#calendarBody:not(.hidden))>:is(.treepanel,#splitter,#dailyPlanner){display:none!important}
+:root body #layout.board-focus:has(#calendarBody:not(.hidden))>.mainpanel{grid-column:1;display:flex}
+.bvFull{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;flex:none}
+.bvFull:hover,.bvFull:focus-visible,.bvFull[aria-pressed="true"]{color:var(--ink);background:var(--soft)}
+.bvFull svg{width:14px;height:14px}
