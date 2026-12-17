@@ -7,6 +7,9 @@ const fs = require('fs'), os = require('os'), path = require('path'), { spawn } 
 
 function findChrome() {
   if (process.env.BOARD_CHROME) return process.env.BOARD_CHROME;
+  if (process.env.PLAYWRIGHT_MODULE) { // the Chromium the test suite installed (as on CI)
+    try { const p = require(process.env.PLAYWRIGHT_MODULE).chromium.executablePath(); if (p && fs.existsSync(p)) return p; } catch { /* not installed */ }
+  }
   const cache = path.join(os.homedir(), process.platform === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright');
   const candidates = [];
   try {
@@ -26,10 +29,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function launch(chrome) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'board-ui-'));
   const url = 'file://' + path.resolve(__dirname, '../board/index.html');
-  const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1400,900',
-    '--no-first-run', '--no-default-browser-check', '--disable-extensions', url], { stdio: 'ignore' });
+  const args = ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1400,900',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions'];
+  if (process.platform === 'linux') args.push('--no-sandbox', '--disable-dev-shm-usage'); // CI runners can't use Chrome's sandbox
+  const proc = spawn(chrome, [...args, url], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '', exited = null;
+  proc.stderr.on('data', d => { stderr = (stderr + d).slice(-4000); });
+  proc.on('exit', code => { exited = code; });
   const portFile = path.join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(100);
+  for (let i = 0; i < 300 && !fs.existsSync(portFile) && exited === null; i++) await sleep(100);
+  if (!fs.existsSync(portFile)) { proc.kill(); throw Error('Chrome did not start (' + chrome + (exited !== null ? ', exit ' + exited : '') + ')\n' + stderr); }
   const port = fs.readFileSync(portFile, 'utf8').split('\n')[0];
   let page;
   for (let i = 0; i < 50 && !page; i++) {
