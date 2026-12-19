@@ -1,6 +1,7 @@
 // The board's side panel in the editor's design. Card tab: the editor's date fields (type DD/MM/YYYY; the dates as
 // chips below; × removes one), Due in its own field, tags inside one field, Order under a bold heading, actions as
-// links. Board tab: labels above the fields, two short ones to a line, on/off options as checkboxes. Arrows tab:
+// links. Board tab: labels above the fields, two short ones to a line, on/off options as checkboxes, date formats
+// named Day, Date, Week… with the examples as tooltips. Arrows tab:
 // each type on one line with Show · Fade · Hide, "Arrow types…" as a link.
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -53,6 +54,15 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await hdr.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)','no pill');
  const on=await hdr.getAttribute('aria-pressed');await hdr.click();
  await page.waitForFunction(was=>document.querySelector('#bx-paneBody [data-k=headers] .chip').getAttribute('aria-pressed')!==was,on);
+ // Dates shown as: short names in the lists, each example as a tooltip (also on the field, for the one chosen).
+ await page.locator('#bx-pane .segstrip button',{hasText:'Cards'}).click();
+ const fmt=page.locator('#bx-paneBody [data-k=date-format] select').first();
+ assert.deepEqual(await fmt.locator('option').evaluateAll(o=>o.map(x=>[x.textContent,x.dataset.tip])),[['Day','e.g. 30 Nov 2026'],['Date','e.g. 30/11/2026'],['Week','e.g. W48 2026'],['Month','e.g. Nov 2026'],['Quarter','e.g. Q4 2026'],['Year','e.g. 2026']]);
+ assert.equal(await fmt.getAttribute('data-tip'),'e.g. 30 Nov 2026');
+ await fmt.hover();await page.waitForFunction(()=>document.getElementById('formatTooltip')?.textContent==='e.g. 30 Nov 2026');
+ await fmt.selectOption('week');
+ await page.waitForFunction(()=>document.querySelector('#bx-paneBody [data-k=date-format] select')?.dataset.tip==='e.g. W48 2026');
+ await page.mouse.move(5,5);
  await page.locator('#bx-pane .segstrip button',{hasText:'Text'}).click();
  assert.equal(await page.locator('#bx-paneBody .segbody[data-seg=text] > .subhead').first().isVisible(),false,'no Text sizes heading');
  // Arrows tab: the type on one line with its control; Arrow types as a link that opens Board settings.
@@ -64,6 +74,6 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await link.click();
  await page.waitForFunction(()=>[...document.querySelectorAll('dialog[open]')].some(d=>/Arrow types/.test(d.textContent)));
  assert.deepEqual(errors,[]);
- console.log('PASS board side panel in the editor\'s design: Card dates, due and tags; labels above; checkboxes; arrow rows');
+ console.log('PASS board side panel in the editor\'s design: Card dates, due and tags; labels above; checkboxes; date formats with examples as tooltips; arrow rows');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

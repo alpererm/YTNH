@@ -4,6 +4,7 @@ User-visible changes to YTNH. Older entries keep their original wording; names s
 
 ## 11.17.0 — 2026-12-19
 
+- **Dates shown as** on the board lists just Day, Date, Week, Month, Quarter and Year; each example (e.g. W48 2026) shows when you hover the option or the field.
 - **The board's side panel looks like the editor's Properties.** Card: Scheduled and Due are the editor's date fields (type DD/MM/YYYY or pick from the calendar; scheduled dates show as chips, and clicking one shows that day in the Calendar), tags sit inside one field, Order and Board fields have the editor's bold heading, and "Open in editor" and "Open its board" are links. Board: labels above full-width fields, short ones two to a line, on/off options as checkboxes, "Reset colours" in words. Arrows: each type on one line with Show · Fade · Hide, and "Arrow types…" as a link.
 - Fixed: in the board's Card tab, "▸ N inside" did nothing once that board was already shown (the item stays selected after opening its board). The button is now left out there.
 - **The board's side panel is arranged like the editor's:** it runs from the top of the pane, its tabs Board · Card · Arrows on the same line as the top row, in the editor's plain style (no shading, no ✕: the side panel button closes it). Layout · Cards · Text in the Board tab are plain sub-tabs too. The board's own search and filter buttons are gone: YTNH's search and filters (now including Show inactive) apply to it. The selected view in the Calendar · Targets · Board control stands out more.

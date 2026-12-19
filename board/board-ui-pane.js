@@ -1825,14 +1825,18 @@
   // Card tab (selected cards). `isOn(key)` is true, false or 'mixed' for key 'title', 'names', 'notes' or a
   // property id; `dateOf(id)` is a date property's format ('' for the default, 'mixed' when cards differ).
   // In the Card tab `board` names what the board would do, for the default choice of the date lists.
-  const DATE_FORMATS = [['date', 'Date (e.g. 30/11/2026)'], ['week', 'Week (e.g. W48 2026)'], ['month', 'Month (e.g. Nov 2026)'], ['quarter', 'Quarter (e.g. Q4 2026)'], ['year', 'Year (e.g. 2026)']];
+  // How a date is shown on cards: the name in the list, an example as its tooltip (and the field's, for the one chosen).
+  // data-tip carries the same example for a host that draws its own tooltips (YTNH removes native ones).
+  const DATE_FORMATS = [['date', 'Date', 'e.g. 30/11/2026'], ['week', 'Week', 'e.g. W48 2026'], ['month', 'Month', 'e.g. Nov 2026'], ['quarter', 'Quarter', 'e.g. Q4 2026'], ['year', 'Year', 'e.g. 2026']];
+  const DAY_FORMAT = ['', 'Day', 'e.g. 30 Nov 2026'];
   function showOnRows(heading, { isOn, toggle, dateOf, setDate, board = null }) {
     const chip = (key, name, title) => {
       const on = isOn(key);
       return h('button', { class: 'chip' + (on === true ? ' on' : on === 'mixed' ? ' mixed' : ''), 'aria-pressed': on === 'mixed' ? 'mixed' : String(on), title, onclick: () => toggle(key) }, name);
     };
     const dateProps = doc.properties.filter(p => p.type === 'date');
-    const boardName = id => { const f = board?.dates?.[id]; return 'As board (' + (f ? DATE_FORMATS.find(d => d[0] === f)[1].split(' (')[0] : 'Day') + ')'; };
+    const formatOf = f => DATE_FORMATS.find(d => d[0] === f) || DAY_FORMAT;
+    const boardName = id => 'As board (' + formatOf(board?.dates?.[id])[1] + ')';
     return [h('div', { class: 'row chiprow', 'data-k': 'show' }, h('label', {}, heading || 'Show'), h('div', { class: 'chips' },
         chip('title', doc.properties[0].name), doc.properties.slice(1).map(p => chip(p.id, p.name)),
         chip('names', 'Names', 'Show the property names next to the values (the values are always shown)'),
@@ -1840,12 +1844,12 @@
       // The date properties under one heading, so each row needs only the property's name.
       dateProps.length ? subhead('Dates shown as') : null,
       ...dateProps.map(p => {
-        const cur = dateOf(p.id);
+        const cur = dateOf(p.id), shown = cur === '' && board ? formatOf(board.dates?.[p.id]) : formatOf(cur);
         return h('div', { class: 'row', 'data-k': 'date-format', 'data-half': true }, h('label', { title: 'How “' + p.name + '” is shown on cards' }, p.name),
-          h('select', { 'aria-label': 'Show ' + p.name + ' as', onchange: e => setDate(p.id, e.target.value) },
+          h('select', { 'aria-label': 'Show ' + p.name + ' as', title: cur === 'mixed' ? '' : shown[2], 'data-tip': cur === 'mixed' ? null : shown[2], onchange: e => setDate(p.id, e.target.value) },
             cur === 'mixed' ? h('option', { value: 'mixed', selected: true, disabled: true }, 'Mixed') : null,
-            h('option', { value: '', selected: cur === '' }, board ? boardName(p.id) : 'Day (e.g. 30 Nov 2026)'),
-            DATE_FORMATS.map(([k, n]) => h('option', { value: k, selected: cur === k }, n))), h('span'));
+            h('option', { value: '', selected: cur === '', title: board ? formatOf(board.dates?.[p.id])[2] : DAY_FORMAT[2], 'data-tip': board ? formatOf(board.dates?.[p.id])[2] : DAY_FORMAT[2] }, board ? boardName(p.id) : DAY_FORMAT[1]),
+            DATE_FORMATS.map(([k, n, ex]) => h('option', { value: k, selected: cur === k, title: ex, 'data-tip': ex }, n))), h('span'));
       })];
   }
 
