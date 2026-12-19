@@ -13,7 +13,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    const n=createItem(db,'Note');n.title='Target note';n.scheduledDates=['2026-11-18'];window.nid=n.id;render();openSelectedInFullEditor(n.id);selectSidebarTab('properties')});
  // #54: arrowing to the last suggestion keeps it visible inside the list.
  await ev(()=>{const s=document.getElementById('tagSuggestions');s.style.maxHeight='90px';s.style.overflowY='auto'}); // a short list, so it must scroll
- await page.locator('#tagInput').click();await page.keyboard.type('topic');
+ await page.evaluate(()=>revealProperty('tags'));await page.locator('#tagInput').click();await page.keyboard.type('topic');
  const count=await page.locator('#tagSuggestions button').count();
  for(let i=1;i<count;i++)await page.keyboard.press('ArrowDown');
  assert.equal(await ev(()=>{const list=document.getElementById('tagSuggestions'),active=list.querySelector('.active');const a=active.getBoundingClientRect(),l=list.getBoundingClientRect();return a.top>=l.top-1&&a.bottom<=l.bottom+1}),true,'the highlighted tag is scrolled into view');

@@ -13,6 +13,12 @@ User-visible changes to YTNH. Older entries keep their original wording; names s
 - **Board levels:** Ctrl/⌘+↓ opens the board inside the selected card, Ctrl/⌘+↑ goes up to the board outside with the card you came from selected, as in the Boards app.
 - **Board Focus Mode:** F11 (Ctrl+⌘+F on a Mac) or the button at the end of the board's bar hides the Outline so the board fills the window; Esc or the same key brings it back, and going to another pane ends it.
 - **Board in the desktop app:** cards, headings and boxes no longer pile up in the top left corner.
+- **Calmer screen:** fewer controls show until you need them.
+  - Properties: Status, Scheduled and Due always show. Tags, Repeat and Plan as are under "+ Add property" until they have a value, and Backlinks show only when there are some.
+  - Toolbar icons stay faint until you point at the toolbar. Search, an active filter and the current view always show.
+  - The Calendar opens with last week as the first row, with lighter lines and day numbers.
+  - "Show weekends" is no longer shown as a filter chip; it stays in the Filters menu.
+  - Rows slide to their new place when they move, and the drop line eases in while you drag. With Reduce motion on, nothing moves.
 - **Outline:** a marker on a Todo that is written inside a note (its style is in Settings: Dot, Pilcrow, Quote mark, Text lines or Off); click it, or press Alt+I on the selected Todo, to see it in the note, flashed. Pressing again goes to the next note it is written in.
 
 ## 11.16.0 — 2026-12-10

@@ -1,0 +1,33 @@
+/* Calm pass (docs/design/calm.md): fewer visible controls by default and short motion.
+   Loaded last, so it refines the earlier layers without changing what any control does. */
+
+/* 5. Toolbar icons rest at low strength and come up when the pointer is over their toolbar or a control in
+   it has focus. Search, and anything switched on (an active filter, the current view), stay full. The editor's own
+   icons already fade while you type (review-2026-11.css), so they are left alone here. */
+:root body :is(.outlineActionsHead,#mainPaneHead):not(:hover,:focus-within) :is(button,summary):not(#outlineSearchButton,[data-active="true"],[aria-pressed="true"],[aria-selected="true"],.active,.selected,[aria-expanded="true"]){opacity:.45;transition:opacity 150ms ease}
+
+/* 3. Calendar: lighter day lines, smaller muted day numbers; today's week keeps its strong number. */
+:root body #calendarBody .weekrow>.day{border-left-color:color-mix(in srgb,var(--line) 55%,transparent)}
+:root body #calendarBody .daynum{font-size:.8em;color:var(--muted)}
+:root body #calendarBody .day.today .daynum{color:var(--ink)}
+:root body #calendarBody .weekrow:not(.current-week)>.weeknum strong{font-weight:500;color:var(--muted)}
+
+/* 1. Properties: Status, Scheduled and Due always; the rest only once set, plus "+ Add property". */
+:root body .editorOptions .calmUnset{display:none!important}
+.calmAddProperty{position:relative;margin-top:2px}
+:root body .calmAddProperty>button{border:0;background:transparent;color:var(--muted);padding:4px 0;font:inherit;font-size:.9em;cursor:pointer}
+.calmAddProperty>button:hover,.calmAddProperty>button:focus-visible{color:var(--ink)}
+.calmAddMenu{position:absolute;z-index:30;left:0;top:100%;min-width:190px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.12);display:flex;flex-direction:column}
+.calmAddMenu[hidden]{display:none}
+:root body .calmAddMenu button{display:flex;justify-content:space-between;gap:12px;border:0;background:transparent;color:var(--ink);text-align:left;padding:7px 10px;border-radius:6px;font:inherit;cursor:pointer}
+:root body .calmAddMenu button:is(:hover,:focus-visible){background:var(--selection-bg);outline:none}
+.calmAddMenu kbd{font:inherit;font-size:.85em;color:var(--muted)}
+
+/* 7. Motion. Pane crossfade, side panel slide and menus already move (review-2026-11.css, --t-* tokens).
+   Added here: the drop line eases in while dragging, the Add menu drops in, and rows slide to their new
+   place after a move (calm.js). All of it is off with Reduce motion or the app's no-motion class. */
+@media (prefers-reduced-motion:no-preference){
+ :root body :is(#tree,#pinnedOutline) .row{transition:box-shadow var(--t-menu) ease-out}
+ .calmAddMenu:not([hidden]){animation:ytnhDrop var(--t-menu) var(--ease-out)}
+}
+@media (prefers-reduced-motion:reduce){:root body :is(.outlineActionsHead,#mainPaneHead) :is(button,summary){transition:none!important}}

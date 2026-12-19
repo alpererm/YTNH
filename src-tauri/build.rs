@@ -49,6 +49,7 @@ fn main() {
         "markdown-import.js",
         "board-import.js",
         "tour-library.js",
+        "calm.js",
     ] {
         println!("cargo:rerun-if-changed=../{name}");
         let script = fs::read_to_string(root.join(name)).expect("Missing planner component");
@@ -63,6 +64,7 @@ fn main() {
         "styles/workspace.css",
         "styles/stages.css",
         "styles/review-2026-11.css",
+        "styles/calm.css",
     ] {
         println!("cargo:rerun-if-changed=../{name}");
         let css = fs::read_to_string(root.join(name)).expect("Missing app stylesheet");
