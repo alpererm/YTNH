@@ -218,7 +218,7 @@ function initThemedSelects(){
    select.setAttribute('aria-expanded','true');select.setAttribute('aria-controls',popup.id);
    for(const option of select.options){
      const button=document.createElement('button');
-     button.type='button';button.textContent=option.text;button.disabled=option.disabled;
+     button.type='button';button.textContent=option.text;button.disabled=option.disabled;if(option.dataset.tip)button.dataset.tip=option.dataset.tip; // shown by YTNH's tooltip (board-view.js)
      button.tabIndex=-1;button.setAttribute('role','option');button.setAttribute('aria-selected',String(option.selected));
      button.onclick=()=>{
        const changed=select.selectedIndex!==option.index;

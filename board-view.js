@@ -251,6 +251,12 @@ function boardPanelEvents(p){
    }
  });
 }
+// Tooltips in the board's panel that carry data-tip (the date formats' examples), and in YTNH's own list of options.
+document.addEventListener('mouseover',e=>{
+ const el=e.target.closest?.('#bx-paneBody [data-tip],#activeSelectOptions [data-tip]');if(!el||el.contains(e.relatedTarget))return;
+ showFormatTooltip(el,500);
+});
+document.addEventListener('mouseout',e=>{const el=e.target.closest?.('#bx-paneBody [data-tip],#activeSelectOptions [data-tip]');if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
 // On the board the sidebar button opens this panel instead of the Daily Planner.
 document.addEventListener('click',e=>{
  if(!e.target.closest?.('#plannerToggle')||calendarMode!=='board'||$('calendarBody')?.classList.contains('hidden'))return;
