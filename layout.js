@@ -105,42 +105,61 @@ function relevantCalendarDate(item){
  return dates.find(d=>d>=today())||dates.at(-1)||null;
 }
 function upcomingItemSessions(){const now=new Date();return PlannerModel.upcoming(db,today(),now.getHours()*60+now.getMinutes())}
-// Outline row indicators, right-aligned: calendar (scheduled, non-recurring), repeat (recurring) and clock
-// (Daily Planner sessions). Small thin-stroke SVGs; hover lists the dates, click navigates.
-const OUTLINE_INDICATOR_ICONS={calendar:ITEM_ICON_PATHS.calendar,repeat:ITEM_ICON_PATHS.repeat,clock:ITEM_ICON_PATHS.clock,due:DUE_FLAG_PATH};
-function outlineIndicatorIcon(kind){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+OUTLINE_INDICATOR_ICONS[kind]+'</svg>'}
 function plannerBlockLabel(block){return displayDay(block.date)+' · '+DailyPlanner.clock(block.start)+'–'+DailyPlanner.clock(block.start+block.duration)}
 function itemPlannerBlocks(item,sessions){
  const blocks=[...(sessions.get(item.id)||[])].sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
  return isRecurringTodo(item)?blocks.slice(0,1):blocks;
 }
+// Outline rows show one date, the When date (calm rows, option A): a passed Due date first, else the next
+// Scheduled date (or the next repeat), else the Due date, else the first planned session. Red when late, amber
+// when due today or tomorrow, ⚑ for a Due date, a dot when a planned session is coming. Hover lists everything
+// (Planned, Scheduled, Due, order, the note it is written in); a click shows that date in Calendar, Due or
+// Daily Planner, as the icons did. data-outline-navigation keeps the old kinds: calendar, repeat, due, clock.
+function outlineRowDay(ds){
+ const t=today(),d=new Date(ds+'T12:00:00');
+ if(ds===t)return 'Today';if(ds===whenShift(t,1))return 'Tomorrow';if(ds===whenShift(t,-1))return 'Yesterday';
+ if(ds>t&&ds<=whenShift(t,6))return OC_WEEKDAYS[d.getDay()];
+ const far=Math.abs(d-new Date(t+'T12:00:00'))>300*864e5;
+ return d.getDate()+' '+OC_MONTHS[d.getMonth()]+(far?' '+d.getFullYear():'');
+}
+function outlineNavigationDetails(item,{sched,due,blocks,recurring}){
+ const lines=[],t=today(),open=item.type==='Todo'&&!['Done','Cancelled'].includes(item.status);
+ if(blocks.length)lines.push('Planned: '+blocks.slice(0,4).map(plannerBlockLabel).join(', ')+(blocks.length>4?' +'+(blocks.length-4)+' more':''));
+ if(recurring){const next=relevantCalendarDate(item);if(next)lines.push('Repeats · next '+displayDay(next))}
+ else if(sched.length)lines.push('Scheduled: '+sched.slice(0,8).map(displayDay).join(', ')+(sched.length>8?' +'+(sched.length-8)+' more':''));
+ if(due)lines.push('Due: '+displayDay(due)+(open&&due<t?' · overdue':''));
+ if(typeof orderAfterItems==='function'&&!item.heading){
+   const before=orderAfterItems(item),next=orderBeforeItems(item),warn=orderWarning(item);
+   if(before.length)lines.push('Comes after: '+before.map(orderChipTitle).join(', '));
+   if(warn)lines.push(warn);
+   if(next.length)lines.push('Then: '+next.map(orderChipTitle).join(', '));
+ }
+ if(item.type==='Todo'&&typeof inlineTodoHosts==='function'){const hosts=[...new Set(inlineTodoHosts(item.id).map(h=>itemById(db,h.source)?.title||'(untitled)'))];if(hosts.length)lines.push('Written in: '+hosts.join(', '))}
+ return lines.join('\n');
+}
 function outlineNavigationIndicators(item,sessions){
  if(item.heading)return '';
- const recurring=isRecurringTodo(item),blocks=itemPlannerBlocks(item,sessions),list=[];
- const button=(kind,label,tip)=>'<button type="button" tabindex="-1" data-outline-navigation="'+kind+'" data-navigation-item="'+esc(item.id)+'" data-tip="'+esc(tip)+'" aria-label="'+esc(label)+'">'+outlineIndicatorIcon(kind)+'</button>';
- if(recurring){
-   const next=relevantCalendarDate(item);
-   if(next)list.push(button('repeat','Repeats · next '+displayDay(next)+' · Show in Calendar','Next: '+displayDay(next)));
- }else{
-   const dates=[...new Set(scheduledGroupingDates(item).filter(validDate))].sort();
-   if(dates.length){const shown=dates.slice(0,12).map(displayDay);if(dates.length>12)shown.push('+'+(dates.length-12)+' more');
-     // Overdue: an unfinished Todo whose scheduled dates are all in the past. Red is used for nothing else.
-     const overdue=item.type==='Todo'&&!['Done','Cancelled'].includes(item.status)&&dates.at(-1)<today();
-     list.push(button('calendar',(overdue?'Overdue · ':'')+'Scheduled '+dates.map(displayDay).join(', ')+' · Show in Calendar',(overdue?'Overdue\n':'')+shown.join('\n')).replace('<button ','<button '+(overdue?'class="overdue" ':'')))}
- }
- // The clock sits to the left; the calendar or repeat icon always takes the rightmost place.
- if(blocks.length)list.unshift(button('clock',(recurring?'Next planned session ':'Planned sessions ')+blocks.map(plannerBlockLabel).join(', ')+' · Show in Daily Planner',(recurring?'Next: ':'')+blocks.map(plannerBlockLabel).join('\n')));
- // A clock alone keeps the rightmost column free for a calendar or repeat icon, so the columns line up.
- if(list.length===1&&blocks.length)list.push('<span class="navigationSlot" aria-hidden="true"></span>');
- // The due flag takes a third column, left of the clock and calendar (grey, amber when due today or
- // tomorrow, red when overdue; none once the Todo is finished).
- const due=dueState(item);
- if(due){
-   const slot='<span class="navigationSlot" aria-hidden="true"></span>';
-   while(list.length<2)list.unshift(slot);
-   list.unshift(button('due',dueLabel(item)+' · Show in Calendar',dueLabel(item).replace(' · ','\n')).replace('<button ','<button class="due-'+due+'" '));
- }
- return list.length?'<span class="outlineNavigation">'+list.join('')+'</span>':'';
+ const recurring=isRecurringTodo(item),blocks=itemPlannerBlocks(item,sessions),t=today();
+ const sched=recurring?[]:[...new Set(scheduledGroupingDates(item).filter(validDate))].sort();
+ const due=dueDateOf(item),open=item.type==='Todo'&&!['Done','Cancelled'].includes(item.status),dueShown=!!dueState(item);
+ let kind=null,date=null;
+ if(recurring){date=relevantCalendarDate(item);if(date)kind='repeat'}
+ else if(open&&due&&due<t){kind='due';date=due}
+ else if(sched.length){kind='calendar';date=sched.find(d=>d>=t)||sched.at(-1)}
+ else if(dueShown){kind='due';date=due}
+ if(!kind&&blocks.length){kind='clock';date=blocks[0].date}
+ if(!kind)return '';
+ // Overdue: a passed Due date, or an unfinished Todo whose Scheduled dates are all in the past.
+ const late=open&&((due&&due<t)||(kind==='calendar'&&sched.at(-1)<t));
+ const soon=!late&&dueState(item)==='soon';
+ const text=(kind==='repeat'?'↻ ':kind==='due'?'⚑ ':'')+outlineRowDay(date)+(kind==='clock'?' '+DailyPlanner.clock(blocks[0].start):'');
+ // The dot is its own small button: a click opens the Daily Planner (cycling through the sessions), as the clock did.
+ const sessionList=(recurring?'Next: ':'')+blocks.map(plannerBlockLabel).join('\n');
+ const dot=blocks.length&&kind!=='clock'?'<button type="button" tabindex="-1" class="whenPlanned" data-outline-navigation="clock" data-navigation-item="'+esc(item.id)+'" data-tip="'+esc(sessionList)+'" aria-label="'+esc((recurring?'Next planned session ':'Planned sessions ')+blocks.map(plannerBlockLabel).join(', ')+' · Show in Daily Planner')+'"></button>':'';
+ const details=outlineNavigationDetails(item,{sched,due,blocks,recurring});
+ const cls=['outlineWhen',late?'whenLate':soon?'whenSoon':'',kind==='due'?'due-'+(dueState(item)||'later'):'',kind==='calendar'&&late?'overdue':''].filter(Boolean).join(' ');
+ const target=kind==='clock'?'Daily Planner':kind==='due'?'Calendar (Due)':'Calendar';
+ return '<span class="outlineNavigation"><button type="button" tabindex="-1" class="'+cls+'" data-outline-navigation="'+kind+'" data-navigation-item="'+esc(item.id)+'" data-tip="'+esc(details)+'" aria-label="'+esc((late?'Overdue · ':'')+details.replace(/\n/g,' · ')+' · Show in '+target)+'">'+esc(text)+'</button>'+dot+'</span>';
 }
 function flashNavigationElement(element){if(!element)return;element.classList.add('navigationFlash');setTimeout(()=>element.classList.remove('navigationFlash'),2200)}
 function showItemInCalendar(item){

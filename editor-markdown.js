@@ -881,7 +881,7 @@ function nestStrayItems(database){
 }
 // One-time change for libraries made before headings were parents: each heading takes the items below it.
 function nestHeadingSections(database){
- const g=new OutlineLocations(database);if(!nestStrayNodes(g))return;
+ const g=new OutlineLocations(database);if(!nestStrayNodes(g))return false;
  const extra={};
  for(const p of g.nodes.values()){
    const i=p.item,parent=g.nodes.get(p.parent);
@@ -889,6 +889,7 @@ function nestHeadingSections(database){
    else extra[p.id]={item:i.id,parent:p.parent,order:p.order,rootId:p.rootId,collapsed:p.collapsed};
  }
  if(database.locations)database.locations=extra;
+ return true;
 }
 class OutlineLocations{
  constructor(database){

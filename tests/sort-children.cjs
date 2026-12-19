@@ -9,23 +9,24 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  const evalp=(fn,arg)=>page.evaluate(fn,arg);
  await evalp(()=>{installDatabase(createEmptyDatabase());autosaveEnabled=false;$('showDone').checked=true;
   const p=createItem(db,'Note');p.title='Project';
-  const kid=(title,extra={})=>{const i=createItem(db,'Todo',p.id);i.title=title;Object.assign(i,extra);return i};
+  const kid=(title,extra={},parent=p)=>{const i=createItem(db,'Todo',parent.id);i.title=title;Object.assign(i,extra);return i};
   kid('banana',{dueDate:'2026-12-20',status:'Done'});kid('Apple 10',{dueDate:'2026-12-11'});kid('apple 2',{status:'Waiting for'});
-  const h=createItem(db,'Note',p.id);h.title='Later';h.heading=true;kid('Zeta');kid('Alpha',{dueDate:'2026-12-10'});
+  const h=createItem(db,'Note',p.id);h.title='Later';h.heading=true;kid('Zeta',{},h);kid('Alpha',{dueDate:'2026-12-10'},h); // headings are parents
   for(const t of ['Root C','Root A','Root B']){const r=createItem(db,'Note');r.title=t}
   window.pid=p.id;render();showCalendar()});
- const kids=()=>evalp(()=>childrenOf(db,pid).map(i=>i.title));
+ // The children, with a heading's items after it (as the Outline shows them).
+ const kids=()=>evalp(()=>childrenOf(db,pid).flatMap(i=>i.heading?[i.title,...childrenOf(db,i.id).map(c=>c.title)]:[i.title]));
  const menu=()=>page.locator('.planMenu:not(.planSubmenu)'),sub=()=>page.locator('.planSubmenu');
  const sortBy=async label=>{await page.locator('#tree .row',{hasText:'Project'}).first().locator('.title').click({button:'right'});await menu().getByRole('menuitem',{name:'Sort children'}).click();await sub().getByRole('menuitem',{name:label,exact:true}).click()};
- // Title A–Z: natural order (2 before 10), case ignored; the heading stays and its section sorts on its own.
+ // Title A–Z: natural order (2 before 10), case ignored; the heading stays, and its items (inside it) wait for Sort section.
  await sortBy('Title A–Z');
- assert.deepEqual(await kids(),['apple 2','Apple 10','banana','Later','Alpha','Zeta']);
+ assert.deepEqual(await kids(),['apple 2','Apple 10','banana','Later','Zeta','Alpha']);
  await sortBy('Due date');
- assert.deepEqual(await kids(),['Apple 10','banana','apple 2','Later','Alpha','Zeta'],'dated first, then by title');
+ assert.deepEqual(await kids(),['Apple 10','banana','apple 2','Later','Zeta','Alpha'],'dated first, then by title');
  await sortBy('Status');
- assert.deepEqual(await kids(),['Apple 10','apple 2','banana','Later','Alpha','Zeta'],'Todo, Waiting for, Done');
+ assert.deepEqual(await kids(),['Apple 10','apple 2','banana','Later','Zeta','Alpha'],'Todo, Waiting for, Done');
  // One Undo puts the previous order back.
- await evalp(()=>undo());assert.deepEqual(await kids(),['Apple 10','banana','apple 2','Later','Alpha','Zeta']);
+ await evalp(()=>undo());assert.deepEqual(await kids(),['Apple 10','banana','apple 2','Later','Zeta','Alpha']);
  // Top level: right-click an empty part of the Outline.
  const tree=await page.locator('#tree').boundingBox();await page.mouse.click(tree.x+tree.width/2,tree.y+tree.height-20,{button:'right'});
  await menu().getByRole('menuitem',{name:'Sort top level'}).click();await sub().getByRole('menuitem',{name:'Title Z–A'}).click();

@@ -3,7 +3,8 @@
 //
 //   BoardsBridge.build(open)      the library as one Boards document, showing the board of item `open` ('' or
 //                                 null: the top level). Every active item is a card (headings step aside: their
-//                                 items sit on the heading's parent), "comes before" links are arrows.
+//                                 items sit on the heading's parent), "comes before" links are arrows. A heading
+//                                 opened as a board is the one exception: it is that board, holding only its section.
 //   BoardsBridge.apply(prev,next) writes what changed between two Boards documents back into the library, as one
 //                                 Undo step; returns {changed, created, deleted}.
 //
@@ -34,10 +35,10 @@ const BoardsBridge=(()=>{
  const datesOf=v=>[...new Set((Array.isArray(v)?v:M().isRange(v)?[v.from,v.to]:[v]).map(dateOf).filter(Boolean))].sort();
 
  // ---- the library as a Boards document ----
- function cardsInScope(){
+ function cardsInScope(open=''){
   const items=db.items.filter(i=>!i.archived),byId=new Map(items.map(i=>[i.id,i]));
-  const parentOf=i=>{let p=i.parentId?byId.get(i.parentId):null;while(p&&p.heading)p=p.parentId?byId.get(p.parentId):null;return p?p.id:null};
-  return {items:items.filter(i=>!i.heading).sort((a,b)=>(a.order||0)-(b.order||0)),parentOf};
+  const parentOf=i=>{let p=i.parentId?byId.get(i.parentId):null;while(p&&p.heading&&p.id!==open)p=p.parentId?byId.get(p.parentId):null;return p?p.id:null};
+  return {items:items.filter(i=>!i.heading||i.id===open).sort((a,b)=>(a.order||0)-(b.order||0)),parentOf};
  }
  function properties(items){
   const P=(n,t,e)=>M().createProperty(n,t,e),saved=store().props||{};
@@ -92,7 +93,7 @@ const BoardsBridge=(()=>{
   return {views,activeView:views.some(v=>v.id===old?.active)?old.active:views[0].id};
  }
  function build(open=''){
-  const {items,parentOf}=cardsInScope(),ids=new Set(items.map(i=>i.id));
+  const {items,parentOf}=cardsInScope(open),ids=new Set(items.map(i=>i.id));
   open=open&&ids.has(open)?open:'';
   const d=store();
   const doc={version:M().VERSION,properties:properties(items),cards:items.map(it=>cardOf(it,parentOf(it))),connectionTypes:clone(d.arrowTypes)||undefined,bothEnds:true};

@@ -29,6 +29,16 @@ function orderClashes(item){
  const own=orderDates(item);if(!own.length)return [];
  return orderWaitsFor(item).filter(x=>{const end=orderDates(x).at(-1);return end&&own[0]<end});
 }
+// The open Todos it waits for that are late: past their Due date, or past their last Scheduled date.
+function orderLate(x){const d=orderDates(x),t=today();return !!((dueDateOf(x)&&dueDateOf(x)<t)||(d.length&&d.at(-1)<t))}
+function orderHeldUp(item){return orderWaitsFor(item).filter(orderLate)}
+// Red ⚠: held up by a late Todo, or planned before what it waits for ends. The reason, for tooltips.
+function orderWarning(item){
+ const late=orderHeldUp(item),clash=orderClashes(item).filter(x=>!late.includes(x));
+ const parts=[...late.map(x=>{const due=dueDateOf(x);return '⚠ held up: '+orderChipTitle(x)+(due&&due<today()?' was due '+displayDay(due):' was planned for '+displayDay(orderDates(x).at(-1)))}),
+   ...(clash.length?['⚠ planned before '+clash.map(orderChipTitle).join(', ')+' ends']:[])];
+ return parts.join('\n');
+}
 // Would linking from → to make a loop (to already comes, directly or not, before from)?
 function orderMakesLoop(from,to){
  const seen=new Set(),stack=[to];
@@ -82,13 +92,31 @@ function orderOutlineChips(item){
  if(!db||item.heading)return '';
  const out=[],before=orderAfterItems(item),waits=orderWaitsFor(item),next=orderBeforeItems(item);
  if(before.length){
-   const clash=orderClashes(item);
-   out.push(orderChip(item,before,'before',{cls:(waits.length?' orderWaits':'')+(clash.length?' orderClash':''),lead:clash.length?'⚠ ':'',
-     tip:clash.length?'⚠ planned before '+clash.map(orderChipTitle).join(', ')+' ends':waits.length&&waits.length<before.length?'Still waits for '+waits.map(orderChipTitle).join(', '):''}));
+   const warn=orderWarning(item);
+   out.push(orderChip(item,before,'before',{cls:(waits.length?' orderWaits':'')+(warn?' orderClash':''),lead:warn?'⚠ ':'',
+     tip:warn?warn.replace(/\n/g,' · '):waits.length&&waits.length<before.length?'Still waits for '+waits.map(orderChipTitle).join(', '):''}));
  }
  if(orderReady(item))out.push(`<span class="orderChip orderReady" data-tip="Everything it waits for is done">Ready to start</span>`);
  if(next.length)out.push(orderChip(item,next,'next'));
  return out.join('');
+}
+// ---- Outline rows: a small sign after the title instead of chips ----
+// ⧗ while it waits (red ⚠ when held up by a late Todo or when the dates clash), →N when Todos wait for it.
+// One item: a click selects it. Several: a click opens the same small list as the chips. Hover names them.
+function orderSignButton(item,list,kind,{cls='',text,tip}){
+ const one=list.length===1,target=one?`data-order-go="${esc(list[0].id)}"`:`data-order-menu="${kind}" data-order-of="${esc(item.id)}" aria-haspopup="menu"`;
+ return `<button type="button" tabindex="-1" class="orderSign ${kind==='before'?'orderBefore':'orderNext'}${cls}" ${target} data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g,' · '))}">${text}</button>`;
+}
+function orderOutlineSign(item){
+ if(!db||item.heading)return '';
+ const out=[],waits=orderWaitsFor(item),next=orderBeforeItems(item);
+ if(waits.length){
+   const warn=orderWarning(item);
+   out.push(orderSignButton(item,orderAfterItems(item),'before',{cls:warn?' orderClash':' orderWaits',text:warn?'⚠':'⧗',
+     tip:(warn?warn+'\n':'')+'Waits for '+waits.map(orderChipTitle).join(', ')}));
+ }
+ if(next.length)out.push(orderSignButton(item,next,'next',{text:'→'+next.length,tip:'Then '+next.map(orderChipTitle).join(', ')}));
+ return out.length?`<span class="orderSigns">${out.join('')}</span>`:'';
 }
 // The menu of a "← 2 before" or "→ 3 next" chip: each item with its marker; a click selects it.
 function orderChipMenu(chip){
@@ -126,10 +154,10 @@ document.addEventListener('click',e=>{
 },true);
 document.addEventListener('dblclick',e=>{if(e.target.closest?.('[data-order-menu]')){e.preventDefault();e.stopPropagation()}},true);
 document.addEventListener('mouseover',e=>{
- const el=e.target.closest?.('.orderChip[data-tip],.orderMenu [data-tip]');if(!el||el.contains(e.relatedTarget))return;
+ const el=e.target.closest?.('.orderChip[data-tip],.orderSign[data-tip],.orderMenu [data-tip]');if(!el||el.contains(e.relatedTarget))return;
  showFormatTooltip(el,el.closest('.orderMenu')?700:900); // slow enough not to pop up while the mouse passes by
 });
-document.addEventListener('mouseout',e=>{const el=e.target.closest?.('.orderChip[data-tip],.orderMenu [data-tip]');if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
+document.addEventListener('mouseout',e=>{const el=e.target.closest?.('.orderChip[data-tip],.orderSign[data-tip],.orderMenu [data-tip]');if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
 // The Filters panel's Ready to start: hides Todos that still wait.
 function orderReadyFilter(){return !!$('filterReady')?.checked}
 function orderPassesFilter(item){return !orderReadyFilter()||!orderWaitsFor(item).length}

@@ -57,13 +57,14 @@ Press **Esc** to go back to the Outline, then mark this Todo done.`,ch1);
 
    // 2 · Organise a project
    const ch2=todo('2 · Organise a project','A project is any Todo with children. Headings divide a project into sections without adding another level.');
-   note('Preparation','',ch2,{heading:true});
-   todo('Click the arrow beside “Preparation” to fold this section',null,ch2);
-   todo('Right-click this circle to see the other statuses','Todos can be Todo, Done, Waiting for, On hold or Cancelled: the row of buttons at the top of the menu. The same menu’s New adds a Note, Todo, heading, Milestone or Target next to the row.',ch2);
-   todo('Waiting for: a reply from the printer',null,ch2,{status:'Waiting for'});
-   note('Delivery','',ch2,{heading:true});
-   todo('Select a Todo in this project and press H to add a heading below it','Headings are labels only: they have no status or dates. Right-click a heading to rename it or turn it into a real parent.',ch2);
-   todo('Open the side panel (Properties) and add the tag “home” to this Todo','Press '+key('Mod+Backslash')+' to show or hide the side panel. Tags you add to a parent are inherited by everything inside it. You can also type a tag in the text: a hash sign followed by the name.',ch2);
+   // Headings are parents: the items of each section are inside it.
+   const prep=note('Preparation','',ch2,{heading:true});
+   todo('Click the arrow beside “Preparation” to fold this section',null,prep);
+   todo('Right-click this circle to see the other statuses','Todos can be Todo, Done, Waiting for, On hold or Cancelled: the row of buttons at the top of the menu. The same menu’s New adds a Note, Todo, heading, Milestone or Target next to the row.',prep);
+   todo('Waiting for: a reply from the printer',null,prep,{status:'Waiting for'});
+   const delivery=note('Delivery','',ch2,{heading:true});
+   todo('Select a Todo in this project and press H to add a heading below it','Headings are labels only: they have no status or dates. Right-click a heading to rename it or turn it into a real parent.',delivery);
+   todo('Open the side panel (Properties) and add the tag “home” to this Todo','Press '+key('Mod+Backslash')+' to show or hide the side panel. Tags you add to a parent are inherited by everything inside it. You can also type a tag in the text: a hash sign followed by the name.',delivery);
 
    // 3 · Write in the editor
    const ch3=note('3 · Write in the editor','');
