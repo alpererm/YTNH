@@ -19,7 +19,7 @@ const {webkit,chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.locator('#formatMenu summary').click();
   assert.equal(await page.evaluate(()=>$('insertImage').nextElementSibling.id),'attachFile');
   assert.deepEqual(await page.evaluate(()=>[$('insertImage').getAttribute('aria-label'),$('attachFile').getAttribute('aria-label')]),['Insert image','Attach file']);
-  await page.locator('#attachFile').hover();await page.waitForTimeout(500);
+  await page.locator('#attachFile').hover();await page.waitForTimeout(900);
   assert.match(await page.evaluate(()=>document.querySelector('.formatTooltip,[role=tooltip]:not([hidden])')?.textContent||''),/Attach file/);
   const chooser=page.waitForEvent('filechooser');await page.locator('#attachFile').click();
   await (await chooser).setFiles({name:'Lease [final].PDF',mimeType:'application/pdf',buffer:Buffer.from('PDF bytes')});

@@ -66,8 +66,8 @@ async function restoreColdArchiveFile(file){
  }
  for(const i of payload.items){
    // Archive-local visible links refer to archive UUIDs, even if destination codes collide.
-   i.content=outsideCode(i.content,part=>part.replace(/(!?)\[\[([^\]]+)\]\]/g,(whole,bang,code)=>{
-     const ids=incomingIdsForCodes.get(code.toUpperCase());return ids?.size===1?`${bang}[[${refToken([...ids][0])}]]`:whole;
+   i.content=outsideCode(i.content,part=>part.replace(/(!?)\[\[([^\]|]+)((?:\|[^\]\n]*)?)\]\]/g,(whole,bang,code,label)=>{
+     const ids=incomingIdsForCodes.get(code.toUpperCase());return ids?.size===1?`${bang}[[${refToken([...ids][0])}${label}]]`:whole;
    }));
  }
  for(const i of payload.items)if(existing.has(i.id)&&archiveItemSignature({...existing.get(i.id),content:canonicalizeForDatabase(staged,existing.get(i.id).content)})!==archiveItemSignature(i))throw new Error("Archive contains an existing UUID with different content. Restore it into a separate library to compare.");

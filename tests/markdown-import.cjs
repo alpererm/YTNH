@@ -35,7 +35,8 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  assert.deepEqual(r.res,{notes:6,folders:2,links:4,images:2});
  const ref=id=>'[[@{'+id+'}]]';
  assert.ok(r.index.startsWith('# Welcome'),'front matter removed, body kept (title stays the file name)');
- assert.ok(r.index.includes('See '+ref(r.ids.plan)+' and '+ref(r.ids.ideas)+' or '+ref(r.ids.plan)+'.'),r.index);
+ // A link's text is kept ([[…|text]]); [[Ideas]] has none.
+ assert.ok(r.index.includes('See '+'[[@{'+r.ids.plan+'}|the plan]]'+' and '+ref(r.ids.ideas)+' or '+'[[@{'+r.ids.plan+'}|the plan]]'+'.'),r.index);
  assert.ok(r.index.includes('![Diagram](assets/h1.png)'),'relative image copied into the library');
  assert.ok(r.index.includes('[site](https://example.com/a.md)')&&r.index.includes('[missing](Nope.md)'),'external and unknown links stay as written');
  assert.deepEqual(r.indexTags,['project','big-idea'],'list entries stay whole');

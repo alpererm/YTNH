@@ -54,9 +54,9 @@ function openSettings(){
  {const row=document.createElement('label');row.innerHTML='<span><input id="settingsOutlineTags" type="checkbox"> Show tags under items in the Outline</span>';
    $('settingsPreview').before(row);$('settingsOutlineTags').checked=outlineTagsShown();
    $('settingsOutlineTags').onchange=()=>{try{localStorage.setItem('ytnh-outline-tags',$('settingsOutlineTags').checked?'on':'off')}catch{}renderTree()};}
- {const row=document.createElement('label');row.innerHTML='Outline marker for Todos written inside a note<select id="settingsInlineMarker" class="field"></select>';
-   $('settingsOutlineTags').closest('label').after(row);for(const [value,label] of INLINE_MARKER_STYLES)$('settingsInlineMarker').add(new Option(label,value));$('settingsInlineMarker').value=inlineMarkerStyle();
-   $('settingsInlineMarker').onchange=()=>{try{localStorage.setItem(INLINE_MARKER_KEY,$('settingsInlineMarker').value)}catch{}renderTree()};}
+ {const row=document.createElement('label');row.innerHTML='<span><input id="settingsInlineMarker" type="checkbox"> Mark Todos written inside a note in the Outline</span>';
+   $('settingsOutlineTags').closest('label').after(row);$('settingsInlineMarker').checked=inlineMarkerOn();
+   $('settingsInlineMarker').onchange=()=>{try{localStorage.setItem(INLINE_MARKER_KEY,$('settingsInlineMarker').checked?'on':'off')}catch{}renderTree()};}
  {const row=document.createElement('label');row.innerHTML='<span><input id="settingsAnimations" type="checkbox"> Animations</span>';
    $('settingsCompletionSound').closest('label').after(row);$('settingsAnimations').checked=animationsEnabled();
    $('settingsAnimations').onchange=()=>{try{localStorage.setItem('ytnh-animations',$('settingsAnimations').checked?'on':'off')}catch{}applyMotionPreference()};}
