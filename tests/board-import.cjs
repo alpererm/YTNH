@@ -79,8 +79,11 @@ function boardFile(){
  assert.ok(r.phaseReused,'a field with the same name and type is reused');
  assert.deepEqual(r.views,[['By phase','f:*','scheduled-week',['Cost']]],'the view by Assigned is left out');
  assert.ok(r.selected&&r.mode==='board','the new board opens');
- assert.deepEqual(await page.locator('.bvHead.col').evaluateAll(els=>els.map(e=>e.querySelector('span:not(.bvDot)').textContent)),['Plan','Design','Build','(none)']);
- assert.equal(await page.locator('.bvArrow').count(),1);
+ // The done card (and its arrow) shows with Show inactive, as in the Calendar.
+ await ev(()=>{$('showDone').checked=true;$('showDone').dispatchEvent(new Event('change'))});
+ await page.waitForSelector('.bx-root .card');
+ assert.deepEqual(await page.locator('.bx-root .colhead').allInnerTexts().then(t=>t.map(x=>x.split('\n')[0].trim())),['Plan','Design','Build','(empty)']);
+ assert.equal(await page.locator('.bx-root g.arrow[data-arrow]').count(),1);
  await page.waitForTimeout(500);await page.screenshot({path:shot('board-import.png')});
  // One Undo step takes the whole import back.
  await ev(()=>undo());
@@ -102,7 +105,7 @@ function boardFile(){
  const mod=process.platform==='darwin'?'Meta':'Control';
  await ev(()=>{setView('outline');calendarMode='weeks';showCalendar()});
  await page.keyboard.press(mod+'+5');
- await page.waitForFunction(()=>calendarMode==='board'&&!!document.querySelector('.bvBar'));
+ await page.waitForFunction(()=>calendarMode==='board'&&!!document.querySelector('.bx-root'));
  assert.equal(await page.locator('#boardMode').getAttribute('aria-keyshortcuts'),process.platform==='darwin'?'Meta+5':'Control+5');
 
  // Quick Open commands.
@@ -110,7 +113,8 @@ function boardFile(){
  for(const t of ['Show Board','Import Board File…','Board: Fields…','Item: Open as Board','Item: Board Fields…'])assert.ok(titles.includes(t),t);
  await ev(()=>{quickOpenCommands().find(c=>c.title==='Item: Open as Board').run()});
  await page.waitForFunction(()=>document.querySelector('#calendarPeriodTitle')?.textContent==='Supplier quotes');
- assert.deepEqual(await page.locator('[data-board-card]').allInnerTexts().then(t=>t.map(x=>x.split('\n')[0].trim())),['Quote from Acme']);
+ await page.waitForFunction(()=>[...document.querySelectorAll('.bx-root .card')].some(c=>/Quote from Acme/.test(c.innerText)));
+ assert.deepEqual(await page.locator('.bx-root .card').allInnerTexts().then(t=>t.map(x=>x.split('\n')[0].trim())),['Quote from Acme']);
 
  // Help has a Board section.
  await ev(()=>openHelp());

@@ -134,11 +134,11 @@
 :root body .outlineIconActions{display:flex;align-items:center;gap:12px;flex:none}
 :root body .outlineSearchButton,
 :root body #filtersToggle,
-:root body #outlineGroupButton{display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:7px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--muted);box-shadow:none}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton) svg{width:16px;height:16px;flex:none}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton):hover{background:var(--outline-hover)}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton)[data-active="true"]{background:var(--soft);color:var(--ink)}
+:root body :is(#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle){display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:7px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--muted);box-shadow:none}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle) svg{width:16px;height:16px;flex:none}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle):hover{background:var(--outline-hover)}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle)[data-active="true"]{background:var(--soft);color:var(--ink)}
 :root body #search{flex:none;width:0;max-width:100%;min-width:0;padding-inline:0;border-width:0;opacity:0;visibility:hidden;transition:width 180ms ease,opacity 180ms ease,padding 180ms ease}
 :root body .search-expanded #search{width:100%;padding-inline:9px;border-width:1px;opacity:1;visibility:visible}
 :root body .search-expanded .outlineSearchButton{display:none}

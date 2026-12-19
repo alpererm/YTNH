@@ -1,5 +1,5 @@
 // Task order (mockup C): a Todo can wait for other Todos ("comes before" links, the same as Board arrows).
-// Outline chips (⧗ after …, Ready to start, → next, ⚠ on clashing dates), a dashed marker, the Ready to start
+// Outline chips (← before / ← 2 before with a menu, Ready to start, → next, ⚠ on clashing dates), a dashed marker, the Ready to start
 // filter, Comes after… / Comes before… / Remove order in the item menu and Properties, Mod+Alt+A, loops refused,
 // a warning when a waiting Todo is marked done, Undo, and the same link drawn as a Board arrow.
 const assert=require('node:assert/strict');
@@ -29,8 +29,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const toast=()=>page.locator('#toast, .toast').last().innerText().catch(()=>'');
 
  // Chips: Install valves is ready (Order valves is done) and comes before Pressure test, which waits.
- assert.deepEqual(await chips('Install valves'),['Ready to start','→ Pressure test']);
- assert.deepEqual(await chips('Pressure test'),['⧗ after Install valves']);
+ assert.deepEqual(await chips('Install valves'),['← Order valves','Ready to start','→ Pressure test']);
+ assert.deepEqual(await chips('Pressure test'),['← Install valves']);
+ assert.equal(await row('Pressure test').locator('.orderChip.orderWaits').count(),1,'still waiting: dashed');
+ assert.equal(await row('Pressure test').locator('.orderChip').getAttribute('data-tip'),'Install valves','one item: the tooltip is its full title');
  assert.equal(await row('Pressure test').locator('.itemMarker[data-marker-waits]').count(),1,'a waiting Todo has a dashed marker');
  assert.equal(await row('Install valves').locator('.itemMarker[data-marker-waits]').count(),0);
  assert.match(await row('Pressure test').locator('.itemMarker').getAttribute('aria-label'),/waits for Install valves/);
@@ -46,9 +48,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.locator('.planMenu [role=menuitem]',{hasText:'Comes after…'}).click();
  await page.locator('#refSearch').fill('Pressure test');await page.keyboard.press('Enter');
  assert.deepEqual(await ev(()=>itemById(db,ids.c).precedes),[await ev(()=>ids.d)]);
- assert.deepEqual(await chips('Commission boiler'),['⚠ ⧗ after Pressure test']);
+ assert.deepEqual(await chips('Commission boiler'),['⚠ ← Pressure test']);
  assert.equal(await row('Commission boiler').locator('.orderChip.orderClash').count(),1);
- assert.deepEqual(await chips('Pressure test'),['⧗ after Install valves','→ Commission boiler']);
+ assert.deepEqual(await chips('Pressure test'),['← Install valves','→ Commission boiler']);
 
  // A loop is refused: Install valves can't come after Commission boiler.
  await ev(()=>chooseOrder(ids.b,true));
@@ -80,15 +82,32 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await order(),['Waits for: Install valves']);
  assert.deepEqual(await chips('Commission boiler'),[]);
  await ev(()=>undo());
- assert.deepEqual(await chips('Commission boiler'),['⚠ ⧗ after Pressure test']);
+ assert.deepEqual(await chips('Commission boiler'),['⚠ ← Pressure test']);
  await ev(()=>{selected=ids.n;edit(ids.n)});
  await page.locator('#boardFieldsBox [data-order-add="before"]').click();
  await page.locator('#refSearch').fill('Commission boiler');await page.keyboard.press('Enter');
  assert.deepEqual(await chips('Write report'),['→ Commission boiler']);
- assert.deepEqual(await chips('Commission boiler'),['⚠ ⧗ after Pressure test +1']);
+ assert.deepEqual(await chips('Commission boiler'),['⚠ ← 2 before']);
+ // Several: a click opens a menu of them (hovering shows the full title); picking one selects it.
+ await ev(()=>{setView('outline');focusOutlineItem(ids.d)});
+ await row('Commission boiler').locator('.orderChip').click();
+ assert.deepEqual(await page.locator('.orderMenu [data-order-pick]').allInnerTexts(),['Pressure test','Write report']);
+ await page.locator('.orderMenu [data-order-pick]').first().hover();
+ await page.waitForFunction(()=>!formatTooltip.classList.contains('hidden'));
+ assert.equal(await ev(()=>formatTooltip.textContent),'Pressure test · not done yet');
+ await page.locator('.orderMenu [data-order-pick]',{hasText:'Write report'}).click();
+ assert.equal(await ev(()=>selected),await ev(()=>ids.n));
+ assert.equal(await page.locator('.orderMenu').count(),0);
+ // → 2 next works the same way, from the keyboard too.
+ await ev(()=>{itemById(db,ids.n).precedes.push(ids.c);render()});
+ await row('Write report').locator('.orderChip').click();
+ assert.deepEqual(await page.locator('.orderMenu [data-order-pick]').allInnerTexts(),['Commission boiler','Pressure test']);
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ assert.equal(await ev(()=>selected),await ev(()=>ids.c));
+ await ev(()=>{itemById(db,ids.n).precedes=[ids.d];render()});
 
  // Mod+Alt+A on the selected item opens Comes after….
- await ev(()=>{selected=ids.n;setView('outline');focusOutlineItem(ids.n)});
+ await ev(()=>{selectAndReveal(ids.n);setView('outline');focusOutlineItem(ids.n)});
  await page.keyboard.press(M+'+Alt+KeyA');
  assert.equal(await page.locator('#modalTitle').innerText(),'Comes after…');
  await page.keyboard.press('Escape');
@@ -100,8 +119,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await chips('Write report'),[]);
 
  // On the Board the same links are arrows.
- await ev(()=>{selected=ids.p;render();focusAppArea(5)});await page.waitForSelector('[data-board-card]');
- assert.equal(await page.locator('.bvArrow').count(),3,'Order valves → Install valves → Pressure test → Commission boiler');
+ // Show inactive: Order valves is done, and the board follows YTNH's filters.
+ await ev(()=>{$('filterReady').checked=false;$('showDone').checked=true;$('showDone').dispatchEvent(new Event('change'))});
+ await ev(()=>{selected=ids.p;render();focusAppArea(5)});await page.waitForSelector('#calendarBody .bx-root .card');
+ assert.equal(await page.locator('#calendarBody .bx-root g.arrow[data-arrow]').count(),3,'Order valves → Install valves → Pressure test → Commission boiler');
  assert.deepEqual(errors,[]);
  console.log('PASS task order: chips, dashed marker, clash ⚠, Ready to start filter, Comes after/before (menu, Properties, Mod+Alt+A), loops refused, done warning, Undo, Board arrows');
  }finally{await browser.close()}

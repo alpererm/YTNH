@@ -17,7 +17,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const outlineShown=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.treepanel')).display!=='none');
  const boardWidth=()=>page.evaluate(()=>Math.round($('calendarBody').getBoundingClientRect().width));
  await page.click('#boardMode');
- await page.waitForSelector('[data-board-card]');
+ await page.waitForSelector('.bx-root .card');
  const narrow=await boardWidth();
  assert.ok(await outlineShown());
  assert.equal(await page.locator('[data-board-full]').getAttribute('aria-pressed'),'false');

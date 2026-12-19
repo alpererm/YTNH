@@ -124,8 +124,8 @@ const MarkdownImport=(()=>{
      text=text.replace(/\n{3,}/g,'\n\n').replace(/^\n+/,'');
      // Links: [text](other.md), [[other]], [[folder/other|alias]], [[other#heading]].
      text=outsideAnyCode(text,part=>part
-       .replace(/(?<!!)\[([^\]\n]*)\]\(([^)\s]+\.(?:md|markdown|mdown)(?:#[^)\s]*)?)\)/gi,(whole,label,target)=>{if(/^[a-z][a-z+.-]*:/i.test(target))return whole;const t=findNote(dir,target);if(!t)return whole;linked++;return '[['+refToken(t.id)+']]'})
-       .replace(/(?<!!)\[\[([^\]\n|#]+)(#[^\]\n|]*)?(\|[^\]\n]*)?\]\]/g,(whole,target)=>{if(/^@\{/.test(target))return whole;const t=findNote(dir,target);if(!t)return whole;linked++;return '[['+refToken(t.id)+']]'}));
+       .replace(/(?<!!)\[([^\]\n]*)\]\(([^)\s]+\.(?:md|markdown|mdown)(?:#[^)\s]*)?)\)/gi,(whole,label,target)=>{if(/^[a-z][a-z+.-]*:/i.test(target))return whole;const t=findNote(dir,target);if(!t)return whole;linked++;const text=cleanLinkText(label);return referenceMarkdown(t.id,false,text&&text.toLowerCase()!==String(t.title||'').toLowerCase()?text:'')})
+       .replace(/(?<!!)\[\[([^\]\n|#]+)(#[^\]\n|]*)?(\|[^\]\n]*)?\]\]/g,(whole,target,heading,alias)=>{if(/^@\{/.test(target))return whole;const t=findNote(dir,target);if(!t)return whole;linked++;return referenceMarkdown(t.id,false,alias?alias.slice(1):'')}));
      note.content=text;
    }
    database.updatedAt=now();

@@ -67,24 +67,78 @@ function chooseOrder(id,after=true){
 }
 
 // ---- Outline: chips under the title ----
-// ⧗ after … (waits; red ⚠ when its dates come before what it waits for ends), Ready to start, → next.
+// ← before (what it comes after; dashed while it still waits, red ⚠ when its dates come before what it waits
+// for ends), Ready to start, → next. One item: the chip names it and a click selects it. Several: "← 2 before"
+// or "→ 3 next", and a click opens a small menu of them. Hovering shows the full titles.
 function orderChipTitle(x){return x.title||'(untitled)'}
+function orderChip(item,list,kind,{cls='',lead='',tip=''}={}){
+ const arrow=kind==='before'?'←':'→',one=list.length===1;
+ const text=one?orderChipTitle(list[0]):list.length+(kind==='before'?' before':' next');
+ const full=(tip?tip+' · ':'')+(one?orderChipTitle(list[0]):(kind==='before'?'Comes after ':'Then ')+list.map(orderChipTitle).join(', '));
+ const target=one?`data-order-go="${esc(list[0].id)}"`:`data-order-menu="${kind}" data-order-of="${esc(item.id)}" aria-haspopup="menu"`;
+ return `<button type="button" tabindex="-1" class="orderChip ${kind==='before'?'orderBefore':'orderNext'}${cls}" ${target} data-tip="${esc(full)}" aria-label="${esc((kind==='before'?'Comes after: ':'Then: ')+list.map(orderChipTitle).join(', '))}"><span class="orderChipText">${lead}${arrow} ${esc(text)}</span></button>`;
+}
 function orderOutlineChips(item){
  if(!db||item.heading)return '';
- const out=[],waits=orderWaitsFor(item),next=orderBeforeItems(item);
- if(waits.length){
-   const clash=orderClashes(item),tip='Waits for '+waits.map(orderChipTitle).join(', ')+(clash.length?' · ⚠ planned before '+clash.map(orderChipTitle).join(', ')+' ends':'');
-   out.push(`<button type="button" tabindex="-1" class="orderChip orderWaits${clash.length?' orderClash':''}" data-order-go="${esc(waits[0].id)}" title="${esc(tip)}" aria-label="${esc(tip)}">${clash.length?'⚠ ':''}⧗ after ${esc(orderChipTitle(waits[0]))}${waits.length>1?' +'+(waits.length-1):''}</button>`);
- }else if(orderReady(item))out.push(`<span class="orderChip orderReady" title="Everything it waits for is done">Ready to start</span>`);
- if(next.length){
-   const tip='Then '+next.map(orderChipTitle).join(', ');
-   out.push(`<button type="button" tabindex="-1" class="orderChip orderNext" data-order-go="${esc(next[0].id)}" title="${esc(tip)}" aria-label="${esc(tip)}">→ ${next.length===1?esc(orderChipTitle(next[0])):next.length+' next'}</button>`);
+ const out=[],before=orderAfterItems(item),waits=orderWaitsFor(item),next=orderBeforeItems(item);
+ if(before.length){
+   const clash=orderClashes(item);
+   out.push(orderChip(item,before,'before',{cls:(waits.length?' orderWaits':'')+(clash.length?' orderClash':''),lead:clash.length?'⚠ ':'',
+     tip:clash.length?'⚠ planned before '+clash.map(orderChipTitle).join(', ')+' ends':waits.length&&waits.length<before.length?'Still waits for '+waits.map(orderChipTitle).join(', '):''}));
  }
+ if(orderReady(item))out.push(`<span class="orderChip orderReady" data-tip="Everything it waits for is done">Ready to start</span>`);
+ if(next.length)out.push(orderChip(item,next,'next'));
  return out.join('');
 }
+// The menu of a "← 2 before" or "→ 3 next" chip: each item with its marker; a click selects it.
+function orderChipMenu(chip){
+ document.querySelector('.orderMenu')?.dismiss?.();
+ const item=itemById(db,chip.dataset.orderOf);if(!item)return;
+ const kind=chip.dataset.orderMenu,list=kind==='before'?orderAfterItems(item):orderBeforeItems(item);
+ const menu=document.createElement('div');menu.className='orderMenu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',kind==='before'?'Comes after':'Then');
+ menu.innerHTML=`<div class="orderMenuHead">${kind==='before'?'Comes after':'Then'}</div>`+list.map(x=>`<button type="button" role="menuitem" data-order-pick="${esc(x.id)}" data-tip="${esc(orderChipTitle(x)+(orderWaitsFor(item).includes(x)?' · not done yet':''))}">${itemMarker(x,{passive:true})}<span>${esc(orderChipTitle(x))}</span></button>`).join('');
+ const buttons=()=>[...menu.querySelectorAll('[data-order-pick]')];
+ const close=()=>{menu.remove();hideFormatTooltip();document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',key,true)};
+ const outside=e=>{if(!menu.contains(e.target)&&!chip.contains(e.target))close()};
+ const key=e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();chip.closest('.row')?.focus({preventScroll:true});return}
+   const list=buttons(),i=list.indexOf(document.activeElement);
+   if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();e.stopImmediatePropagation();list[i<0?0:Math.max(0,Math.min(list.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus()}
+   else if((e.key==='Enter'||e.key===' ')&&i>=0){e.preventDefault();e.stopImmediatePropagation();list[i].click()}
+   else if(e.key==='Tab')close();
+ };
+ menu.dismiss=close;
+ menu.onclick=e=>{const b=e.target.closest('[data-order-pick]');if(!b)return;close();selectAndReveal(b.dataset.orderPick)};
+ document.body.append(menu);
+ const r=chip.getBoundingClientRect();
+ menu.style.left=Math.max(4,Math.min(r.left,innerWidth-menu.offsetWidth-6))+'px';
+ menu.style.top=(r.bottom+3+menu.offsetHeight<=innerHeight-4?r.bottom+3:Math.max(4,r.top-menu.offsetHeight-3))+'px';
+ buttons()[0]?.focus({preventScroll:true});
+ document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',key,true);
+}
+// Chips and their menus anywhere (Outline, pinned items, columns): the menu opens before the row takes the
+// click, and hovering a chip or a menu item shows its full text.
+document.addEventListener('click',e=>{
+ const chip=e.target.closest?.('[data-order-menu]');if(!chip)return;
+ e.preventDefault();e.stopPropagation();
+ if(document.querySelector('.orderMenu')?.dataset.for===chip.dataset.orderOf+chip.dataset.orderMenu){document.querySelector('.orderMenu').dismiss();return}
+ orderChipMenu(chip);const m=document.querySelector('.orderMenu');if(m)m.dataset.for=chip.dataset.orderOf+chip.dataset.orderMenu;
+},true);
+document.addEventListener('dblclick',e=>{if(e.target.closest?.('[data-order-menu]')){e.preventDefault();e.stopPropagation()}},true);
+document.addEventListener('mouseover',e=>{
+ const el=e.target.closest?.('.orderChip[data-tip],.orderMenu [data-tip]');if(!el||el.contains(e.relatedTarget))return;
+ showFormatTooltip(el,el.closest('.orderMenu')?700:900); // slow enough not to pop up while the mouse passes by
+});
+document.addEventListener('mouseout',e=>{const el=e.target.closest?.('.orderChip[data-tip],.orderMenu [data-tip]');if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
 // The Filters panel's Ready to start: hides Todos that still wait.
 function orderReadyFilter(){return !!$('filterReady')?.checked}
 function orderPassesFilter(item){return !orderReadyFilter()||!orderWaitsFor(item).length}
+// How many Todos Ready to start hides: those that wait and that the other filters would show.
+function orderHiddenCount(){
+ const box=$('filterReady');if(!box?.checked||!db)return 0;
+ box.checked=false;
+ try{return activeItems(db).filter(i=>i.type==='Todo'&&!i.heading&&orderWaitsFor(i).length&&itemPassesDisplayFilters(i)).length}finally{box.checked=true}
+}
 
 // ---- Editor Properties: Waits for / Then, with ✕ and + Comes after… ----
 function orderPropertiesEditor(item){
