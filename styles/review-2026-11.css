@@ -58,9 +58,7 @@
 :root body #calendarControls .calendarPeriodTitle{margin-left:6px;font-size:1.07em;font-weight:650;color:var(--ink);white-space:nowrap}
 
 /* A stronger today (42): tinted column, filled badge, accent week number. */
-:root body #calendarBody .weekrow>.day.today{background:color-mix(in srgb,var(--accent) 9%,transparent)}
 :root body #calendarBody .weekrow>.day.today .daynum{font-weight:700;color:var(--ink)}
-:root body #calendarBody .weekrow>.day .daynum .todayBadge{display:inline-block;margin-left:5px;padding:0 7px;border-radius:9px;background:var(--accent);color:var(--accent-ink,#fff);font-size:11px;font-weight:650;line-height:1.6;vertical-align:1px}
 :root body #calendarBody .weekrow.current-week>.weeknum{font-weight:700;color:var(--accent)}
 :root body #calendarBody .weeknum .weekYear{display:block;font-size:10px;font-weight:600;color:var(--muted);line-height:1.2}
 
@@ -771,10 +769,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 #tree.oc-on .row{align-items:center}
 #tree.oc-on .row .outlineText{flex:1 1 auto;min-width:0}
 #tree.oc-on .row .outlineTitleLine .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tree.oc-on.oc-has-order .row .outlineMetadata .orderChip,#tree.oc-on.oc-has-tags .row .outlineMetadata .tags{display:none}
-#tree.oc-on.oc-has-order.oc-has-tags .row .outlineMetadata:not(:has(>:not(.orderChip,.tags))){display:none}
-#tree.oc-on.oc-has-order:not(.oc-has-tags) .row .outlineMetadata:not(:has(>:not(.orderChip))){display:none}
-#tree.oc-on:not(.oc-has-order).oc-has-tags .row .outlineMetadata:not(:has(>:not(.tags))){display:none}
+/* In the columns view the line under a title leaves out what a shown column already says (outline-view.js). */
 #tree .ocCells{display:flex;flex:none;align-items:center;margin-left:auto;margin-right:6px;font-size:12.5px}
 #tree .ocCell{box-sizing:border-box;margin-left:8px;padding:2px 8px;min-height:24px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);border-radius:5px}
 #tree .ocCell[data-oc-edit]{cursor:pointer}
@@ -984,7 +979,25 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body .outlineNavigation button.whenPlanned{width:12px;min-width:12px;padding:0;margin-left:-2px;color:var(--muted);opacity:.85}
 :root body .outlineNavigation button.whenPlanned::before{content:'';width:4px;height:4px;border-radius:50%;background:currentColor}
 :root body .outlineNavigation button.whenPlanned:hover{color:var(--accent);opacity:1}
-.outlineTitleLine .orderSigns{display:inline-flex;gap:2px;margin-left:6px;vertical-align:1px}
-:root body .outlineTitleLine .orderSign{display:inline-flex;align-items:center;height:18px;padding:0 4px;margin:0;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--muted);font-size:calc(var(--interface-size,14px)*.82);line-height:1;cursor:pointer}
-:root body .outlineTitleLine .orderSign:hover{background:var(--soft);color:var(--ink)}
-:root body .outlineTitleLine .orderSign.orderClash{color:var(--st-overdue)}
+:is(.outlineTitleLine,.outlineMetadata) .orderSigns{display:inline-flex;gap:2px;margin-left:6px;vertical-align:1px}
+:root body :is(.outlineTitleLine,.outlineMetadata) .orderSign{display:inline-flex;align-items:center;height:18px;padding:0 4px;margin:0;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--muted);font-size:calc(var(--interface-size,14px)*.82);line-height:1;cursor:pointer}
+:root body :is(.outlineTitleLine,.outlineMetadata) .orderSign:hover{background:var(--soft);color:var(--ink)}
+:root body :is(.outlineTitleLine,.outlineMetadata) .orderSign.orderClash{color:var(--st-overdue)}
+/* Outline (Dec 2026): the date, planned dot and before/after signs sit on the line under the title, first, left-aligned with it. */
+:root body :is(#tree,#pinnedOutline) .outlineMetadata{align-items:baseline}
+:root body :is(#tree,#pinnedOutline) .outlineMetadata>.outlineNavigation{margin:0;padding:0;align-self:baseline;align-items:baseline;gap:4px}
+:root body :is(#tree,#pinnedOutline) .outlineMetadata .outlineNavigation button.outlineWhen{height:auto;min-height:0;padding:0;font-size:calc(var(--interface-size,14px)*.86);line-height:1.4;align-items:baseline}
+:root body :is(#tree,#pinnedOutline) .outlineMetadata .outlineNavigation button.whenPlanned{height:auto;min-height:0;margin-left:0;align-self:center}
+:root body :is(#tree,#pinnedOutline) .outlineMetadata>.orderSigns{margin-left:0;vertical-align:baseline;gap:6px}
+:root body :is(#tree,#pinnedOutline) .outlineMetadata .orderSign{height:auto;padding:0 2px;margin:0 -2px;font-size:calc(var(--interface-size,14px)*.86);line-height:1.4}
+
+/* Month view, Apple Calendar style: the day number in the top right corner; today's number in a filled accent circle (no cell tint, no badge). */
+:root body #calendarBody .weekrow>.day .daynum{text-align:right;padding-right:1px}
+:root body #calendarBody .weekrow>.day .daynum .dayDigit{font:inherit;color:inherit}
+:root body #calendarBody .weekrow>.day.today .daynum .dayDigit{display:inline-block;min-width:20px;height:20px;margin:-1px -3px -3px 0;padding:0 5px;box-sizing:border-box;border-radius:10px;background:var(--accent);color:var(--accent-ink,#fff);text-align:center;line-height:20px;font-weight:650;vertical-align:top}
+/* A week with milestones: the week number shares the row's lines, so it sits on the milestone line; the year and the expand button stay below. */
+:root body #calendarBody .weekrow.has-milestones>.weeknum{display:grid;grid-template-rows:subgrid;grid-template-columns:100%;justify-items:center;align-content:stretch;padding-top:0}
+:root body #calendarBody .weekrow.has-milestones>.weeknum>strong{grid-row:1;align-self:center}
+:root body #calendarBody .weekrow.has-milestones>.weeknum>.weekMore{grid-row:2;align-self:start}
+:root body #calendarBody .weeknum>.weekMore{display:flex;flex-direction:column;align-items:center}
+

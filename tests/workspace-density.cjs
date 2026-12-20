@@ -15,8 +15,8 @@ const assert=require('node:assert/strict');const {pathToFileURL}=require('node:u
   for(const sel of ['#appMenu>summary','#search','#groupBySelect','#jumpDate'])assert.equal(await css(sel,'backgroundColor'),'rgba(0, 0, 0, 0)');
   for(const sel of ['#appMenu>summary','#statusFilterBox','#mainPaneHead','.outlineActionsHead'])assert.equal(await css(sel,'borderBottomWidth'),'0px');
   await p.evaluate(()=>openOutlineSearch());await p.waitForTimeout(300);assert.notEqual(await css('#search','backgroundColor'),'rgba(0, 0, 0, 0)');/* the open search field is now a soft rounded pill */await p.evaluate(()=>closeOutlineSearch());
-  assert.equal(await css('.weekrow','borderTopWidth'),await css('.weekrow>.day','borderLeftWidth'));
-  assert.notEqual(await css('.weekrow','borderTopColor'),await css('.weekrow>.day','borderLeftColor'));
+  // Only a faint line between weeks, drawn after the week numbers; no lines between days.
+  assert.equal(await css('.weekrow>.day','borderLeftColor'),'rgba(0, 0, 0, 0)');assert.match(await css('.weekrow','backgroundImage'),/linear-gradient/);
   assert(Math.abs(parseFloat(await css('.chip','fontSize'))-parseFloat(await css('#tree .title','fontSize'))*.86)<.1,'Calendar chips are 86% of the Outline text size');assert.equal(await css('.chip','backgroundColor'),'rgba(0, 0, 0, 0)');
   await p.screenshot({path:`${screenshotDir}/workspace-density-${theme}.png`});
  }

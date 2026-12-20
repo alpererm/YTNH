@@ -1,7 +1,6 @@
 "use strict";
 // Due dates: one optional deadline per Todo (item.dueDate, YYYY-MM-DD), separate from its scheduled days.
 // Repeating Todos have no due date. Declarations only; loaded before the main script runs them.
-const DUE_DAY_VISIBLE=3;
 const DUE_FLAG_PATH='<path d="M6.5 20.5V4"/><path d="M6.5 4.5h11l-2.6 4 2.6 4H6.5"/>';
 let dueSelection=null,dueDraggedId=null;
 
@@ -71,24 +70,15 @@ function dueEntriesForRange(from,to){
  return map;
 }
 function dueChipHTML(item,ds){
- const label=`${item.title||'(untitled)'} · Due ${displayDay(ds)}`;
- return `<div class="chip todo dueChip ${statusClass(item.status)} ${selected===item.id?'selected':''}" draggable="true" data-due-item="${esc(item.id)}" data-due-date="${ds}" role="button" tabindex="-1" aria-pressed="${item.id===dueSelection}" aria-label="${esc(label)}"><span class="cal-code" data-cal-type="Todo">${itemMarker(item,{outline:true})}<span class="calendarItemTitle">${esc(item.title||'(untitled)')}</span></span></div>`;
+ const state=dueState(item)||'later',label=`${item.title||'(untitled)'} · ${state==='overdue'?'Overdue · ':''}Due ${displayDay(ds)}`;
+ return `<div class="chip todo dueChip ${statusClass(item.status)} ${selected===item.id?'selected':''}" draggable="true" data-due-item="${esc(item.id)}" data-due-date="${ds}" role="button" tabindex="-1" aria-pressed="${item.id===dueSelection}" aria-label="${esc(label)}"><span class="cal-code" data-cal-type="Todo">${itemMarker(item,{outline:true})}<span class="calendarItemTitle">${esc(item.title||'(untitled)')}</span></span><span class="dueMark due-${state}" aria-hidden="true">${dueFlagIcon()}</span></div>`;
 }
-// The strip under a week's days: a flag in the week-number column, then one box per day.
-function dueStripHTML(days,dueByDay,expanded){
- const mode=dueStripMode();if(mode==='never')return '';
- const lists=days.map(d=>inCalendarRangeDate(d)?dueByDay.get(iso(d))||[]:null);
- if(mode==='auto'&&!lists.some(list=>list?.length))return '';
- let h=`<div class="dueFlag" title="Due">${dueFlagIcon()}</div>`;
- days.forEach((d,index)=>{
-   const list=lists[index],weekend=d.getDay()===0||d.getDay()===6;
-   if(!list){h+=`<div class="dueCell ${weekend?'weekendCell':''}" aria-disabled="true"></div>`;return}
-   const ds=iso(d),shown=expanded?list:list.slice(0,DUE_DAY_VISIBLE);
-   h+=`<div class="dueCell ${weekend?'weekendCell':''}" data-due-day="${ds}" aria-label="Due ${displayDay(ds)}">${shown.map(item=>dueChipHTML(item,ds)).join('')}${list.length>shown.length?'<span class="hiddenDayItems" aria-label="'+(list.length-shown.length)+' more due">···</span>':''}</div>`;
- });
- return h;
+// A day in the month view: its due Todos first (a Todo also scheduled that day shows once, as due), then the rest.
+function dayEntriesWithDue(ds,dueByDay){
+ const entries=calendarEntries(ds),due=dueByDay.get(ds)||[];if(!due.length)return entries;
+ const ids=new Set(due.map(item=>item.id));
+ return [...due.map(item=>({item,due:true,status:item.status})),...entries.filter(x=>!ids.has(x.item.id))];
 }
-function dueOverflow(days,dueByDay){return dueStripMode()!=='never'&&days.some(d=>(dueByDay.get(iso(d))||[]).length>DUE_DAY_VISIBLE)}
 
 // Clicking a due item highlights its scheduled days, as clicking a Milestone highlights its items.
 function paintDueSelection(){
@@ -111,7 +101,7 @@ function showItemDue(item){
  const due=dueDateOf(item);if(!due)return;
  if(editorIsOpen())flushPendingInputs();
  dueSelection=item.id;milestoneSelection=null;calendarSelectionDate=due;
- if(dueStripMode()==='never')toast('The Due strip is off in Settings → Calendar.');
+ if(dueStripMode()==='never')toast('Due Todos are hidden in the Calendar (Settings → Calendar).');
  jumpToDate(due);focusPane('calendar');
  requestAnimationFrame(()=>{
    const chip=$('calendarBody').querySelector(`[data-due-item="${CSS.escape(item.id)}"][data-due-date="${due}"]`);
@@ -157,15 +147,6 @@ function bindDueStripInteractions(w){
    chip.ondragend=()=>{chip.classList.remove('dragging-calendar');draggedItemId=null;clearDueDrag()};
  });
  const accept=ev=>dueDraggedId||calendarDraggedItemId||draggedItemId;
- w.querySelectorAll('.dueCell[data-due-day]').forEach(cell=>{
-   cell.ondragenter=cell.ondragover=ev=>{if(!accept(ev))return;ev.preventDefault();ev.stopPropagation();if(ev.dataTransfer)ev.dataTransfer.dropEffect='move';cell.classList.add('drop-target')};
-   cell.ondragleave=ev=>{if(!cell.contains(ev.relatedTarget))cell.classList.remove('drop-target')};
-   cell.ondrop=ev=>{
-     if(!accept(ev))return;ev.preventDefault();ev.stopPropagation();cell.classList.remove('drop-target');
-     const ids=draggedCalendarIds();clearDueDrag();draggedItemId=null;draggedItemIds=[];calendarDraggedItemId=null;calendarDraggedFromDate=null;
-     if(ids.length)setDueDates(ids,cell.dataset.dueDay);
-   };
- });
  w.querySelectorAll('.weekrow[data-week]>.weeknum').forEach(box=>{
    const week=box.parentElement.dataset.week;
    box.ondragenter=box.ondragover=ev=>{if(milestoneDraggedId||!accept(ev))return;ev.preventDefault();ev.stopPropagation();if(ev.dataTransfer)ev.dataTransfer.dropEffect='move';box.classList.add('drop-target')};

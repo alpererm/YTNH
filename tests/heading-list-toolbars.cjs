@@ -40,7 +40,9 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
 
  // Separators: softer than the workspace grid.
  const alpha=await p.evaluate(()=>{const a=c=>{const m=c.match(/[\d.]+\)$/);return m?parseFloat(m[0]):1};return [a(getComputedStyle($('dailyPlanner')).borderLeftColor),a(getComputedStyle(document.querySelector('.splitter'),'::after').backgroundColor)]});
- for(const v of alpha)assert(v<0.4&&v>0.2,'separator alpha '+v);
+ assert(alpha[0]<0.4&&alpha[0]>0.2,'separator alpha '+alpha[0]);
+ // The pane splitter's line is hidden until hovered (panes are told apart by shade).
+ assert.equal(alpha[1],0,'splitter line hidden');
 
  // Scroll past end: on by default, ~40% of the editor height, content unchanged, device-local.
  await p.evaluate(()=>{edit(ids.long)});await p.waitForTimeout(200);

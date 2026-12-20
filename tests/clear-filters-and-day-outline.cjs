@@ -14,7 +14,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  assert.match(await p.locator('#toast').textContent(),/Filters cleared/);
  assert.equal(await p.locator('#clearAllFilters').getAttribute('data-shortcut'),'Alt+Shift+C','tooltip shows the shortcut');
  // Selected day outline
- const shadow=await p.evaluate(()=>{const d=iso(new Date(Date.now()+86400000));calendarCursorDate=d;renderCalendar();const day=document.querySelector(`#calendarBody .day[data-date="${d}"]`);day.classList.add('calendar-anchor');const cs=getComputedStyle(day);return [cs.boxShadow,cs.borderTopColor]});
- assert.match(shadow[0],/inset/,'outlined with an inset border');assert.equal(shadow[1],'rgba(0, 0, 0, 0)','no top line');
- assert.deepEqual(errors,[]);await browser.close();console.log('PASS Alt+Shift+C clears filters; selected day outlined');
+ const shadow=await p.evaluate(()=>{const d=iso(new Date(Date.now()+86400000));calendarCursorDate=d;renderCalendar();const day=document.querySelector(`#calendarBody .day[data-date="${d}"]`);day.classList.add('calendar-anchor');const cs=getComputedStyle(day);return [cs.boxShadow,cs.borderTopColor,cs.backgroundColor]});
+ assert.equal(shadow[0],'none','no frame');assert.equal(shadow[1],'rgba(0, 0, 0, 0)','no top line');assert.notEqual(shadow[2],'rgba(0, 0, 0, 0)','a soft fill');
+ assert.deepEqual(errors,[]);await browser.close();console.log('PASS Alt+Shift+C clears filters; selected day filled');
 })().catch(e=>{console.error(e);process.exit(1)});

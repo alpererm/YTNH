@@ -31,3 +31,22 @@
  .calmAddMenu:not([hidden]){animation:ytnhDrop var(--t-menu) var(--ease-out)}
 }
 @media (prefers-reduced-motion:reduce){:root body :is(.outlineActionsHead,#mainPaneHead) :is(button,summary){transition:none!important}}
+
+/* Less boxy (Dec 2026). Month view: no lines between days, only a faint line between weeks, starting after the week numbers. */
+:root body #calendarBody .weekrow>.day{border-left-color:transparent}
+:root body #calendarBody .weekrow{border-top-color:transparent;background-image:linear-gradient(var(--week-divider),var(--week-divider));background-repeat:no-repeat;background-size:calc(100% - 38px) 1px;background-position:right top}
+:root body #calendarBody .weekrow:not(.current-week)>.weeknum strong{font-weight:400;opacity:.75}
+:root body #calendarBody .weekheader>div:first-child{visibility:hidden}
+/* The selected day: a soft accent fill instead of a frame. */
+:root body #calendarBody .weekrow>.day.calendar-anchor{box-shadow:none;background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:8px}
+/* Due Todos sit at the top of their day, with a flag at the right edge coloured as in the Outline. */
+:root body #calendarBody .weekrow>.day .chip.dueChip{width:100%;max-width:100%;box-sizing:border-box}
+:root body #calendarBody .chip.dueChip>.cal-code{min-width:0;flex:1 1 auto;overflow:hidden}
+:root body #calendarBody .chip.dueChip>.dueMark{flex:none;margin-left:auto;padding-left:4px;display:inline-flex;align-items:center;color:var(--muted)}
+:root body #calendarBody .chip.dueChip>.dueMark svg{width:13px;height:13px}
+:root body #calendarBody .chip.dueChip>.dueMark.due-soon{color:var(--st-wait)}
+:root body #calendarBody .chip.dueChip>.dueMark.due-overdue{color:var(--st-overdue)}
+/* Panes told apart by shade, not a line: the Outline is a touch darker; the resize line shows on hover. */
+:root body .splitter:not(:hover)::after{background:transparent}
+:root body.resizing .splitter::after{background:var(--accent)}
+:root body #layout>.panel.treepanel,:root body #layout>.panel.treepanel>.head{background:color-mix(in srgb,var(--ink) 3.5%,var(--bg))}

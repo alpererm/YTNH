@@ -50,18 +50,27 @@ async function state(p,theme,mode){await p.evaluate(({theme,mode})=>{
   const ordinary=p.locator('#calendarBody .day:not(.calendar-anchor)').first();assert.equal(await ordinary.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   const today=p.locator('.day.today');assert.equal(await today.evaluate(e=>getComputedStyle(e).outlineStyle),'none');
   assert.equal(await today.locator('.daynum').evaluate(e=>getComputedStyle(e,'::before').content),'none');
-  assert.match(await today.locator('.daynum').innerText(),/\d+( \w+)?\s+Today/);assert.equal(await today.locator('.daynum .todayBadge').count(),1);
+  // Apple Calendar style: no Today badge; today's number sits in a filled accent circle in the top right corner.
+  assert.equal(await today.getAttribute('aria-current'),'date');assert.equal(await today.locator('.daynum .todayBadge').count(),0);
+  const mark=await today.evaluate(day=>{const n=day.querySelector('.daynum'),d=n.querySelector('.dayDigit'),s=getComputedStyle(d),a=document.createElement('i');a.style.color='var(--accent)';day.append(a);const accent=getComputedStyle(a).color;a.remove();const r=d.getBoundingClientRect(),c=day.getBoundingClientRect();
+    return {align:getComputedStyle(n).textAlign,round:parseFloat(s.borderTopLeftRadius)>=r.height/2-1,accent:s.backgroundColor===accent,right:c.right-r.right<12,top:r.top-c.top<10}});
+  assert.deepEqual(mark,{align:'right',round:true,accent:true,right:true,top:true});
+  assert.equal(await p.locator('.day:not(.today) .daynum').first().evaluate(e=>getComputedStyle(e).textAlign),'right');
   assert.equal(await today.locator('.daynum').evaluate(e=>getComputedStyle(e).fontWeight),'700');
   assert.equal(await p.locator('.day:not(.today) .daynum').first().evaluate(e=>getComputedStyle(e).fontWeight),'400');
-  // Today's column is tinted so it stands out (review 42).
-  assert.notEqual(await today.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  // Today used to be tinted (review 42); now only its number is marked, as in Apple Calendar.
+  // (Only the selected day has a fill.)
+  assert.equal(await today.evaluate(e=>e.classList.contains('calendar-anchor')||getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'),true,'today is marked by its number, not a tinted cell');
   assert.equal(await p.locator('.current-week>.weeknum').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   assert.equal(await p.locator('.milestoneChip').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   const bg=await p.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor);
-  for(const header of ['.treepanel>.head','#mainPaneHead'])assert.equal(await p.locator(header).evaluate(e=>getComputedStyle(e).backgroundColor),bg);
-  for(const panel of ['.treepanel','.mainpanel'])assert.deepEqual(await p.locator(panel).evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).borderTopColor]),[bg,'rgba(0, 0, 0, 0)']);
+  // Panes are told apart by shade, not lines: the Outline (and its header) a touch darker than the window, the main pane the same.
+  assert.equal(await p.locator('#mainPaneHead').evaluate(e=>getComputedStyle(e).backgroundColor),bg);
+  assert.deepEqual(await p.locator('.mainpanel').evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).borderTopColor]),[bg,'rgba(0, 0, 0, 0)']);
+  const shade=await p.locator('.treepanel').evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).borderTopColor]);assert.notEqual(shade[0],bg);assert.equal(shade[1],'rgba(0, 0, 0, 0)');
+  assert.equal(await p.locator('.treepanel>.head').evaluate(e=>getComputedStyle(e).backgroundColor),shade[0]);
   for(const button of await p.locator('#calendarControls button').all())assert.equal(await button.evaluate(e=>getComputedStyle(e).borderTopColor),'rgba(0, 0, 0, 0)');
-  const anchor=p.locator('.day.calendar-anchor');/* the selected day is outlined (inset border) instead of a top line */assert.match(await anchor.evaluate(e=>getComputedStyle(e).boxShadow),/inset/);
+  const anchor=p.locator('.day.calendar-anchor');/* the selected day has a soft fill, no frame */assert.deepEqual(await anchor.evaluate(e=>{const s=getComputedStyle(e);return [s.boxShadow,s.backgroundColor!=='rgba(0, 0, 0, 0)']}),['none',true]);
   await today.evaluate(e=>e.classList.add('drop-target'));assert.equal(await today.evaluate(e=>getComputedStyle(e).outlineStyle),'dashed');await today.evaluate(e=>e.classList.remove('drop-target'));
   assert(await p.locator('.milestoneChip').count()>0);
   for(const width of [1000,1500]){

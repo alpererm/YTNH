@@ -54,12 +54,8 @@ function createFromCalendar(type,setup,message){
 }
 function shortDay(ds){return new Date(ds+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
 function calendarMenuChoices(target){
- const dueCell=target.closest('.dueCell[data-due-day]'),dueFlag=target.closest('.dueFlag'),week=target.closest('.weekrow[data-week]>.weeknum'),day=target.closest('.day[data-date]:not(.out-of-range)');
+ const week=target.closest('.weekrow[data-week]>.weeknum'),day=target.closest('.day[data-date]:not(.out-of-range)');
  const dueNew=ds=>['New Todo due '+shortDay(ds),()=>createFromCalendar('Todo',i=>{i.dueDate=ds},'Todo created, due '+displayDay(ds))];
- const stripModes=()=>['Due strip',[['auto','In weeks with due items'],['always','Always'],['never','Never']].map(([mode,label])=>[(dueStripMode()===mode?'✓ ':'')+label,()=>setDueStripMode(mode)])];
- if(dueCell||dueFlag){
-   const ds=dueCell?.dataset.dueDay;return [...(ds?[dueNew(ds),'-']:[]),stripModes()];
- }
  if(week){
    const key=week.parentElement.dataset.week,label=weekLabel(isoWeekKey(key)),toggle=week.querySelector('[data-expand-week]');
    return [['New Milestone in '+label.replace(/ \d{4}$/,''),()=>createFromCalendar('Todo',i=>{i.milestone={targetWeek:isoWeekKey(key)}},'Milestone created for '+label)],
@@ -204,8 +200,8 @@ function bindCalendarInteractions(w){
        if(ids.length)setDueDates(ids,targetDate);
        return;
      }
-     // A due item dropped on a day is scheduled there as well; its other days and due date stay.
-     if(dueDraggedId){const id=dueDraggedId;clearDueDrag();draggedItemId=null;selected=id;scheduleDroppedItems([id],targetDate,{add:true});return}
+     // A due Todo dragged to another day moves its due date there.
+     if(dueDraggedId){const id=dueDraggedId;clearDueDrag();draggedItemId=null;selected=id;setDueDates([id],targetDate);return}
 
      if(calendarDraggedItemId&&calendarDraggedFromDate){
        const item=itemById(db,calendarDraggedItemId);
@@ -243,20 +239,20 @@ function renderWeekCalendar(w){
    const key=item.milestone.targetWeek;if(!milestonesByWeek.has(key))milestonesByWeek.set(key,[]);milestonesByWeek.get(key).push(item);
  }
  const days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],anchor=clampCalendarDate(weekAnchor),start=weekWindowStart(anchor);
- const lastDay=new Date(start);lastDay.setDate(start.getDate()+21*7-1);const dueByDay=dueEntriesForRange(iso(start),iso(lastDay));
+ const lastDay=new Date(start);lastDay.setDate(start.getDate()+21*7-1);const dueByDay=dueStripMode()==='never'?new Map():dueEntriesForRange(iso(start),iso(lastDay));
  let h=`<div class="weekview ${weekendsHidden()&&!(selected&&calendarSelectionDate&&isWeekendDateString(calendarSelectionDate))&&!(calendarNavigationReveal?.owner===db&&calendarNavigationReveal.date===calendarCursorDate&&isWeekendDateString(calendarCursorDate))?"hide-weekends":""}"><div class="weekheader"><div>Week</div>${days.map(x=>`<div>${x}</div>`).join("")}</div>`;
  for(let widx=0;widx<21;widx++){
    const mon=new Date(start);mon.setDate(start.getDate()+widx*7);const key=iso(mon),expanded=expandedWeeks.has(key),dayData=[];
    let total=0;
-   for(let j=0;j<7;j++){const d=new Date(mon);d.setDate(mon.getDate()+j);const entries=inCalendarRangeDate(d)?calendarEntries(iso(d)):[];dayData.push({d,entries});total+=entries.length}
-   const weekDays=dayData.map(x=>x.d),overflow=dayData.some(x=>x.entries.length>CALENDAR_DAY_VISIBLE)||dueOverflow(weekDays,dueByDay),dueStrip=dueStripHTML(weekDays,dueByDay,expanded);
+   for(let j=0;j<7;j++){const d=new Date(mon);d.setDate(mon.getDate()+j);const entries=inCalendarRangeDate(d)?dayEntriesWithDue(iso(d),dueByDay):[];dayData.push({d,entries});total+=entries.length}
+   const overflow=dayData.some(x=>x.entries.length>CALENDAR_DAY_VISIBLE);
    const milestoneWeek=isoWeekKey(key),milestones=milestonesByWeek.get(milestoneWeek)||[];
-   const currentWeekKey=iso(mondayOf(new Date()));h+=`<div class="weekrow ${milestones.length?"has-milestones":""} ${dueStrip?"has-due":""} ${expanded?"expanded":""} ${key===currentWeekKey?"current-week":""}" data-week="${key}"><div class="weeknum weekcontrol"><strong>${isoWeek(mon)}</strong>${isoWeek(mon)===1?`<small class="weekYear">${new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+3).getFullYear()}</small>`:""}${overflow?`<button data-expand-week="${key}" aria-label="${expanded?"Collapse":"Expand"} busy week" title="${expanded?"Show fewer items":"Show all items this week"}">${expanded?"−":"+"}</button>`:""}</div>`;
+   const currentWeekKey=iso(mondayOf(new Date()));h+=`<div class="weekrow ${milestones.length?"has-milestones":""} ${expanded?"expanded":""} ${key===currentWeekKey?"current-week":""}" data-week="${key}"><div class="weeknum weekcontrol"><strong>${isoWeek(mon)}</strong><span class="weekMore">${isoWeek(mon)===1?`<small class="weekYear">${new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+3).getFullYear()}</small>`:""}${overflow?`<button data-expand-week="${key}" aria-label="${expanded?"Collapse":"Expand"} busy week" title="${expanded?"Show fewer items":"Show all items this week"}">${expanded?"−":"+"}</button>`:""}</span></div>`;
    dayData.forEach(({d,entries},idx)=>{
      const shown=expanded?entries:entries.slice(0,CALENDAR_DAY_VISIBLE),hidden=entries.length-shown.length;
      h+=calendarDayHTML(d,{entries:shown,limit:Infinity,hiddenCount:hidden,weekKey:key,showMonth:widx===0}) // the month only where it changes (and on the first row)
    });
-   h+=milestoneStripHTML(milestoneWeek,milestones)+dueStrip+"</div>"
+   h+=milestoneStripHTML(milestoneWeek,milestones)+"</div>"
  }
  w.innerHTML=h+"</div>";
  $("weeksEarlier").disabled=anchor<=CAL_MIN_DATE;

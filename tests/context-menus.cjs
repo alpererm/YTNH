@@ -1,5 +1,5 @@
-// Right-click menus: the item menu's status row and submenus, New in the Outline, and the Calendar's day,
-// Due strip and week-number menus that create items.
+// Right-click menus: the item menu's status row and submenus, New in the Outline, and the Calendar's day
+// and week-number menus that create items.
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const assert=require('node:assert/strict');
 (async()=>{
  const browser=await ({chromium,webkit}[process.env.BROWSER_ENGINE||'chromium']).launch({...(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{})});
@@ -7,7 +7,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await page.clock.install({time:new Date('2026-12-07T12:00:00+01:00')});
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
  const evalp=(fn,arg)=>page.evaluate(fn,arg);
- await evalp(()=>{installDatabase(createEmptyDatabase());autosaveEnabled=false;db.settings.dueStrip='always';
+ await evalp(()=>{installDatabase(createEmptyDatabase());autosaveEnabled=false;
   const t=createItem(db,'Todo');t.title='Write plan';t.scheduledDates=['2026-12-08'];const n=createItem(db,'Note');n.title='Ideas';
   window.ids={t:t.id,n:n.id};render();showCalendar()});
  const ids=await evalp(()=>window.ids);
@@ -57,12 +57,12 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.deepEqual(await labels(menu()),['New Todo on 9 Dec','New Note on 9 Dec','New Todo due 9 Dec','Show this day in Outline','Move unfinished to tomorrow']);
  await menu().getByRole('menuitem',{name:'New Todo on 9 Dec'}).click();await page.keyboard.type('Call bank');await page.keyboard.press('Enter');
  assert.deepEqual(await evalp(()=>activeItems(db).find(x=>x.title==='Call bank').scheduledDates),['2026-12-09']);
- // The Due strip.
- const cell=page.locator('#calendarBody .dueCell[data-due-day="2026-12-10"]');const cb=await cell.boundingBox();
- await page.mouse.click(cb.x+cb.width-4,cb.y+cb.height/2,{button:'right'});
- assert.deepEqual(await labels(menu()),['New Todo due 10 Dec','Due strip']);
+ // A day's "New Todo due" makes a Todo due that day, shown in the day with its flag.
+ const d10=page.locator('#calendarBody .day[data-date="2026-12-10"]');const cb=await d10.boundingBox();
+ await page.mouse.click(cb.x+cb.width-6,cb.y+cb.height-6,{button:'right'});
  await menu().getByRole('menuitem',{name:'New Todo due 10 Dec'}).click();await page.keyboard.type('Renew passport');await page.keyboard.press('Enter');
  assert.deepEqual(await evalp(()=>{const i=activeItems(db).find(x=>x.title==='Renew passport');return [i.dueDate,i.scheduledDates||[]]}),['2026-12-10',[]]);
+ assert.equal(await d10.locator('.dueChip .dueMark').count(),1);
  // The week number.
  await page.locator('#calendarBody .weekrow[data-week="2026-12-14"] > .weeknum strong').click({button:'right'});
  assert.equal((await labels(menu()))[0],'New Milestone in W51');

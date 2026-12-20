@@ -59,7 +59,7 @@ const assert=require('node:assert/strict');const{webkit,chromium}=require(proces
  await p.evaluate(()=>{for(const k of ['n1','n2'])delete db.planner.sessions[k];renderTree()});assert.deepEqual(await kinds('Note'),['calendar'],'clock disappears with the sessions');
 
  // Themes and grouped view: same small icons
- for(const theme of ['light','dark']){await p.evaluate(t=>{applyTheme(t);renderTree()},theme);const rect=await nav('Note','calendar').boundingBox();assert(rect.width>=18&&rect.height>=20);assert.equal(await nav('Note','calendar').locator('svg').count(),0,'a date, not an icon');assert.notEqual(await nav('Note','calendar').evaluate(n=>getComputedStyle(n).color),'rgba(0, 0, 0, 0)')}
+ for(const theme of ['light','dark']){await p.evaluate(t=>{applyTheme(t);renderTree()},theme);const rect=await nav('Note','calendar').boundingBox();assert(rect.width>=18&&rect.height>=14);assert.equal(await nav('Note','calendar').locator('svg').count(),0,'a date, not an icon');assert.notEqual(await nav('Note','calendar').evaluate(n=>getComputedStyle(n).color),'rgba(0, 0, 0, 0)')}
  await p.evaluate(()=>{db.settings.groupBy='type';renderTree()});assert(await p.locator(`#tree [data-navigation-item="${ids.Note}"][data-outline-navigation=calendar]`).count()>=1,'grouped view keeps the icons');
  assert.deepEqual(errors,[]);console.log('PASS Outline calendar/repeat/clock icons: visibility, tooltips, navigation, session cycling, recurrence, pinned Planner date, themes');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

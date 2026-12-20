@@ -12,6 +12,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  const ids=await evalp(()=>window.ids);const chip=id=>page.locator(`[data-milestone-id="${id}"]`);
  assert.equal(await page.locator('[data-week="2026-11-02"] .milestoneChip').count(),2);
  const grid=await page.locator('[data-week="2026-11-02"]').evaluate(row=>{const days=[...row.querySelectorAll('.day')].map(e=>e.getBoundingClientRect()),strip=row.querySelector('.milestoneStrip').getBoundingClientRect();return {days:days.length,above:strip.bottom<=days[0].top,width:Math.abs(strip.width-(days[6].right-days[0].left))<1,aligned:days.every(d=>d.y===days[0].y)}});assert.deepEqual(grid,{days:7,above:true,width:true,aligned:true});
+ // The week number sits on the milestone line (same middle), and the days stay below.
+ const mid=await page.locator('[data-week="2026-11-02"]').evaluate(row=>{const m=e=>{const r=e.getBoundingClientRect();return r.top+r.height/2};return Math.abs(m(row.querySelector('.weeknum>strong'))-m(row.querySelector('.milestoneChip')))});assert.ok(mid<1.5,'week number centred on the milestone line, off by '+mid);
  await chip(ids.m).hover();await page.clock.runFor(1100);assert.match(await page.locator('#calendarTooltip').textContent(),/Requirements agreed.*W45 2026.*Todo/);
  console.log('PASS editor creation, ISO week strip, multiple milestones and unchanged day grid');
  await chip(ids.m).click();assert.equal(await page.locator('.milestone-related').count(),2);assert.equal(await page.locator('.milestone-unrelated').count(),1);assert.equal(await evalp(()=>itemById(db,ids.m).status),'Todo');
