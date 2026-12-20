@@ -117,7 +117,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await ev(()=>clearOutlineDayFilter());
 
  // The Calendar header matches the Targets header; Target months and milestone weeks read like the Outline.
- assert.equal(await page.locator('.weekheader>div').first().innerText(),'Week');
+ // The week column's header is there for screen readers but not shown (a quiet week gutter).
+ assert.deepEqual(await page.locator('.weekheader>div').first().evaluate(e=>[e.textContent,getComputedStyle(e).visibility]),['Week','hidden']);
  assert.equal(await page.locator('.weekheader>div').nth(1).evaluate(e=>getComputedStyle(e).fontWeight),'400');
  await page.locator(`#tree .row[data-id="${await ev(()=>ids.t)}"]`).first().dblclick();await ev(()=>selectSidebarTab('properties'));
  assert.equal(await page.locator('#targetStart').inputValue(),'11/2026');assert.equal(await page.locator('#targetEnd').inputValue(),'02/2027');

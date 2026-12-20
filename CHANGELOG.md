@@ -2,6 +2,13 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.20.0 — 2026-12-20
+
+- **Calendar, Apple style:** day numbers sit in the top right corner of each day, and today's number has a filled circle in the theme's accent colour (instead of a Today badge and a tinted day). In a week with a milestone, the week number lines up with the milestone line.
+- **Due Todos in their day:** the Calendar's Due strip is gone. A due Todo sits at the top of its day with a flag on the right, coloured as in the Outline (grey, amber the day before and on the day, red when overdue); a Todo scheduled and due the same day shows once. Each day lists due Todos first, then scheduled items, then repeating ones. Drag a due Todo to another day to move its due date. Settings → Calendar now has one checkbox, Show due Todos in their days.
+- **Outline details under the title:** a Todo's date (with the planned dot), its Milestone week or Target, the before/after signs (⧗ waits for, →1 then) and its tags now share one small line under the title, left-aligned with it, instead of sitting at the right edge and after the title. Titles get the full width. In the columns view (⤢), that line leaves out what a shown column already says (When: date, week and Target; Order: the signs; Tags: tags), so rows stay one line.
+- **Less boxy:** the month view drops the lines between days and keeps a faint line between weeks, starting after the week numbers, which are lighter. The selected day has a soft fill instead of a frame. The Outline is set apart by a slightly darker background instead of a line; the resize line shows when you hover it.
+
 ## 11.19.0 — 2026-12-20
 
 - **Quick Open** moves to Ctrl/Cmd+K (Ctrl/Cmd+P no longer opens it). In the editor, Ctrl/Cmd+K with text selected, or with the caret in a link, still adds or edits a link.
