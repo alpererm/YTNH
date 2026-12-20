@@ -36,6 +36,8 @@ function migrateDatabase(input){
  validateDatabase(next);reconcileAllocator(next);
  // Headings became parents (12/2026): once per library, each heading takes the items below it. Saved with the next save.
  if(!next.settings?.headingParents){next.settings=next.settings||{};nestHeadingSections(next);next.settings.headingParents=true;reconcileAllocator(next);validateDatabase(next)}
+ // Items left beside a heading (Tours made before 11.18 built them so) join it, so a heading holds what shows under it.
+ else if(nestHeadingSections(next)){reconcileAllocator(next);validateDatabase(next)}
  // Schema 9 already uses current RootIDs; only the optional Targets field differs.
  if(next.schemaVersion===9){
    for(const item of next.items)item.target=null;
@@ -329,7 +331,11 @@ function markerAction(marker){
  const item=itemById(db,marker.dataset.markerId);if(!item||item.type!=='Todo')return false;
  if(editorIsOpen())syncModelFromRich();
  const row=marker.closest('.row'),date=marker.dataset.markerDate;
- if(row){selected=item.id;selectedLocation=row.dataset.location;setOutlineCompletion(item,toggledTodoStatus(item))}
+ // The selected row does what Space does. Another row's marker changes only that Todo: the selection, the editor
+ // and the calendar stay where they are.
+ if(row&&item.id===selected)setOutlineCompletion(item,toggledTodoStatus(item));
+ else if(row){const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);touch(db,item);
+   if(next==='Done'&&!isRecurringTodo(item)&&!showDoneItems())startCompletionGrace(item,{stay:true});else{cancelCompletionGrace(item.id);if(!patchRender([item.id]))render()}}
  // On a board card the board is redrawn at once: the card stays (struck through, in its new column).
  else if(marker.closest('[data-board-card]')){const next=toggledTodoStatus(item);checkpoint();selected=item.id;setItemCompletionStatus(item,next);touch(db,item);cancelCompletionGrace(item.id);render();if(next==='Done')playCompletionSound();if(editorIsOpen()&&selected===item.id)edit(item.id)}
  else if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,toggledOccurrenceStatus(item,date));renderTree()}
@@ -557,6 +563,13 @@ function rememberCodeAlias(item,oldCode){}
 function codeMapBefore(ids){const m=new Map();for(const id of ids){const i=itemById(db,id);if(i)m.set(id,itemCode(db,i))}return m}
 function rememberChangedCodes(before){for(const [id,oldCode] of before){const i=itemById(db,id);if(i&&itemCode(db,i)!==oldCode)rememberCodeAlias(i,oldCode)}}
 function refToken(id){return `@{${id}}`}
+// A link's own text: one line, no closing brackets (they would end the link), at most 200 characters.
+function cleanLinkText(s){return String(s||'').replace(/[\r\n]+/g,' ').replace(/\]/g,')').replace(/\s+/g,' ').trim().slice(0,200)}
+function referenceMarkdown(id,embed=false,text=''){const t=embed?'':cleanLinkText(text);return `${embed?'!':''}[[${refToken(id)}${t?'|'+t:''}]]`}
+function referenceLinkHTML(t,md,text=''){
+ const tip=(text?`Links to “${t.title||'(untitled)'}” · `:'')+`${IS_MAC?'⌘':'Ctrl'}+click or double-click to open · right-click for more`;
+ return `<span class="mdref${text?' labelledRef':''}" contenteditable="false" data-md="${esc(md)}" data-ref-id="${esc(t.id)}" aria-description="${esc(tip)}">${itemMarker(t,{passive:true})}<span class="refTitle">${esc(text||t.title)}</span></span>`;
+}
 function resolveReference(raw){
  const s=String(raw||"").trim();
  const uuidMatch=s.match(/^@\{([^}]+)\}$/);if(uuidMatch)return itemById(db,uuidMatch[1])||null;
@@ -574,8 +587,8 @@ function referenceCandidates(database,code){
  return [...ids];
 }
 function canonicalizeForDatabase(database,text){
- return outsideCode(text,part=>part.replace(/(!?)\[\[((?:[NT]-[A-Z0-9.]+|[0-9]{3}\.[0-9]{3}(?:\.[1-9][0-9]*)*))\]\]/gi,(m,bang,code)=>{
-   const ids=referenceCandidates(database,code);return ids.length===1?`${bang}[[${refToken(ids[0])}]]`:m;
+ return outsideCode(text,part=>part.replace(/(!?)\[\[((?:[NT]-[A-Z0-9.]+|[0-9]{3}\.[0-9]{3}(?:\.[1-9][0-9]*)*))((?:\|[^\]\n]*)?)\]\]/gi,(m,bang,code,label)=>{
+   const ids=referenceCandidates(database,code);return ids.length===1?`${bang}[[${refToken(ids[0])}${label}]]`:m;
  }));
 }
 function canonicalizeReferences(text){return canonicalizeForDatabase(db,text)}
@@ -654,9 +667,11 @@ function mdInlineToEditor(s){
     const n=Number(size);if(size&&n>=8&&n<=96){sizeDepth++;const key=`${tokenPrefix}${stash.length}%%`;stash.push(`<span data-text-size="${n}">`);return key}
     if(!size&&sizeDepth){sizeDepth--;const key=`${tokenPrefix}${stash.length}%%`;stash.push('</span>');return key}return tag;
   });
-  x=x.replace(/(!?)\[\[(@\{[^}]+\}|(?:[NT]-[A-Z0-9.]+|[0-9]{3}\.[0-9]{3}(?:\.[1-9][0-9]*)*))\]\]/gi,(m,bang,raw)=>{
+  // A link may carry its own text: [[@{id}|text]] shows "text" in place of the item's title.
+  x=x.replace(/(!?)\[\[(@\{[^}]+\}|(?:[NT]-[A-Z0-9.]+|[0-9]{3}\.[0-9]{3}(?:\.[1-9][0-9]*)*))(?:\|([^\]\n]*))?\]\]/gi,(m,bang,raw,label)=>{
     const t=resolveReference(raw),cold=t?null:coldArchiveReference(raw),display=t?itemCode(db,t):(cold?.code||displayReferenceToken(raw));
-    const md=t?`${bang}[[${refToken(t.id)}]]`:cold?`${bang}[[${refToken(cold.id)}]]`:m,key=`${tokenPrefix}${stash.length}%%`;
+    const dec=document.createElement('textarea');dec.innerHTML=label||'';const text=cleanLinkText(dec.value);
+    const md=t?referenceMarkdown(t.id,!!bang,text):cold?referenceMarkdown(cold.id,!!bang,text):m,key=`${tokenPrefix}${stash.length}%%`;
     if(cold){
       const cls=`mdref ${bang?"embedref ":""}coldref`;
       stash.push(`<span class="${cls}" contenteditable="false" data-md="${esc(md)}">${itemMarker(cold,{passive:true})} ${esc(cold.title||"(untitled)")} · cold archive <small>${esc(cold.archiveFile||"")}</small></span>`);
@@ -665,9 +680,7 @@ function mdInlineToEditor(s){
     }else if(bang){
       const snippet=String(t.content||"").replace(/!\[\[[^\]]+\]\]/g,"").replace(/\[\[[^\]]+\]\]/g,"").replace(/[#*_`>-]/g," ").replace(/\s+/g," ").trim().slice(0,180);
       stash.push(`<span class="mdref embedref" contenteditable="false" data-md="${esc(md)}" data-ref-id="${esc(t.id)}"><span class="embedtitle">↳ ${itemMarker(t,{passive:true})} ${esc(t.title||"(untitled)")}</span><span class="embedsnippet">${esc(snippet||"Empty embedded item")}</span><button type="button" class="embedEditBtn" data-edit-embed="${esc(t.id)}">Edit source</button></span>`);
-    }else{
-      stash.push(`<span class="mdref" contenteditable="false" data-md="${esc(md)}" data-ref-id="${esc(t.id)}" title="${IS_MAC?'⌘':'Ctrl'}+click or double-click to open linked item">${itemMarker(t,{passive:true})}<span class="refTitle">${esc(t.title)}</span></span>`);
-    }
+    }else stash.push(referenceLinkHTML(t,md,text));
     return key;
   });
   x=x.replace(/\[([^\]]+)\]\(([^)]+)\)/g,(all,label,href)=>{const decoder=document.createElement('textarea');decoder.innerHTML=href;const url=decoder.value;if(!safeEditorURL(url))return all;const key=`${tokenPrefix}${stash.length}%%`;stash.push(`<a href="${esc(url)}" rel="noopener noreferrer">${label}</a>`);return key});

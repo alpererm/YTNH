@@ -341,7 +341,8 @@
     setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.remove(), 1000); }, 100);
   }
   const fileBase = name => name.replace(/\.board\.json$|\.json$/, '');
-  // #157: a board file opens with its lock taken (#156), or read-only while another computer edits it.
+  // #157: a board file opens editable (others may edit it at the same time: their changes are merged), or
+  // read-only when the browser may not write to it.
   async function openFromHandle(h, { recent = true } = {}) {
     // #160: the permission is asked for first, while the click that opened the file still counts as one
     // (the browser only shows its question right after a click).

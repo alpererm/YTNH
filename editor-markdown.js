@@ -881,7 +881,7 @@ function nestStrayItems(database){
 }
 // One-time change for libraries made before headings were parents: each heading takes the items below it.
 function nestHeadingSections(database){
- const g=new OutlineLocations(database);if(!nestStrayNodes(g))return;
+ const g=new OutlineLocations(database);if(!nestStrayNodes(g))return false;
  const extra={};
  for(const p of g.nodes.values()){
    const i=p.item,parent=g.nodes.get(p.parent);
@@ -889,6 +889,7 @@ function nestHeadingSections(database){
    else extra[p.id]={item:i.id,parent:p.parent,order:p.order,rootId:p.rootId,collapsed:p.collapsed};
  }
  if(database.locations)database.locations=extra;
+ return true;
 }
 class OutlineLocations{
  constructor(database){
@@ -1204,11 +1205,12 @@ function chooseReference(embed=false,onChoose=null,options={}){
 
  options.setup?.(renderResults);renderResults();setTimeout(()=>{if($("modalbg").classList.contains("open"))$("refSearch")?.focus()},0);
 }
-function makeReferenceElement(target,embed=false){
+function makeReferenceElement(target,embed=false,text=''){
+ if(!embed){const box=document.createElement('span');box.innerHTML=referenceLinkHTML(target,referenceMarkdown(target.id,false,text),cleanLinkText(text));return box.firstChild}
  const span=document.createElement("span");
  span.className=`mdref ${embed?"embedref":""}`;
  span.contentEditable="false";
- span.dataset.md=`${embed?"!":""}[[${refToken(target.id)}]]`;
+ span.dataset.md=referenceMarkdown(target.id,embed);
  span.dataset.refId=target.id;
  if(embed){
    const snippet=String(target.content||"").replace(/\s+/g," ").trim().slice(0,180);
@@ -1507,4 +1509,62 @@ function applyCapturePlan(item,plan){
  for(const d of plan.dates)addExplicitScheduledDate(item,d);
  if(plan.due&&canHaveDueDate(item))item.dueDate=plan.due;
  if(plan.tags.length)item.title=commitTitleTags(item,item.title);
+}
+
+// ---- Right-click on a linked or embedded item in the editor ----
+// Links ([[…]]), embeds (![[…]]) and broken references each get their own menu. Every change to the note is
+// one Undo step; changes to the item itself (rename, Done) are the item's own.
+function referenceLinkText(el){const m=/\|([^\]\n]*)\]\]$/.exec(el?.dataset?.md||'');return m?cleanLinkText(m[1]):''}
+function replaceReferenceElement(el,next){
+ if(!el?.isConnected)return;
+ forceRichHistoryCheckpoint();el.replaceWith(next);syncModelFromRich();rememberRichSelection();return next;
+}
+function askReferenceText({title,text,label,value,placeholder,ok='Save',extra},fn){
+ resetModalShell();modal(title,text,ok,()=>fn(String($('referenceTextInput')?.value||'')));
+ $('modalExtra').innerHTML=`<input id="referenceTextInput" class="field" aria-label="${esc(label)}" placeholder="${esc(placeholder||'')}" value="${esc(value||'')}">`;
+ if(extra){const b=document.createElement('button');b.type='button';b.className='referenceTextReset';b.textContent=extra.label;b.onclick=()=>{closeModalShell();extra.run()};$('modalExtra').append(b)}
+ const input=$('referenceTextInput');input.focus();input.select();
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('modalOK').click()}};
+}
+function editReferenceLinkText(el){
+ const t=itemById(db,el.dataset.refId);if(!t)return;const cur=referenceLinkText(el);
+ askReferenceText({title:'Link text',text:`Shown in this note in place of “${t.title||'(untitled)'}”. The item keeps its own title.`,label:'Link text',value:cur||t.title||'',placeholder:t.title||'',
+   extra:cur?{label:'Use the item’s title',run:()=>replaceReferenceElement(el,makeReferenceElement(t,false,''))}:null},
+   v=>{const text=cleanLinkText(v);replaceReferenceElement(el,makeReferenceElement(t,false,text===(t.title||'')?'':text))});
+}
+function renameReferencedItem(el){
+ const t=itemById(db,el.dataset.refId);if(!t)return;
+ askReferenceText({title:'Rename the item',text:'Changes the item’s own title everywhere. To change only what this link shows, use Edit link text….',label:'Title',value:t.title||'',ok:'Rename'},v=>{
+   const title=v.replace(/\s+/g,' ').trim();if(!title||title===t.title)return;
+   syncModelFromRich();checkpoint();t.title=title;touch(db,t);render();
+   if(editorIsOpen()&&editorDisplayedId)edit(editorDisplayedId); // the note's links show the new title
+ });
+}
+function referenceMenu(e,el){
+ const embed=el.classList.contains('embedref'),t=el.dataset.refId?itemById(db,el.dataset.refId):null;
+ const remove=keepText=>{const label=referenceLinkText(el)||t?.title||'';replaceReferenceElement(el,keepText?document.createTextNode(label):document.createTextNode(''))};
+ let items;
+ if(el.classList.contains('brokenref'))items=[['Choose the item…',()=>repairBrokenReference(el)],'-',['Remove',()=>remove(false),{danger:true}]];
+ else if(!t){const md=el.dataset.md||'';items=[['Copy link',()=>copyPlainText(md)],'-',['Remove',()=>remove(false),{danger:true}]]}
+ else{
+   const text=referenceLinkText(el),dated=!!relevantCalendarDate(t),todo=t.type==='Todo';
+   items=[
+     ['Open',()=>openRichReference(el),{hint:(IS_MAC?'⌘':'Ctrl+')+'click'}],
+     ['Show in Outline',()=>{syncModelFromRich();revealOutlineItem(t.id,{flash:true})}],
+     ...(dated?[['Show in Calendar',()=>{syncModelFromRich();showItemInCalendar(t)}]]:[]),
+     '-',
+     ...(embed?[['Edit source…',()=>editEmbeddedSource(t.id)]]:[['Edit link text…',()=>editReferenceLinkText(el)],...(text?[['Use the item’s title',()=>replaceReferenceElement(el,makeReferenceElement(t,false,''))]]:[])]),
+     ['Rename the item…',()=>renameReferencedItem(el)],
+     ['Link to another item…',()=>chooseReference(embed,target=>replaceReferenceElement(el,makeReferenceElement(target,embed,text)))],
+     [embed?'Show as link':'Show as embed',()=>replaceReferenceElement(el,makeReferenceElement(t,!embed,''))],
+     ...(todo&&!isRecurringTodo(t)?[[['Done','Cancelled'].includes(t.status)?'Mark not done':'Mark done',()=>{
+       syncModelFromRich();checkpoint();setItemCompletionStatus(t,toggledTodoStatus(t));touch(db,t);render();
+       if(el.isConnected){const next=makeReferenceElement(t,embed,text);el.replaceWith(next);syncModelFromRich()}
+     }]]:[]),
+     ['Copy link',()=>copyPlainText(referenceMarkdown(t.id,embed,text))],
+     '-',
+     embed?['Remove embed',()=>remove(false),{danger:true}]:['Remove link',[['Keep the text',()=>remove(true)],['Delete',()=>remove(false),{danger:true}]]]
+   ];
+ }
+ DailyPlanner.popup(e.clientX,e.clientY,items,$('richEditor'));
 }

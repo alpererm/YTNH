@@ -310,7 +310,7 @@ function renderYearsCalendar(w){
 }
 function updateCalendarModeControls(){
  if(calendarMode!=='board')delete $('calendarBody').dataset.boardShown;
- for(const [id,mode] of [['weekMode','weeks'],['yearsMode','years'],['boardMode','board']])$(id).classList.toggle('primary',calendarMode===mode);
+ for(const [id,mode] of [['weekMode','weeks'],['yearsMode','years'],['boardMode','board']])$(id).classList.toggle('primary',calendarMode===mode);if($('boardFocusToggle'))$('boardFocusToggle').hidden=calendarMode!=='board';
  $('weeksNavigation').classList.toggle('hidden',calendarMode!=='weeks');$('today').classList.toggle('hidden',calendarMode==='board');$('yearsNavigation').classList.toggle('hidden',calendarMode!=='years');
  $('yearsPrevious').disabled=yearsPageStart<=1;$('yearsNext').disabled=yearsPageStart>=9995;
  $('jumpDate').classList.toggle('hidden',calendarMode!=='weeks');{const label=calendarMode==='years'?'This year':'Today';$('today').setAttribute('aria-label',label);$('today').title=label+(IS_MAC?' (⌥⇧T)':' (Alt+Shift+T)')}

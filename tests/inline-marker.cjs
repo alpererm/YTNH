@@ -1,4 +1,4 @@
-// Outline marker for Todos written inside a note: which rows get it, the Settings styles,
+// Outline marker for Todos written inside a note: which rows get it, its column, the Settings switch,
 // and the jump to the Todo in the editor by click and Alt+I (with flash, cycling and no stale saves).
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const assert=require('node:assert/strict');
 (async()=>{
@@ -25,7 +25,13 @@ const snapshot=()=>p.evaluate(()=>JSON.stringify(db.items.map(i=>[i.id,i.title,i
 assert.equal(await marker.count(),1);
 assert.equal(await marker.getAttribute('data-inline-host-todo'),await p.evaluate(()=>T));
 assert.match(await marker.getAttribute('aria-label'),/^Written in Weekly meeting, Notes 2 · Show it in the editor \(/);
-assert.equal(await marker.getAttribute('data-marker'),'dot');
+// It sits in its own column at the left edge: the same spot on every depth, right of the active-item line,
+// left of the chevrons; the rows make room for it.
+const geo=await p.evaluate(()=>{const m=document.querySelector('#tree .inlineTodoIndicator'),row=m.closest('.row'),r=row.getBoundingClientRect(),b=m.getBoundingClientRect(),first=row.querySelector('.outlineChevron,.chevronSpace,.itemMarker').getBoundingClientRect();return {left:Math.round(b.left-r.left),right:Math.round(b.right-r.left),next:Math.round(first.left-r.left),parent:m.parentElement===row,pad:getComputedStyle(row).paddingLeft}});
+assert.ok(geo.parent,'a child of the row, not of the title');
+assert.ok(geo.left>=4&&geo.right<=17,'between the active line (0–3 px) and the chevrons: '+JSON.stringify(geo));
+assert.ok(geo.next>=geo.right,'before the chevron');
+assert.equal(geo.pad,'45px','depth 1: 6 + the 14 px column + 25');
 
 // Clicking it opens the first note, shows the Todo in view with the flash and flashes the note's Outline row.
 const before=await snapshot();
@@ -72,25 +78,24 @@ assert.equal(await p.evaluate(()=>selected),await p.evaluate(()=>P));
 assert.match(await p.locator('#toast').textContent(),/written inside a note/);
 assert.equal(await snapshot(),before,'Alt+I on a plain Todo must not change any item');
 
-// Settings: every style renders its own marker, Off removes it, and the choice is kept on this device.
+// Settings: one switch, on by default; Off removes the marker and its column, and the choice is kept on this device.
 await p.evaluate(()=>{closeRightEditor();$('settingsBtn').click()});
-const select=p.locator('#settingsInlineMarker');
-assert.deepEqual(await select.locator('option').evaluateAll(o=>o.map(x=>x.value)),['dot','pilcrow','quote','lines','off']);
-assert.equal(await select.inputValue(),'dot');
-for(const [style,text,svg] of [['pilcrow','¶',false],['quote','❝',false],['lines','',true],['dot','',false]]){
-  await select.selectOption(style);
-  assert.equal(await marker.getAttribute('data-marker'),style);
-  assert.equal(await marker.textContent(),text);
-  assert.equal(await marker.locator('svg').count(),svg?1:0);
-}
-await select.selectOption('off');assert.equal(await marker.count(),0);
+const box=p.locator('#settingsInlineMarker');
+assert.equal(await box.getAttribute('type'),'checkbox');
+assert.equal(await box.isChecked(),true);
+await box.uncheck();assert.equal(await marker.count(),0);
 assert.equal(await p.evaluate(()=>localStorage.getItem('ytnh-inline-marker')),'off');
-await select.selectOption('dot');await p.keyboard.press('Escape');
+assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('#tree .row[data-id="'+T+'"]')).paddingLeft),'31px','no column when off');
+await box.check();assert.equal(await marker.count(),1);
+// An earlier style (¶ and so on) counts as on and shows the dot.
+await p.evaluate(()=>{localStorage.setItem('ytnh-inline-marker','pilcrow');renderTree()});
+assert.equal(await marker.count(),1);assert.equal(await marker.textContent(),'');
+await p.keyboard.press('Escape');
 
 // Once the Todo is no longer written in any note, the marker goes away.
 await p.evaluate(()=>{for(const id of [M,S]){const n=itemById(db,id);n.content=n.content.replace(/<span data-inline-todo="[\w-]+" data-occurrence="[\w-]+">([\s\S]*?)<\/span>/g,'$1')}renderTree()});
 assert.equal(await marker.count(),0);
 
 assert.deepEqual(errors,[]);await browser.close();
-console.log('PASS inline marker: rows, label, click and Alt+I jumps with flash, cycling, no stale editor saves, Settings styles and removal');
+console.log('PASS inline marker: rows, label, click and Alt+I jumps with flash, cycling, no stale editor saves, Settings on/off, its own column');
 })().catch(e=>{console.error(e);process.exit(1)});

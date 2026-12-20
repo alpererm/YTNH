@@ -39,7 +39,8 @@ const BoardLayout = (() => {
   // (At the default sizes: 56 px, plus 20 px per value.)
   // `fieldLines`: lines per shown value (#139: long values wrap); a hidden title has 0 lines (#136).
   const cardHeight = (view, titleLines = 2, fieldLines = view.labels.map(() => 1)) => {
-    const f = fonts(view), calc = view.calc ? 18 : 0;
+    // extraH: room a host adds for lines it draws on every card itself (YTNH's Sched / Due / tags line).
+    const f = fonts(view), calc = (view.calc ? 18 : 0) + (Number(view.extraH) > 0 ? Math.round(view.extraH) : 0);
     if (view.cardSize === 'compact') return Math.round(17 + 1.3 * f.title) + calc;
     const top = titleLines ? 22 + 1.3 * titleLines * f.title : 14;
     return Math.round(top) + fieldLines.reduce((n, l) => n + l * Math.round(1.64 * f.field) + 2, 0) + calc;

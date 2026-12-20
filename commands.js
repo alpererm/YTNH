@@ -44,6 +44,7 @@ function quickOpenCommands(){
   menu('Import Markdown Folder…','click:importMarkdownFolder'),
   menu('Import Board File…','click:importBoardFile'),
   ...(db?[{title:'Board: Fields…',run:()=>openBoardFieldsDialog()}]:[]),
+  ...(db?[{title:'Fold or Unfold Everything in the Outline',run:()=>outlineFoldAll(),keys:k('Alt+Shift+E')}]:[]),
   ...(db?[{title:'Ready to start: '+(orderReadyFilter()?'Off':'On'),run:()=>{const box=$('filterReady');box.checked=!box.checked;box.dispatchEvent(new Event('change'));toast(box.checked?'Showing Todos that are ready to start':'Showing Todos that wait too')}}]:[]),
   menu('Show Outline','key:Mod+1','Mod+1'),menu('Show Editor','key:Mod+2','Mod+2'),menu('Show Calendar','key:Mod+3','Mod+3'),menu('Show Targets','key:Mod+4','Mod+4'),menu('Show Board','key:Mod+5','Mod+5'),
   menu('Toggle Daily Planner','key:Mod+Shift+D','Mod+Shift+D'),menu('Toggle Side Panel','key:Mod+Backslash'),menu('Focus Mode',IS_MAC?'key:Ctrl+Mod+F':'key:F11',IS_MAC?'Ctrl+Mod+F':'F11'),

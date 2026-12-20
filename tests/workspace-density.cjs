@@ -22,9 +22,9 @@ const assert=require('node:assert/strict');const {pathToFileURL}=require('node:u
  }
  for(const width of [1000,1500]){
   await p.setViewportSize({width,height:900});
-  const fits=await p.locator('.outlineHeaderLeft').evaluate(e=>{const r=e.getBoundingClientRect(),s=document.querySelector('#outlineGroupButton').getBoundingClientRect();return Math.abs(r.right-s.right)<1});assert(fits);
+  const fits=await p.locator('.outlineHeaderLeft').evaluate(e=>{const r=e.getBoundingClientRect(),s=document.querySelector('#outlineWideToggle').getBoundingClientRect(),g=document.querySelector('#outlineGroupButton').getBoundingClientRect();return Math.abs(r.right-s.right)<1&&g.right<=s.left});assert(fits);
   await p.evaluate(()=>edit(item.id));await p.waitForFunction(()=>Math.abs(document.querySelector('.editorDocument').clientWidth-document.querySelector('.writingArea').clientWidth)<1);assert.equal(await css('#editor .editmeta','borderBottomWidth'),'0px');
-  await p.evaluate(()=>focusBodyStart());assert.equal(await css('#tree .row.sel','backgroundColor'),await css('.sidebarTabs button[aria-selected="true"]','backgroundColor'));
+  await p.evaluate(()=>focusBodyStart());/* The side panel's tabs are words now: the open one is underlined, not shaded. */assert.equal(await css('.sidebarTabs button[aria-selected="true"]','backgroundColor'),'rgba(0, 0, 0, 0)');assert.equal(await css('.sidebarTabs button[aria-selected="true"]','borderBottomWidth'),'2px');
   const w=await p.locator('.writingArea').evaluate(e=>e.getBoundingClientRect().width);await p.evaluate(()=>toggleEditorSidebar());assert(await p.evaluate(before=>{const width=document.querySelector('.writingArea').getBoundingClientRect().width;return $('editorWorkspace').classList.contains('sidebar-hidden')?width>=before:width<=before},w));
   await p.evaluate(()=>toggleEditorSidebar());await p.screenshot({path:`${screenshotDir}/workspace-density-editor-${width}.png`});await p.evaluate(()=>showCalendar());
  }

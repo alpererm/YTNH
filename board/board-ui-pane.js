@@ -219,7 +219,7 @@
     const body = h('div', { class: 'segbody', role: 'tabpanel' });
     const strip = h('div', { class: 'segstrip', role: 'tablist', 'aria-label': 'Part of the panel' });
     const show = id => {
-      cur = id;
+      cur = id; body.dataset.seg = id;
       for (const b of strip.children) { const on = b.dataset.seg === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
       body.replaceChildren(...[items.find(i => i[0] === id)[2]()].flat(Infinity).filter(Boolean));
       if (body.isConnected) fitLabels();
@@ -286,9 +286,10 @@
   }
   // How this view shows the arrows (each type shown, faded or hidden; their text; the type new arrows get).
   // What the types are (name, colour, line, arrowheads) is in Board settings.
-  function arrowsSection(v) {
+  // opts.omit: parts a host leaves out ('calc': calculations along arrows).
+  function arrowsSection(v, opts = {}) {
     const EYE = [['show', '●', 'Show'], ['fade', '◐', 'Fade'], ['hide', '○', 'Hide']];
-    const rows = doc.connectionTypes.map(t => h('div', { class: 'row' },
+    const rows = doc.connectionTypes.map(t => h('div', { class: 'row', 'data-k': 'arrow-type' },
       h('label', { title: t.name }, t.name),
       h('div', { class: 'inline typectl' }, arrowSample(t), h('div', { class: 'eye', role: 'radiogroup', 'aria-label': t.name + ' arrows in this view' }, EYE.map(([o, glyph, name]) => {
         const on = arrowVis(v, t.id) === o;
@@ -297,14 +298,14 @@
       }))), h('span')));
     return [...rows,
       // #165: text on arrows in this view: always, only on hover (and for the selected arrow), or never.
-      h('div', { class: 'row' }, h('label', {}, 'Text'), h('select', { 'aria-label': 'Text on arrows', onchange: e => setView(x => { if (e.target.value === 'show') delete x.arrowLabels; else x.arrowLabels = e.target.value; }) },
+      h('div', { class: 'row', 'data-k': 'arrow-text', 'data-half': true }, h('label', {}, 'Text'), h('select', { 'aria-label': 'Text on arrows', onchange: e => setView(x => { if (e.target.value === 'show') delete x.arrowLabels; else x.arrowLabels = e.target.value; }) },
         [['show', 'Show'], ['hover', 'On hover'], ['hide', 'Hide']].map(([o, n]) => h('option', { value: o, selected: (v.arrowLabels || 'show') === o }, n))), h('span')),
-      h('div', { class: 'row' }, h('label', { title: 'Drag a dot on a card’s edge to another card; drop on an empty spot to make a new card' }, 'New'),
+      h('div', { class: 'row', 'data-k': 'arrow-new', 'data-half': true }, h('label', { title: 'Drag a dot on a card’s edge to another card; drop on an empty spot to make a new card' }, 'New'),
         h('select', { 'aria-label': 'Type for new arrows', title: 'Type for new arrows. Drag a dot on a card’s edge to another card; drop on an empty spot to make a new card', onchange: e => setView(x => { x.arrowType = e.target.value; }) },
           doc.connectionTypes.map(t => h('option', { value: t.id, selected: t.id === v.arrowType }, t.name + ' arrows'))),
         h('button', { class: 'ib', 'aria-label': 'Arrow types', title: 'Arrow types: names, colours, lines and arrowheads (Board settings)', onclick: () => boardSettingsDialog('arrows') }, '⚙')),
       arrowCrossings ? h('p', { class: 'small', style: { margin: '6px 0 0', color: 'var(--danger)' } }, '⚠ ' + arrowCrossings + ' arrow' + (arrowCrossings > 1 ? 's' : '') + ' cannot avoid a card and ' + (arrowCrossings > 1 ? 'are' : 'is') + ' drawn dashed there. Moving cards apart gives them a way around.') : null,
-      ...calcSection(v)];
+      ...(opts.omit?.includes('calc') ? [] : calcSection(v))];
   }
 
 
@@ -318,8 +319,9 @@
   // "Tracing arrows from …" with a Stop button, shown on top of every tab while tracing.
   const traceNotice = () => traced() ? h('div', { class: 'notice' }, h('span', {}, 'Tracing arrows from “' + cardTitle(trace.id) + '”'),
     h('button', { onclick: () => { trace = null; renderBoard(); renderPane(); } }, 'Stop')) : null;
-  function settings() {
-    const v = view();
+  // opts (for a host such as YTNH): segments, the sub-tabs to show; omit, parts left out ('totals', 'tidy', 'lines').
+  function settings(opts = {}) {
+    const v = view(), omit = new Set(opts.omit || []);
     // Layout
     const axisOk = () => true; // tags make linked copies when a card's tags are not next to each other
     // Columns/rows can also be the steps along an arrow type (flows, trees, PERT charts).
@@ -331,21 +333,21 @@
         h('button', { class: 'ib', 'aria-label': 'Swap columns and rows', title: 'Swap columns and rows (' + modKey('\\') + ')', onclick: swapAxes }, ICON.swap)),
       // Date axes can be grouped into weeks, months, quarters or years (a setting of the property).
       ...[M.prop(doc, v.x), M.prop(doc, v.y)].filter((p, i, all) => p && p.type === 'date' && all.indexOf(p) === i).map(p =>
-        h('div', { class: 'row' }, h('label', { title: p.name }, 'Group'), h('select', { title: 'Group ' + p.name + ' by', onchange: e => change(doc => M.updateProperty(doc, p.id, { bin: e.target.value })) },
+        h('div', { class: 'row', 'data-k': 'group', 'data-half': true }, h('label', { title: p.name }, 'Group'), h('select', { title: 'Group ' + p.name + ' by', onchange: e => change(doc => M.updateProperty(doc, p.id, { bin: e.target.value })) },
           M.BINS.map(b => h('option', { value: b, selected: p.bin === b }, p.name + ' by ' + b))), h('span'))),
-      h('div', { class: 'row' }, h('label', {}, 'In box'), h('select', { onchange: e => setView(x => { x.inBox = e.target.value; }) },
+      h('div', { class: 'row', 'data-k': 'inbox', 'data-half': true }, h('label', {}, 'In box'), h('select', { onchange: e => setView(x => { x.inBox = e.target.value; }) },
         h('option', { value: 'manual', selected: v.inBox === 'manual' }, 'Manual'),
         doc.properties.map(p => h('option', { value: p.id, selected: v.inBox === p.id }, 'Sort by ' + p.name))),
-        v.inBox === 'manual' ? h('button', { title: 'Forget manual positions in this layout and pack the cards', onclick: () => setView(x => { delete x.positions[M.positionKey(x)]; }) }, 'Tidy') : h('span')),
-      h('div', { class: 'row' }, h('label', {}, 'Totals'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) },
+        v.inBox === 'manual' && !omit.has('tidy') ? h('button', { title: 'Forget manual positions in this layout and pack the cards', onclick: () => setView(x => { delete x.positions[M.positionKey(x)]; }) }, 'Tidy') : h('span')),
+      omit.has('totals') ? null : h('div', { class: 'row' }, h('label', {}, 'Totals'), h('select', { onchange: e => setView(x => { x.total = e.target.value || null; }) },
         propOptions(v.total, p => p.type === 'number').map((o, i) => i === 0 ? [o, h('option', { value: M.COUNT, selected: v.total === M.COUNT }, 'Number of cards')] : o)), h('span')),
       // #105: which header parts are shown; #152: frozen headers; columns or rows with no shown card hidden.
-      h('div', { class: 'row chiprow' }, h('label', {}, 'Headers'), h('div', { class: 'chips' },
+      h('div', { class: 'row chiprow', 'data-k': 'headers' }, h('label', {}, 'Headers'), h('div', { class: 'chips' },
         [['xName', 'Col name', 'column name'], ['xValues', 'Col values', 'column values'], ['yName', 'Row name', 'row name'], ['yValues', 'Row values', 'row values']].map(([k, n, long]) => {
           const shown = !v.headers?.hidden?.[k];
           return h('button', { class: 'chip' + (shown ? ' on' : ''), 'aria-pressed': String(shown), title: (shown ? 'Hide the ' : 'Show the ') + long, onclick: () => setHeaderHidden(k, shown) }, n);
         })), h('span')),
-      h('div', { class: 'row chiprow' }, h('label', {}, 'Freeze'), h('div', { class: 'chips' },
+      h('div', { class: 'row chiprow', 'data-k': 'freeze', 'data-half': true }, h('label', {}, 'Freeze'), h('div', { class: 'chips' },
         [['x', 'Columns', 'column headers'], ['y', 'Rows', 'row headers']].map(([k, n, long]) => {
           const on = !!v.freeze?.[k];
           return h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), title: on ? 'Unfreeze the ' + long : 'Keep the ' + long + ' in view while scrolling', onclick: () => setView(x => {
@@ -353,7 +355,7 @@
             if (next.x || next.y) x.freeze = next; else delete x.freeze;
           }) }, n);
         })), h('span')),
-      h('div', { class: 'row chiprow' }, h('label', {}, 'Hide empty'), h('div', { class: 'chips' },
+      h('div', { class: 'row chiprow', 'data-k': 'hideempty', 'data-half': true }, h('label', {}, 'Hide empty'), h('div', { class: 'chips' },
         [['x', 'Columns'], ['y', 'Rows']].map(([k, n]) => {
           const on = !!v.hideEmpty?.[k];
           return h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), title: (on ? 'Show' : 'Hide') + ' ' + n.toLowerCase() + ' that have no cards', onclick: () => setView(x => {
@@ -374,16 +376,16 @@
       }
       if (Object.keys(cp.colors).length) swatches.append(h('button', { class: 'ib', title: 'Reset colours', 'aria-label': 'Reset colours', onclick: () => change(doc => M.updateProperty(doc, cp.id, { colors: {} })) }, '↺'));
     }
-    const swatchRow = h('div', { class: 'row' }, h('span'), swatches, h('span'));
+    const swatchRow = h('div', { class: 'row', 'data-k': 'swatches' }, h('span'), swatches, h('span'));
     const colorRows = [
-      h('div', { class: 'row' }, h('label', {}, 'Colour'), h('select', { 'aria-label': 'Colour by', onchange: e => setView(x => { x.color = e.target.value || null; }) }, propOptions(v.color, p => p.type !== 'tags') /* #158: several values colour by the first */), h('span')),
+      h('div', { class: 'row', 'data-k': 'colour', 'data-half': true }, h('label', {}, 'Colour'), h('select', { 'aria-label': 'Colour by', onchange: e => setView(x => { x.color = e.target.value || null; }) }, propOptions(v.color, p => p.type !== 'tags') /* #158: several values colour by the first */), h('span')),
       cp ? swatchRow : null];
 
     // Colour and what is shown on cards
     // #115: text sizes for the parts of the board.
     const SIZES = [9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32];
     const f = L.fonts(v);
-    const sizeRow = (key, label) => h('div', { class: 'row' }, h('label', {}, label), h('select', { class: 'narrow', 'aria-label': label + ' text size', title: label + ' (default ' + L.FONTS[key] + ' px)', onchange: e => setView(x => {
+    const sizeRow = (key, label) => h('div', { class: 'row', 'data-k': 'font-' + key, 'data-half': true }, h('label', {}, label), h('select', { class: 'narrow', 'aria-label': label + ' text size', title: label + ' (default ' + L.FONTS[key] + ' px)', onchange: e => setView(x => {
       const n = Number(e.target.value), next = { ...(x.fonts || {}) };
       if (n === L.FONTS[key]) delete next[key]; else next[key] = n;
       if (Object.keys(next).length) x.fonts = next; else delete x.fonts;
@@ -408,7 +410,7 @@
         h('input', { type: 'color', value: gl.color || themeLine, 'aria-label': 'Line colour', title: 'Shown lighter or darker when needed so it stays visible in both themes', style: { flex: 'none', width: '34px', height: '26px', padding: '1px 2px' }, onchange: e => setLines('color', e.target.value.toLowerCase()) }),
         gl.color ? h('button', { class: 'link small', onclick: () => setLines('color', null) }, 'Theme colour') : h('span', { class: 'muted small' }, 'Theme colour')), h('span'))];
     const cardRows = [...colorRows,
-      h('div', { class: 'row' }, h('label', {}, 'Size'), h('select', { 'aria-label': 'Card size', onchange: e => setView(x => { if (e.target.value === 'normal') delete x.cardSize; else x.cardSize = e.target.value; }) },
+      h('div', { class: 'row', 'data-k': 'size', 'data-half': true }, h('label', {}, 'Size'), h('select', { 'aria-label': 'Card size', onchange: e => setView(x => { if (e.target.value === 'normal') delete x.cardSize; else x.cardSize = e.target.value; }) },
         h('option', { value: 'normal', selected: !v.cardSize }, 'Normal'),
         h('option', { value: 'compact', selected: v.cardSize === 'compact' }, 'Compact: titles only'),
         h('option', { value: 'full', selected: v.cardSize === 'full' }, 'Complete title'),
@@ -432,7 +434,7 @@
     // #188: Board settings is pinned to the bottom left of the panel, above the status bar, on every sub-tab;
     // it stays in view however long the sub-tab is (the settings scroll behind it).
     const [strip, segBody] = segments('board', [['layout', 'Layout', () => layoutRows], ['cards', 'Cards', () => cardRows],
-      ['text', 'Text', () => [...textRows, ...lineRows]], ['arrows', 'Arrows', () => arrowsSection(v)]], 'layout');
+      ['text', 'Text', () => omit.has('lines') ? textRows : [...textRows, ...lineRows]], ['arrows', 'Arrows', () => arrowsSection(v, opts)]].filter(s => !opts.segments || opts.segments.includes(s[0])), 'layout');
     settingsLink.classList.add('pane-foot');
     return { trace: traceSection, board: [strip, segBody, settingsLink] };
   }
@@ -1823,27 +1825,31 @@
   // Card tab (selected cards). `isOn(key)` is true, false or 'mixed' for key 'title', 'names', 'notes' or a
   // property id; `dateOf(id)` is a date property's format ('' for the default, 'mixed' when cards differ).
   // In the Card tab `board` names what the board would do, for the default choice of the date lists.
-  const DATE_FORMATS = [['date', 'Date (e.g. 30/11/2026)'], ['week', 'Week (e.g. W48 2026)'], ['month', 'Month (e.g. Nov 2026)'], ['quarter', 'Quarter (e.g. Q4 2026)'], ['year', 'Year (e.g. 2026)']];
+  // How a date is shown on cards: the name in the list, an example as its tooltip (and the field's, for the one chosen).
+  // data-tip carries the same example for a host that draws its own tooltips (YTNH removes native ones).
+  const DATE_FORMATS = [['date', 'Date', 'e.g. 30/11/2026'], ['week', 'Week', 'e.g. W48 2026'], ['month', 'Month', 'e.g. Nov 2026'], ['quarter', 'Quarter', 'e.g. Q4 2026'], ['year', 'Year', 'e.g. 2026']];
+  const DAY_FORMAT = ['', 'Day', 'e.g. 30 Nov 2026'];
   function showOnRows(heading, { isOn, toggle, dateOf, setDate, board = null }) {
     const chip = (key, name, title) => {
       const on = isOn(key);
       return h('button', { class: 'chip' + (on === true ? ' on' : on === 'mixed' ? ' mixed' : ''), 'aria-pressed': on === 'mixed' ? 'mixed' : String(on), title, onclick: () => toggle(key) }, name);
     };
     const dateProps = doc.properties.filter(p => p.type === 'date');
-    const boardName = id => { const f = board?.dates?.[id]; return 'As board (' + (f ? DATE_FORMATS.find(d => d[0] === f)[1].split(' (')[0] : 'Day') + ')'; };
-    return [h('div', { class: 'row chiprow' }, h('label', {}, heading || 'Show'), h('div', { class: 'chips' },
+    const formatOf = f => DATE_FORMATS.find(d => d[0] === f) || DAY_FORMAT;
+    const boardName = id => 'As board (' + formatOf(board?.dates?.[id])[1] + ')';
+    return [h('div', { class: 'row chiprow', 'data-k': 'show' }, h('label', {}, heading || 'Show'), h('div', { class: 'chips' },
         chip('title', doc.properties[0].name), doc.properties.slice(1).map(p => chip(p.id, p.name)),
         chip('names', 'Names', 'Show the property names next to the values (the values are always shown)'),
         chip('notes', 'Notes', 'Show the notes at the bottom of the card')), h('span')),
       // The date properties under one heading, so each row needs only the property's name.
       dateProps.length ? subhead('Dates shown as') : null,
       ...dateProps.map(p => {
-        const cur = dateOf(p.id);
-        return h('div', { class: 'row' }, h('label', { title: 'How “' + p.name + '” is shown on cards' }, p.name),
-          h('select', { 'aria-label': 'Show ' + p.name + ' as', onchange: e => setDate(p.id, e.target.value) },
+        const cur = dateOf(p.id), shown = cur === '' && board ? formatOf(board.dates?.[p.id]) : formatOf(cur);
+        return h('div', { class: 'row', 'data-k': 'date-format', 'data-half': true }, h('label', { title: 'How “' + p.name + '” is shown on cards' }, p.name),
+          h('select', { 'aria-label': 'Show ' + p.name + ' as', title: cur === 'mixed' ? '' : shown[2], 'data-tip': cur === 'mixed' ? null : shown[2], onchange: e => setDate(p.id, e.target.value) },
             cur === 'mixed' ? h('option', { value: 'mixed', selected: true, disabled: true }, 'Mixed') : null,
-            h('option', { value: '', selected: cur === '' }, board ? boardName(p.id) : 'Day (e.g. 30 Nov 2026)'),
-            DATE_FORMATS.map(([k, n]) => h('option', { value: k, selected: cur === k }, n))), h('span'));
+            h('option', { value: '', selected: cur === '', title: board ? formatOf(board.dates?.[p.id])[2] : DAY_FORMAT[2], 'data-tip': board ? formatOf(board.dates?.[p.id])[2] : DAY_FORMAT[2] }, board ? boardName(p.id) : DAY_FORMAT[1]),
+            DATE_FORMATS.map(([k, n, ex]) => h('option', { value: k, selected: cur === k, title: ex, 'data-tip': ex }, n))), h('span'));
       })];
   }
 

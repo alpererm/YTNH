@@ -117,7 +117,7 @@ function updateStatusFilterLabel(){
  const recurrence=$('filterRecurrence').value;
  if(recurrence)add('recurrence',recurrence==='recurring'?'Recurring':'Non-recurring',()=>{$('filterRecurrence').value='';$('filterRecurrence').dispatchEvent(new Event('change'))});
  for(const status of selectedStatusFilters())add('status-'+status,status,()=>{const cb=[...document.querySelectorAll('[data-status-filter]')].find(c=>c.dataset.statusFilter===status);cb.checked=false;cb.dispatchEvent(new Event('change'))});
- if(orderReadyFilter())add('ready','Ready to start',()=>{$('filterReady').checked=false;$('filterReady').dispatchEvent(new Event('change'))});
+ if(orderReadyFilter()){const n=orderHiddenCount();add('ready','Ready to start'+(n?' · '+n+' waiting hidden':''),()=>{$('filterReady').checked=false;$('filterReady').dispatchEvent(new Event('change'))});}
  if(showDoneItems())add('show-done','Show inactive',()=>{$('showDone').checked=false;$('showDone').dispatchEvent(new Event('change'))});
  const shortDate=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB');
  for(const [key,label] of [['created','Created'],['scheduled','Scheduled']]){
@@ -234,8 +234,70 @@ function headingContextPath(item){
  while(cur&&!seen.has(cur.id)){seen.add(cur.id);const parent=itemById(db,cur.parentId);if(parent)parts.unshift(parent.title||'(untitled)');cur=parent}
  return parts.join(' › ');
 }
-const GROUP_BY_VALUES=["","created","scheduled","due","type","tag","status","target"];
+const GROUP_BY_VALUES=["","when","created","scheduled","due","type","tag","status","target"];
 const collapsedOutlineGroups=new Set();
+// ---- When: the day a Todo is planned for, and the Outline's When groups (as in the Boards app's Tasks) ----
+// A Todo's When is its Due date once that has passed, else its next Scheduled date (today or later; else its
+// last one), else its Due date, else the end of its Milestone week, else the end of its Target's last month; a done Todo's is the day it was done.
+function whenShift(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
+function whenMonday(ds){const d=new Date(ds+'T12:00:00');return whenShift(ds,-((d.getDay()+6)%7))}
+function itemWhen(item,t=today()){
+ if(!item||item.type!=='Todo'||item.heading)return null;
+ if(item.status==='Done')return validDate(item.doneAt)?{date:item.doneAt,why:'done'}:null;
+ if(item.status==='Cancelled')return null;
+ const due=dueDateOf(item)||'';
+ let sched='';
+ if(isRecurringTodo(item))sched=nextActiveOccurrence(item,t)||'';
+ else{const ds=(item.scheduledDates||[]).filter(validDate).sort();sched=ds.find(d=>d>=t)||ds.at(-1)||''}
+ if(due&&due<t)return {date:due,why:'due',due};
+ if(sched)return {date:sched,why:'scheduled',due};
+ if(due)return {date:due,why:'due',due};
+ const week=item.milestone&&milestoneMonday(item.milestone.targetWeek);
+ if(week)return {date:whenShift(week,6),why:'milestone',week};
+ if(item.target?.endMonth){const [y,m]=item.target.endMonth.split('-').map(Number);return {date:iso(new Date(y,m,0,12)),why:'target',month:item.target.endMonth}}
+ return null;
+}
+// Overdue (planned before today, or past Due), Today, This week (to Sunday), Later, No date, Done this week,
+// Done earlier, Cancelled; Notes last.
+const WHEN_GROUPS=[['1-overdue','Overdue'],['2-today','Today'],['3-week','This week'],['4-later','Later'],['5-none','No date'],['6-done','Done this week'],['7-done','Done earlier'],['8-cancelled','Cancelled'],['9-notes','Notes']];
+function whenGroupOf(item,t=today()){
+ if(item.type!=='Todo'||item.heading)return '9-notes';
+ if(item.status==='Cancelled')return '8-cancelled';
+ const w=itemWhen(item,t);
+ if(item.status==='Done')return w&&w.date>=whenMonday(t)?'6-done':'7-done';
+ if(w&&(w.date<t||(w.due&&w.due<t)))return '1-overdue';
+ if(!w)return '5-none';
+ if(w.date===t)return '2-today';
+ return w.date<=whenShift(whenMonday(t),6)?'3-week':'4-later';
+}
+function whenOutlineGroups(items){
+ const t=today(),by=new Map();
+ for(const i of items){const k=whenGroupOf(i,t);if(!by.has(k))by.set(k,[]);by.get(k).push(i)}
+ const dateOf=i=>itemWhen(i,t)?.date||'9999';
+ return WHEN_GROUPS.filter(([k])=>by.has(k)).map(([key,label])=>({key,label,items:by.get(key).sort((a,b)=>(key==='6-done'||key==='7-done'?dateOf(b).localeCompare(dateOf(a)):dateOf(a).localeCompare(dateOf(b)))||itemCode(db,a).localeCompare(itemCode(db,b)))}));
+}
+// Fold or unfold everything (Alt+Shift+E): every item with children in the Outline (or the branch zoomed
+// into), or every group when the Outline is grouped. With no choice given it folds when anything is open.
+function outlineFoldAll(fold){
+ if(!db)return;
+ const mode=currentGroupBy();
+ if(mode){
+   const keys=outlineGroups(directMatchedItems(),mode).map(g=>mode+'|'+g.key);if(!keys.length)return;
+   if(fold===undefined)fold=keys.some(k=>!collapsedOutlineGroups.has(k));
+   for(const k of keys)if(fold)collapsedOutlineGroups.add(k);else collapsedOutlineGroups.delete(k);
+ }else{
+   const root=zoomRootItem(),items=(root?descendants(db,root.id):activeItems(db)).filter(i=>!i.archived&&childrenOf(db,i.id).length);
+   if(!items.length)return;
+   if(fold===undefined)fold=items.some(i=>!outlineCollapsed(i));
+   for(const i of items)setOutlineCollapsed(i,fold);
+   // The selection stays in view: on its nearest shown ancestor.
+   if(fold&&selected){let it=itemById(db,selected),top=it;while(it&&it.parentId&&it.id!==root?.id){it=itemById(db,it.parentId);if(it&&outlineCollapsed(it)&&it.id!==root?.id)top=it}if(top&&top.id!==selected){selected=top.id;multiSelected.clear()}}
+   markDirty();
+ }
+ renderTree();
+ if(fold&&selected)paintOutlineSelection();
+ toast(fold?'Folded everything':'Unfolded everything');
+}
 function currentGroupBy(){
  if(zoomRootItem())return '';
  const v=db?.settings?.groupBy||"";
@@ -308,6 +370,7 @@ function tagGroupTree(groups){
 }
 function outlineGroups(items,mode){
  if(mode==='target')return targetOutlineGroups(items);
+ if(mode==='when')return whenOutlineGroups(items);
  const map=new Map(),add=(key,label,item)=>{
    if(!map.has(key))map.set(key,{key,label,items:[]});
    if(!map.get(key).items.some(x=>x.id===item.id))map.get(key).items.push(item);
@@ -354,7 +417,7 @@ function outlineFiltering(){return !!($("search").value||statusFilterActive()||[
 function outlineCollapsed(item){if(item.id===branchZoomRoot)return branchZoomCollapsed;return outlineFiltering()?(filterDisclosure.get(item.id)??false):!!item.collapsed}
 function setOutlineCollapsed(item,value){if(item.id===branchZoomRoot){branchZoomCollapsed=value;return}item.collapsed=value;if(outlineFiltering())filterDisclosure.set(item.id,value)}
 function renderTree(){
- renderOutlineTree();
+ renderOutlineTree();ocPaintBars();ocPaintHead();
  // HTML style attributes are rejected by the packaged nonce-based CSP.
  for(const container of [$('tree'),$('pinnedOutline')]){
    container.querySelectorAll('[data-hierarchy-depth]').forEach(row=>row.style.setProperty('--hierarchy-depth',Number(row.dataset.hierarchyDepth)||0));
@@ -365,7 +428,7 @@ function renderTree(){
 // arrow sits exactly under its parent's marker at every interface size. Levels past 6 indent a third as much.
 function outlineIndent(depth){
  const step=25;
- return 6+step*Math.min(depth,6)+Math.round(step/3)*Math.max(0,depth-6);
+ return 6+inlineMarkerColumn()+step*Math.min(depth,6)+Math.round(step/3)*Math.max(0,depth-6);
 }
 // Headings (44) are parents whose items are drawn flush under them. Grouped views leave headings out.
 function applyHeadingSections(t){
@@ -413,7 +476,7 @@ function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const nav
    const current=selected===i.id&&(!graph||location?.id===chosen?.id);
    if(allowed&&!allowed.has(graph&&hierarchy?location.id:i.id))return '';
    if(!grouped&&(filtering||graph)&&!(match?.locations?match.locations.has(location.id):match.has(i.id)))return '';
-   const kids=graph?graph.siblings(location.id):childrenOf(db,i.id),ks=kids;
+   const kids=graph?graph.siblings(location.id):childrenOf(db,i.id),ks=outlineColumnsSort(kids);
    const renderChild=(child,depth)=>row(graph?child.item:child,depth,{grouped,hierarchy,allowed,location:graph?child:undefined});
    if(!shortcut&&i.type==='Todo'&&!doneIsVisible(i.status,null,i))return heading?'':ks.map(k=>renderChild(k,d)).join('');
    // A Note follows its nearest Todo, Target or Milestone: hidden with it when that is finished (its own
@@ -438,13 +501,12 @@ function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const nav
    const showArrow=hasDisclosureChild(shownKids),groupArrow=heading&&(!ks.length||showArrow);
    const icons=inlineTodoOutlineMarker(i);
    const metadata=[
-     orderOutlineChips(i),
      isMilestone(i)?`<span class="outlineMilestone" aria-label="Milestone ${esc(weekLabel(i.milestone.targetWeek))}">${esc(weekLabel(i.milestone.targetWeek))}</span>`:'',
      i.type==='Todo'&&i.target?`<span class="outlineTarget" aria-label="Target ${esc(i.target.startMonth)} to ${esc(i.target.endMonth)}">${outlineTargetRange(i.target)}</span>`:'',
      !i.heading&&tags.length&&outlineTagsShown()?`<span class="tags">${tags.map(tag=>`<span class="outlineTag">#${esc(tag)}</span>`).join('')}</span>`:'',
      heading?`<span class="targetGroupCount" aria-label="${heading.count} items">${heading.count}</span>`:''
    ].filter(Boolean).join('');
-   return `<div class="row ${i.heading?'headingRow':''} ${i.type==='Todo'&&i.target?'targetRow':''} ${followsInactive?'inactiveNoteRow':''} ${current?'currentItem':''} ${grouped?'grouped-row':''} ${outlineDayFilter&&!scheduledGroupingDates(i).includes(outlineDayFilter)&&calendarDatedDay(i)!==outlineDayFilter?'day-context-row':''} ${heading?'targetGroupRow':''} ${current||(graph&&multiLocations.size?multiLocations.has(location.id):multiSelected.size>1&&multiSelected.has(i.id))?'sel':''} ${i.type==='Todo'?statusClass(i.status||'Todo'):''}" data-id="${esc(i.id)}" data-location="${esc(location?.id||i.id)}" data-item-type="${i.type}" draggable="true" tabindex="-1" role="treeitem" aria-level="${visualDepth+1}" aria-selected="${current?'true':'false'}" data-indent="${indent}" data-hierarchy-depth="${visualDepth}" ${groupArrow||showArrow?`aria-expanded="${heading?!heading.collapsed:!collapsed}"`:''}>${groupArrow?`<button type="button" class="targetGroupToggle outlineChevron" data-group-toggle="${esc(heading.key)}" aria-label="${heading.collapsed?'Expand':'Collapse'} Target group" aria-expanded="${!heading.collapsed}">${disclosureIcon(!heading.collapsed)}</button>`:!shortcut&&(!grouped||hierarchy)?(i.heading?`<button type="button" tabindex="-1" class="outlineChevron headingToggle" data-heading-toggle="${esc(i.id)}" aria-label="${collapsed?'Expand':'Collapse'} section" aria-expanded="${!collapsed}">${disclosureIcon(!collapsed)}</button>`:showArrow?disclosureButton(!collapsed,'treeExpand'):'<span class="chevronSpace" aria-hidden="true"></span>'):''}${i.heading?'':itemMarker(i,{code:true,outline:true})}<div class="outlineText"><div class="outlineTitleLine"><span class="title ${cl}">${esc(i.title||'(untitled)')}</span>${icons?`<span class="outlineIcons">${icons}</span>`:''}</div>${searching?imageSearchResult(i,$("search").value):''}${metadata?`<div class="outlineMetadata">${metadata}</div>`:''}</div>${link}${outlineNavigationIndicators(i,navigationSessions)}</div>${heading||(grouped&&!hierarchy)||collapsed?'':ks.map(k=>renderChild(k,i.heading&&!grouped?d:d+1)).join('')}`;
+   return `<div class="row ${icons?'hasInlineMarker':''} ${i.heading?'headingRow':''} ${i.type==='Todo'&&i.target?'targetRow':''} ${followsInactive?'inactiveNoteRow':''} ${current?'currentItem':''} ${grouped?'grouped-row':''} ${outlineDayFilter&&!scheduledGroupingDates(i).includes(outlineDayFilter)&&calendarDatedDay(i)!==outlineDayFilter?'day-context-row':''} ${heading?'targetGroupRow':''} ${current||(graph&&multiLocations.size?multiLocations.has(location.id):multiSelected.size>1&&multiSelected.has(i.id))?'sel':''} ${i.type==='Todo'?statusClass(i.status||'Todo'):''}" data-id="${esc(i.id)}" data-location="${esc(location?.id||i.id)}" data-item-type="${i.type}" draggable="true" tabindex="-1" role="treeitem" aria-level="${visualDepth+1}" aria-selected="${current?'true':'false'}" data-indent="${indent}" data-hierarchy-depth="${visualDepth}" ${groupArrow||showArrow?`aria-expanded="${heading?!heading.collapsed:!collapsed}"`:''}>${icons}${groupArrow?`<button type="button" class="targetGroupToggle outlineChevron" data-group-toggle="${esc(heading.key)}" aria-label="${heading.collapsed?'Expand':'Collapse'} Target group" aria-expanded="${!heading.collapsed}">${disclosureIcon(!heading.collapsed)}</button>`:!shortcut&&(!grouped||hierarchy)?(i.heading?`<button type="button" tabindex="-1" class="outlineChevron headingToggle" data-heading-toggle="${esc(i.id)}" aria-label="${collapsed?'Expand':'Collapse'} section" aria-expanded="${!collapsed}">${disclosureIcon(!collapsed)}</button>`:showArrow?disclosureButton(!collapsed,'treeExpand'):'<span class="chevronSpace" aria-hidden="true"></span>'):''}${i.heading?'':itemMarker(i,{code:true,outline:true})}<div class="outlineText"><div class="outlineTitleLine"><span class="title ${cl}">${esc(i.title||'(untitled)')}</span>${typeof orderOutlineSign==='function'?orderOutlineSign(i):''}</div>${searching?imageSearchResult(i,$("search").value):''}${metadata?`<div class="outlineMetadata">${metadata}</div>`:''}</div>${link}${outlineNavigationIndicators(i,navigationSessions)}${outlineColumnCells(i)}</div>${heading||(grouped&&!hierarchy)||collapsed?'':ks.map(k=>renderChild(k,i.heading&&!grouped?d:d+1)).join('')}`;
  };
  // Remember how every row was built so one changed row can be rebuilt alone (patchRender).
  const rowArgs=new Map();
@@ -489,8 +551,8 @@ function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const nav
    paintHierarchy(t,hierarchyViews.outline,row,false);t.scrollTop=previousScrollTop;
    return;
  }
- const roots=zoomRootItem()?[zoomRootItem()]:activeItems(db).filter(x=>!x.parentId).sort((a,b)=>a.order-b.order);
- t.innerHTML=(graph?(zoomRootItem()?[graph.nodes.get(branchZoomLocation)||graph.primary(zoomRootItem())]:graph.siblings(null)).map(location=>row(location.item,0,{location})):roots.map(r=>row(r,0))).join("")||outlineEmptyHTML();
+ const roots=zoomRootItem()?[zoomRootItem()]:outlineColumnsSort(activeItems(db).filter(x=>!x.parentId).sort((a,b)=>a.order-b.order));
+ t.innerHTML=(graph?(zoomRootItem()?[graph.nodes.get(branchZoomLocation)||graph.primary(zoomRootItem())]:outlineColumnsSort(graph.siblings(null))).map(location=>row(location.item,0,{location})):roots.map(r=>row(r,0))).join("")||outlineEmptyHTML();
  t.querySelectorAll('[data-indent]').forEach(el=>el.style.paddingLeft=Number(el.dataset.indent)+'px');
  paintHierarchy(t,hierarchyViews.outline,row,false);applyHeadingSections(t);t.scrollTop=previousScrollTop;
 }
@@ -507,7 +569,7 @@ function outlinePatchable({finishingEdit=false}={}){
  const c=outlineRowContext;
  return !!(c&&db&&c.db===db&&!c.searching&&!c.mode&&!db.locations&&!hierarchyViews.outline&&!branchZoomRoot
    &&!$('search').value&&!selectedStatusFilters().length&&!selectedItemTypes().length
-   &&c.filtersKey===outlineFilterKey()&&(finishingEdit||!$('tree').querySelector('.inlineEdit')));
+   &&c.filtersKey===outlineFilterKey()&&!outlineColumnsOn()&&(finishingEdit||!$('tree').querySelector('.inlineEdit')));
 }
 function outlineRowDepth(r){return Number(r.dataset.hierarchyDepth)}
 function patchOutlineRow(id){
@@ -518,7 +580,7 @@ function patchOutlineRow(id){
  // The row's visible children follow it in the flat list; their number must stay the same.
  let shown=0;for(let r=old.nextElementSibling;r?.matches?.('.row')&&outlineRowDepth(r)>outlineRowDepth(old);r=r.nextElementSibling)shown++;
  if(shown!==tpl.content.querySelectorAll('.row').length-1)return false;
- fresh.style.paddingLeft=fresh.dataset.indent+'px';old.replaceWith(fresh);return true;
+ fresh.style.paddingLeft=fresh.dataset.indent+'px';old.replaceWith(fresh);ocPaintBars(fresh);return true;
 }
 // The Calendar only shows items with dates, recurrence, a target or a milestone.
 function onCalendar(item){return !!(item&&((item.scheduledDates||[]).length||isRecurringTodo(item)||item.target||isMilestone(item)))}

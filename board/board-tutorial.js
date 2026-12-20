@@ -153,8 +153,11 @@ Each connected card shows a badge: the longest chain of minutes that leads to it
 - ≡ → Recent files lists the ones you opened; the last one opens again when you start the app.
 - ≡ → Save as… keeps a copy under another name.
 (The tutorial itself lives in this browser.)`],
-    [10, 'One computer edits at a time', 1, `While a file is open for editing on one computer, it opens **read-only** on another, with a yellow bar naming the computer that has it. It becomes editable there by itself once it is closed (≡ → Close file).
-"Take over editing" is for when the other computer is gone. Before every save the app also checks that nobody changed the file meanwhile, and asks instead of overwriting.`],
+    [10, 'Several people edit one file', 1, `Several people can edit the same file at once, each on their own computer (the file in a shared OneDrive folder).
+- Before every save the app reads the file: what others saved in the meantime is merged with your changes, card by card and field by field, so nobody's work is overwritten.
+- Every few seconds their saved changes come in by themselves. Undo takes back only your own changes.
+- When two people changed the same field of the same card, yours is kept and the status line says so.
+- The status line shows who else saved changes lately ("Also editing: …"). Name this computer in Settings → General.`],
     [10, 'Recovery copies', 1, `The browser keeps a recovery copy of every board, with up to 10 earlier versions. ≡ → Recent files → Recovery copies → Restore an earlier version… puts one back (undo brings the current one back).`],
     [10, 'Templates', 2, `A template is a board you can copy in again and again, for example a project with its tasks. ≡ → Settings… → Templates:
 1. Choose the Templates folder once (for example Boards/Templates in OneDrive).

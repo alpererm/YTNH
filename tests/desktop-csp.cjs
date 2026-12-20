@@ -94,15 +94,17 @@ const root = path.resolve(__dirname, '..');
     await page.evaluate(()=>{
       const p=createItem(db,'Note');p.title='Board under CSP';
       for(const [t,st] of [['One','Todo'],['Two','Done'],['Three','Waiting for']]){const x=createItem(db,'Todo',p.id);x.title=t;x.status=st}
+      $('showDone').checked=true; // "Two" is done; the board follows Show inactive
       selected=p.id;render();$('boardMode').click();
     });
-    await page.waitForSelector('[data-board-card]');
-    const boxes=await page.locator('.bvCanvas > *').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return [e.className.split(' ')[0],Math.round(r.left),Math.round(r.top),Math.round(r.width)]}));
-    const cardLefts=new Set(boxes.filter(b=>b[0]==='bvCard').map(b=>b[1]));
-    assert.equal(cardLefts.size,3,'three cards in three status columns: '+JSON.stringify(boxes));
-    const heads=boxes.filter(b=>b[0]==='bvHead');
-    assert.ok(new Set(heads.map(b=>b[1]+','+b[2])).size===heads.length,'every heading has its own place');
-    assert.ok(await page.locator('.bvCard').first().evaluate(e=>e.style.left.endsWith('px')&&!e.hasAttribute('data-bv-style')));
+    // The Board view is the Boards app's board (boards-embed.js): its stylesheet and the places it gives
+    // cards, boxes and headings must all apply under the policy.
+    await page.waitForFunction(()=>document.querySelectorAll('#calendarBody .bx-root .card').length===3);
+    const cards=await page.locator('#calendarBody .bx-root .card').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),getComputedStyle(e).position]}));
+    assert.equal(new Set(cards.map(c=>c[0])).size,3,'three cards in three status columns: '+JSON.stringify(cards));
+    assert.ok(cards.every(c=>c[2]>40&&c[3]==='absolute'),'cards are drawn by the board’s own styles: '+JSON.stringify(cards));
+    const heads=await page.locator('#calendarBody .bx-root .colhead').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return Math.round(r.left)+','+Math.round(r.top)}));
+    assert.ok(heads.length>=3&&new Set(heads).size===heads.length,'every heading has its own place: '+JSON.stringify(heads));
     assert.deepEqual(errors, []);
     console.log('PASS enforced desktop CSP: hierarchy in every grouping/theme, flat pins, resized image after navigation, Source and reload, Board positions');
   } finally { await browser.close(); }

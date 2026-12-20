@@ -202,10 +202,10 @@ body[data-theme="dark"] #editorSidebar .documentHeading .headingDisclosure{color
    Icon-only buttons 30x30 round with 16 px SVG icons; text buttons 30 px tall; 4 px within a group.
    One hover, active (pressed/open), disabled and focus treatment. */
 :root body{--tb-size:30px;--tb-icon:16px;--tb-gap:4px}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--tb-size);min-width:var(--tb-size);height:var(--tb-size);padding:0;margin:0;border:0 solid transparent;border-radius:50%;background:transparent;box-shadow:none;color:var(--muted);font-weight:400;line-height:1;cursor:pointer;transition:background-color 120ms,color 120ms}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
 :root body :is(#appMenu[open]>summary,#outlineSearchButton[aria-expanded=true],#filtersToggle:is([data-active=true],[aria-expanded=true]),#outlineGroupButton:is([data-active=true],[aria-expanded=true]),#editor #formatMenu[open]>summary,#documentFindButton[aria-pressed=true],#editorFocusToggle[aria-pressed=true],#sidebarToggle[aria-pressed=true],#editorSidebar .sidebarTabs button:is([aria-selected=true],[aria-pressed=true],.active),#plannerToggle[aria-pressed=true],#dailyPlanner header [data-act=pin][aria-pressed=true]){background:var(--soft);color:var(--ink)}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):disabled{opacity:.4;cursor:default;background:transparent}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
@@ -631,68 +631,9 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 :root body .filesShowHidden:hover{background:var(--outline-hover,var(--soft));color:var(--ink)}
 :root body .fileChoiceDialog .modalactions{flex-wrap:wrap;gap:8px}
 
-/* Board view: YTNH items as cards on Board's grid (board-view.js). Positions come from board/board-layout.js. */
-#calendarBody .bvBar{position:sticky;top:0;left:0;z-index:3;display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--soft);font-size:13px}
-.bvPath{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;color:var(--muted)}
-.bvPath b{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
-.bvCrumb{border:0;background:none;padding:2px 4px;border-radius:5px;color:var(--accent);cursor:pointer;font:inherit}
-.bvCrumb:hover{background:var(--soft)}
-.bvSep{color:var(--muted)}
-.bvSpace{flex:1}
-.bvAxis{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px;white-space:nowrap}
-.bvAxis select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
-.bvCanvas{position:relative;margin:0}
-.bvCanvas>*{position:absolute;box-sizing:border-box}
-.bvAxisName{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
-.bvAxisName.y span{transform:rotate(-90deg);white-space:nowrap}
-.bvHead{display:flex;align-items:center;gap:6px;padding:0 10px;font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;white-space:nowrap}
-.bvHead span:first-of-type{overflow:hidden;text-overflow:ellipsis}
-.bvHead.row{align-items:flex-start;padding-top:10px;flex-wrap:wrap;white-space:normal}
-.bvHead.today{color:var(--accent)}
-.bvCount{margin-left:auto;font-weight:500;color:var(--muted);font-size:12px}
-.bvHead.row .bvCount{margin-left:0}
-.bvDot{width:9px;height:9px;border-radius:50%;background:var(--bv-c);flex:none}
-.bvBox{border:1px solid var(--soft);border-radius:8px}
-.bvCard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;box-shadow:0 1px 2px #0000000d;cursor:default;display:flex;flex-direction:column;gap:4px;overflow:hidden}
-.bvCard:hover{border-color:var(--muted)}
-.bvCard[data-selected="true"]{outline:2px solid var(--accent);outline-offset:1px;background:var(--selection-bg)}
-.bvTitle{display:flex;gap:6px;align-items:flex-start;font-weight:550;line-height:1.3}
-.bvTitle>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.bvTitle .itemMarker{flex:none;margin-top:1px}
-.bvCard.done .bvTitle>span:not(.itemMarker){color:var(--muted);text-decoration:line-through}
-.bvMeta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;color:var(--muted)}
-.bvDue.late{color:#b04a4a;font-weight:600}
-.bvTag{color:var(--accent)}
-.bvInside{align-self:flex-start;margin-top:auto;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--muted);font:inherit;font-size:11px;padding:0 7px;cursor:pointer}
-.bvInside:hover{color:var(--ink);border-color:var(--muted)}
-.bvCard{cursor:grab}
-.bvCard.dragging{opacity:.35}
-.bvCard:focus{outline:none}
-.bvCard:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
-.bvGhost{position:fixed;z-index:1000;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;box-shadow:0 8px 22px #0000002e;transform:rotate(1.5deg);opacity:.95;display:flex;flex-direction:column;gap:4px}
-.bvDrop{border:2px solid var(--accent);border-radius:8px;background:color-mix(in srgb,var(--accent) 8%,transparent);pointer-events:none;z-index:0}
-.bvDrop.no{border-color:#b04a4a;background:color-mix(in srgb,#b04a4a 8%,transparent)}
-.bvBox{cursor:cell}
-.bvNew{z-index:2;width:168px;font:inherit;font-size:13px;padding:7px 9px;border:2px solid var(--accent);border-radius:8px;background:var(--panel);color:var(--ink);outline:none;box-shadow:0 4px 14px #0000001f}
-.bvHint{color:var(--muted);font-size:12.5px;white-space:nowrap}
+/* Board fields: the Fields dialog, an item's values (dialog and the editor's Properties), and the board's Card tab. */
+.bvFieldAdd{justify-self:start;margin-top:4px;font:inherit;font-size:12.5px;padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
 
-/* Board view (step 0): which board is open, until the cards arrive. */
-.boardViewEmpty{max-width:440px;margin:12vh auto 0;padding:0 24px;text-align:center;color:var(--muted)}
-.boardViewEmpty h2{margin:10px 0 4px;font-size:18px;color:var(--ink)}
-.boardViewEmpty p{margin:4px 0}
-.boardViewEmpty .boardViewNext{margin-top:14px;font-size:12.5px}
-.boardViewIcon svg{width:44px;height:44px;color:var(--accent)}
-/* Board view, step 3: saved views, fields on cards, the Fields dialog and an item's values. */
-.bvShow{position:relative;font-size:12.5px;color:var(--muted)}
-.bvShow>summary{list-style:none;cursor:pointer;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
-.bvShow>summary::-webkit-details-marker{display:none}
-.bvShowList{position:absolute;right:0;top:calc(100% + 4px);z-index:5;min-width:190px;display:grid;gap:4px;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);color:var(--ink)}
-.bvShowList label{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.bvShowList p{margin:0;color:var(--muted)}
-.bvShowList button,.bvFieldAdd{justify-self:start;margin-top:4px;font:inherit;font-size:12.5px;padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
-.bvField{font-size:11.5px;color:var(--ink);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bvField span{color:var(--muted)}
 .bvFields{display:grid;gap:8px}
 .bvFieldRow{display:grid;grid-template-columns:minmax(120px,1fr) 170px minmax(160px,1.4fr) 28px;gap:6px;align-items:center}
 .bvFieldRow [hidden]{visibility:hidden;display:block}
@@ -711,43 +652,6 @@ body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
 .boardFieldsBox .bvValueRow .field{width:100%}
 .boardFieldsBox .bvSectionHead{font-size:13px;color:var(--ink)}
 .boardFieldsBox .bvValueRow>input[type=checkbox]{justify-self:start;margin:0}
-/* Board view, step 4: stretching by an edge, arrows between cards, spots in a box. */
-.bvCard{overflow:visible}
-.bvEdge{position:absolute;z-index:2;opacity:0}
-.bvEdge.l,.bvEdge.r{top:6px;bottom:6px;width:8px;cursor:ew-resize}
-.bvEdge.l{left:-5px}.bvEdge.r{right:-5px}
-.bvEdge.t,.bvEdge.b{left:6px;right:6px;height:8px;cursor:ns-resize}
-.bvEdge.t{top:-5px}.bvEdge.b{bottom:-5px}
-.bvEdge::after{content:"";position:absolute;inset:2px;border-radius:3px;background:var(--accent)}
-.bvCard:hover .bvEdge,.bvCard[data-selected="true"] .bvEdge{opacity:.55}
-.bvEdge:hover{opacity:1!important}
-.bvLink{position:absolute;right:-7px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;border:2px solid var(--accent);background:var(--panel);cursor:crosshair;opacity:0;z-index:3}
-.bvCard:hover .bvLink,.bvCard[data-selected="true"] .bvLink{opacity:1}
-.bvCard.bvLinkTarget{outline:2px dashed var(--accent);outline-offset:2px}
-.bvDrop.stretch{z-index:1}
-.bvArrows,.bvLinkDraw{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.bvLinkDraw{z-index:4}
-.bvArrows marker path,.bvLinkDraw marker path{fill:var(--muted)}
-.bvArrowLine{fill:none;stroke:var(--muted);stroke-width:1.6}
-.bvArrowLine.crossing{stroke-dasharray:4 3}
-.bvArrowHit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer}
-.bvArrow:hover .bvArrowLine{stroke:var(--ink)}
-.bvArrow.selected .bvArrowLine{stroke:var(--accent);stroke-width:2.4}
-.bvArrow:focus{outline:none}
-/* An arrow's text sits on the line, with a halo of the board's background. */
-.bvArrowText{font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round;pointer-events:all;cursor:pointer}
-.bvArrow.selected .bvArrowText{fill:var(--accent)}
-/* The ends of the selected arrow can be dragged to another card. */
-.bvArrowEnd{display:none;fill:var(--panel);stroke:var(--accent);stroke-width:2;pointer-events:all;cursor:grab}
-.bvArrow.selected .bvArrowEnd{display:inline}
-.bvArrow.moving{opacity:.3}
-/* While an arrow is selected it lies above the cards, so its end handles can be reached where they touch a card. */
-.bvArrows:has(.bvArrow.selected){z-index:2}
-/* …and the cards' new-arrow handles, at the same spot as an arrow's tail, step aside. */
-.bvCanvas:has(.bvArrow.selected) .bvLink{display:none}
-.bvLinkDraw path{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4}
-.bvLinkDraw marker path{fill:var(--accent);stroke:none}
-.bvShowList hr{border:0;border-top:1px solid var(--soft);margin:2px 0}
 .bvRange{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px}
 .bvRange>span{color:var(--muted)}
 .bvArrowList{display:grid;gap:4px}
@@ -757,13 +661,8 @@ body.bvDragging,body.bvDragging *{cursor:grabbing!important;user-select:none}
 .bvArrowItem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bvArrowItem:hover{background:var(--soft)}
 .bvArrowRemove{border:0;background:none;color:var(--muted);cursor:pointer}
-.bvMore{color:var(--muted)}
+
 /* Outline marker for a Todo that is written inside a note: quiet until hovered; the style is chosen in Settings. */
-.outlineIcons .inlineTodoIndicator{display:inline-flex;align-items:center;justify-content:center;min-width:14px;height:16px;padding:0 1px;border:0;border-radius:3px;background:transparent;color:var(--muted);opacity:.7;font-size:12px;line-height:1;cursor:pointer}
-.outlineIcons .inlineTodoIndicator:hover,.outlineIcons .inlineTodoIndicator:focus-visible{opacity:1;color:var(--accent);background:var(--soft)}
-.outlineIcons .inlineTodoIndicator[data-marker="dot"]::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
-.outlineIcons .inlineTodoIndicator[data-marker="dot"]{color:var(--accent);opacity:.55}
-.outlineIcons .inlineTodoIndicator svg{width:12px;height:12px;display:block}
 /* The Todo shown in the editor gets the same tint flash as a row shown in the Outline. */
 @keyframes inlineRevealFlash{0%,35%{background-color:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}100%{background-color:transparent;box-shadow:0 0 0 2px transparent}}
 #richEditor .inlineTodo.inlineRevealFlash{border-radius:3px;animation:inlineRevealFlash 2s ease-out}
@@ -774,10 +673,7 @@ html.no-motion #richEditor .inlineTodo.inlineRevealFlash{animation:none;backgrou
 :root body #layout.board-focus:has(#calendarBody:not(.hidden)){grid-template-columns:minmax(0,1fr)!important}
 :root body #layout.board-focus:has(#calendarBody:not(.hidden))>:is(.treepanel,#splitter,#dailyPlanner){display:none!important}
 :root body #layout.board-focus:has(#calendarBody:not(.hidden))>.mainpanel{grid-column:1;display:flex}
-/* The same round button as the editor's Focus Mode button. */
-.bvFull{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:6px;border:1px solid var(--editor-frame);border-radius:50%;background:transparent;color:var(--muted);box-shadow:none;cursor:pointer;flex:none}
-.bvFull:hover,.bvFull:focus-visible,.bvFull[aria-pressed="true"]{color:var(--ink);background:var(--soft)}
-.bvFull svg{width:16px;height:16px}
+
 /* Task order: chips under an Outline row (⧗ after …, Ready to start, → next), a dashed marker on a Todo that
    still waits, the red ⚠ when its dates come before what it waits for ends, and Properties' Waits for / Then. */
 .orderChip{display:inline-flex;align-items:center;max-width:24ch;padding:0 5px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--muted);font:inherit;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -793,14 +689,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 .orderAdd .link{padding:0;border:0;background:none;color:var(--accent);cursor:pointer;font-size:12px}
 .typeChecks .readyChoice{margin-left:auto}
 
-/* The card panel beside the board (the sidebar button on the board). */
-#boardPanel{display:none}
-#calendarBody:not(.hidden)~#boardPanel:not([hidden]){display:flex;flex-direction:column;gap:12px;position:absolute;right:0;bottom:0;width:300px;overflow:auto;padding:12px 14px 20px;background:var(--panel);border-left:1px solid var(--line);z-index:4;font-size:13px;box-sizing:border-box}
-.panel:has(>#boardPanel){position:relative}
-#layout.board-panel #calendarBody:not(.hidden){margin-right:300px}
-.bpHead{display:flex;align-items:center;justify-content:space-between}
-.bpHeading{font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
-.bpClose{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px}
+/* The board's Card tab (board-view.js, boardCardSections). */
 .bpEmpty,.bpNote{color:var(--muted);margin:0}
 .bpSection{display:grid;gap:5px}
 .bpLabel{font-size:12px;color:var(--muted)}
@@ -815,5 +704,287 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 .bpChip.late{color:var(--danger,#c0392b)}
 .bpChip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 3px}
 .bpTagInput{flex:1;min-width:90px;font-size:12px;padding:3px 6px}
-/* A narrow board (the card panel open) wraps its bar instead of hiding the last controls. */
-#calendarBody .bvBar{flex-wrap:wrap;row-gap:6px}
+
+/* The marker of a Todo written inside a note: a dot in its own column at the Outline's left edge, between the
+   active-item line (0–3 px) and the chevrons, at the same spot on every row however deep. */
+#tree .row>.inlineTodoIndicator{position:absolute;left:4px;top:var(--code-center,50%);transform:translateY(-50%);width:12px;height:18px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:1}
+#tree .row>.inlineTodoIndicator::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.6}
+#tree .row>.inlineTodoIndicator:hover,#tree .row>.inlineTodoIndicator:focus-visible{background:var(--soft)}
+#tree .row>.inlineTodoIndicator:hover::before,#tree .row>.inlineTodoIndicator:focus-visible::before{opacity:1}
+
+/* A link with its own text, and the link-text dialog's reset. */
+.richEditor .mdref.labelledRef .refTitle{text-decoration-style:dotted}
+.referenceTextReset{margin-top:8px;border:0;background:none;color:var(--accent);cursor:pointer;padding:0;font:inherit;font-size:13px}
+
+/* The side panel beside the board, styled as the Boards app's panel: tabs (Board, Card), a segmented strip,
+   label/control rows and chips. --bp-grid is the Boards app's faint grid line colour. */
+
+/* The editor's top row, matching the views' row (#mainPaneHead): path on the left; Find, Formatting and
+   Focus Mode; a divider; Editor · Calendar · Targets · Board; the side panel button. */
+:root body #editor #editorHead{container-type:inline-size;display:flex;align-items:center;gap:4px;min-height:var(--toolbar-height);padding:2px 0;box-sizing:border-box;flex:none;position:relative;order:-2}
+:root body #editor #editorHead .editorHeadSpace{flex:1}
+:root body #editor #editorHead :is(.editorHeadTools,.editorViewControls){display:flex;align-items:center;gap:4px}
+:root body #editor #editorHead .editorViewControls{border-left:1px solid var(--line);padding-left:7px;margin-left:3px}
+:root body #editor #editorHead :is(.editorHeadTools>button,.editorViewControls>button,#formatMenu>summary){display:inline-grid;place-items:center;width:30px;min-width:30px;height:30px;padding:0;margin:0;border:0 solid transparent;border-radius:50%;background:transparent;box-shadow:none;color:var(--muted);cursor:pointer}
+:root body #editor #editorHead :is(.editorHeadTools>button,.editorViewControls>button):hover,:root body #editor #editorHead #formatMenu>summary:hover{background:var(--soft);color:var(--ink)}
+:root body #editor #editorHead :is(.editorViewControls>button.primary,button[aria-pressed="true"],button[aria-expanded="true"],#formatMenu[open]>summary){background:var(--soft);color:var(--ink)}
+:root body #editor #editorHead :is(button,summary) svg{width:16px;height:16px}
+:root body #editor #editorHead #formatMenu{width:30px;margin:0;padding:0}
+/* The active-view line sits in the top row in the editor too (it was on the title). */
+:root body #layout .mainpanel.active-panel:has(#editor:not(.hidden))::before{opacity:1}
+:root body #editor .editmeta::after{display:none}
+/* The board's Focus Mode button: the editor's style (no ring). */
+:root body #calendarControls #boardFocusToggle[hidden]{display:none}
+:root body #calendarControls #boardFocusToggle[aria-pressed="true"]{background:var(--soft);color:var(--ink)}
+/* The title block no longer holds the toolbar, so it doesn't reserve a toolbar row above the title. */
+:root body #layout #editor .editorDocument .editmeta{grid-template-rows:0 auto;padding-top:0}
+:root body #layout #editor .editorDocument .editmeta #editorTitle{margin-block-start:0}
+/* Side panel tabs are words, as in the Boards app: an underline under the open tab. They sit in the top row,
+   level with the main icons (the panel runs to the top of the window). */
+:root body #layout #editorSidebar .sidebarTabs{display:flex;justify-content:stretch;align-items:flex-end;gap:0;height:var(--side-tabs-h,42px);margin:0 14px;padding:0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);box-sizing:border-box}
+:root body #layout #editorSidebar .sidebarTabs button{flex:1 1 auto;width:auto;min-width:0;height:auto;padding:0 2px 13px;margin:0 0 -1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);font:inherit;font-size:13px;line-height:1.2;white-space:nowrap;cursor:pointer}
+:root body #layout #editorSidebar .sidebarTabs button:hover{background:transparent;color:var(--ink)}
+:root body #layout #editorSidebar .sidebarTabs button[aria-selected="true"]{background:transparent;color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+:root body #layout #editorSidebar .sidebarTabs button:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+:root body #layout #editorSidebar{container:editorside / inline-size}
+@container editorside (max-width:290px){:root body #layout #editorSidebar .sidebarTabs{margin:0 14px;gap:2px;justify-content:space-between}:root body #layout #editorSidebar .sidebarTabs button{flex:none;font-size:12px}}
+
+/* The Outline with columns: ⤢ fills the window with the Outline; columns follow each row's title when it is wide. */
+:root body #layout.outline-wide{grid-template-columns:minmax(0,1fr)!important}
+:root body #layout.outline-wide>:is(.mainpanel,#splitter,#dailyPlanner){display:none!important}
+:root body #layout.outline-wide>.treepanel{grid-column:1/-1}
+:root body #outlineIconActions #outlineColumnsButton[hidden]{display:none!important}
+#outlineIconActions #outlineWideToggle[aria-pressed="true"]{background:var(--soft);color:var(--ink)}
+.treepanel .ocHead{display:flex;align-items:center;gap:0;min-height:30px;padding-left:14px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);flex:none;font-size:12px;color:var(--muted);box-sizing:border-box}
+.treepanel .ocHead[hidden]{display:none}
+.ocHead .ocHeadCell{all:unset;box-sizing:border-box;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 8px;border-radius:5px;font:inherit;color:inherit}
+.ocHead .ocHeadCell:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+.ocHead .ocHeadCell:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.ocHead .ocHeadCell.sorted{color:var(--ink);font-weight:600}
+.ocHead .ocHeadTitle{flex:1 1 auto;min-width:0}
+.ocHead .ocHeadCells{display:flex;flex:none;margin-right:6px}
+.ocHead .ocHeadWrap{position:relative;display:flex}
+.ocHead .ocHeadCell.ocCell{margin-left:8px}
+/* The line before each column resizes it: columns sit at the right, so that line is the one that moves. */
+.ocHead .ocGrip{position:absolute;left:0;top:4px;bottom:4px;width:8px;cursor:col-resize;z-index:1}
+.ocHead .ocGrip::after{content:"";position:absolute;left:3px;top:3px;bottom:3px;width:1px;background:var(--line)}
+#tree.oc-on .row{align-items:center}
+#tree.oc-on .row .outlineText{flex:1 1 auto;min-width:0}
+#tree.oc-on .row .outlineTitleLine .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tree.oc-on.oc-has-order .row .outlineMetadata .orderChip,#tree.oc-on.oc-has-tags .row .outlineMetadata .tags{display:none}
+#tree.oc-on.oc-has-order.oc-has-tags .row .outlineMetadata:not(:has(>:not(.orderChip,.tags))){display:none}
+#tree.oc-on.oc-has-order:not(.oc-has-tags) .row .outlineMetadata:not(:has(>:not(.orderChip))){display:none}
+#tree.oc-on:not(.oc-has-order).oc-has-tags .row .outlineMetadata:not(:has(>:not(.tags))){display:none}
+#tree .ocCells{display:flex;flex:none;align-items:center;margin-left:auto;margin-right:6px;font-size:12.5px}
+#tree .ocCell{box-sizing:border-box;margin-left:8px;padding:2px 8px;min-height:24px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);border-radius:5px}
+#tree .ocCell[data-oc-edit]{cursor:pointer}
+#tree .ocCell[data-oc-edit]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+#tree .ocCell:focus{outline:2px solid var(--accent);outline-offset:-2px}
+#tree .ocCell.ocSummary,#tree .ocCell .ocMuted,#tree .ocCell .ocNone,#tree .ocCell .ocMore,#tree .ocCount{color:var(--muted)}
+#tree .ocCell .ocNone{opacity:.7}
+#tree .ocCell.ocWarn{color:var(--danger,#b5462f)}
+#tree .ocCell.ocNumber{justify-content:flex-end;font-variant-numeric:tabular-nums}
+#tree .ocCell .orderChip{flex:none}
+#tree .ocCell .outlineTag{margin:0}
+#tree .ocStatus{display:inline-block;padding:1px 8px;border-radius:10px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:12px;line-height:18px}
+#tree .ocStatus.status-done{background:color-mix(in srgb,#2f7a4f 14%,transparent);color:#2f6a43}
+#tree .ocStatus.status-waiting-for{background:color-mix(in srgb,#c79a2a 20%,transparent)}
+#tree .ocStatus:is(.status-cancelled,.status-on-hold){color:var(--muted)}
+#tree .ocBar{display:inline-block;flex:none;width:40px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+#tree .ocBar i{display:block;height:100%;width:0;background:color-mix(in srgb,var(--accent) 65%,transparent)}
+.ocMenu{position:fixed;z-index:1000;min-width:160px;max-height:min(70vh,440px);overflow:auto;padding:5px;background:var(--panel,var(--bg));border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 28px rgba(0,0,0,.18);font-size:13px}
+.ocMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;padding:5px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;color:var(--ink)}
+.ocMenu button:is(:hover,:focus){background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.ocMenu button[aria-selected="true"]{font-weight:600}
+.ocMenu .ocCheck{width:14px;color:var(--accent);font-weight:700}
+.ocMenu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.ocMenu .ocMenuHead{font-size:11px;color:var(--muted);padding:4px 10px 2px;text-transform:uppercase;letter-spacing:.04em}
+/* A long title shows in full: the title field grows with its text (no 100 px cap that cut off the third line). */
+:root body #layout #editor .editorDocument .editmeta #editorTitle{max-height:none;overflow:hidden}
+/* The menu of a "← 2 before" / "→ 3 next" chip. */
+.orderMenu{position:fixed;z-index:1000;min-width:180px;max-width:min(360px,90vw);max-height:min(60vh,380px);overflow:auto;padding:5px;background:var(--panel,var(--bg));border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 28px rgba(0,0,0,.18);font-size:13px}
+.orderMenu .orderMenuHead{font-size:11px;color:var(--muted);padding:4px 10px 3px;text-transform:uppercase;letter-spacing:.04em}
+.orderMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;padding:5px 10px;border-radius:6px;cursor:pointer;color:var(--ink)}
+.orderMenu button>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orderMenu button:is(:hover,:focus){background:var(--soft)}
+.orderMenu button .itemMarker,.orderMenu button svg{flex:none}
+/* Columns: pinned items are left out of the table; + at the end of the headings chooses the columns. */
+.treepanel.oc-on #pinnedOutline{display:none!important}
+.treepanel .ocHead{position:relative}
+.ocHead .ocHeadMore{all:unset;z-index:2;box-sizing:border-box;position:absolute;right:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;color:var(--muted);font-size:16px;line-height:1}
+.ocHead .ocHeadMore:hover{background:var(--soft);color:var(--ink)}
+.ocHead .ocHeadMore:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.orderChip .orderChipText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* The Boards app's board in the Board view (board-view.js, boards-host.js): it fills the view and scrolls itself. */
+#calendarBody.bxOn{overflow:hidden;padding:0}
+#calendarBody.bxOn>.bxHost{position:relative;height:100%;min-height:0}
+/* Parts of the Boards app YTNH does itself or leaves out: files and its menu, the projects pane, notes and files of
+   cards (the editor has them), saving messages. */
+.bx-root.bx-ytnh :is(#bx-menuBtn,#bx-navBtn,#bx-nav,#bx-fileReminder,#bx-saveState,#bx-paneBtn),.bx-root.bx-ytnh #bx-paneTabs :is([data-tab=notes],[data-tab=files],[data-tab=selected]){display:none!important}
+/* The panel's tabs are YTNH's (Board, Card, Arrows), the close button at the end. */
+/* YTNH's Calendar chip styles (the board sits in the Calendar area) stay off the board's own chips. */
+:root body #calendarBody .bx-root .chips{flex-direction:row;flex-wrap:wrap;margin-top:0}
+:root body #calendarBody .bx-root .chip{display:inline-flex;align-items:center;width:auto;flex:none;font-size:12px;min-height:26px;padding:0 9px;border-radius:13px;white-space:nowrap}
+/* YTNH's Card tab inside the board's panel, built like the editor's Properties (#editorSidebar): labels above
+   full-width fields, 18 px between them, the quiet date fields, tags inside one field, bold group headings. */
+:root body #calendarBody .bx-root .bxCard{display:flex;flex-direction:column;gap:18px;padding-top:6px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+:root body #calendarBody .bx-root .bxCard .bpSection{display:flex;flex-direction:column;gap:0;margin:0}
+:root body #calendarBody .bx-root .bxCard .bpLabel{font-size:calc(var(--interface-size,14px) * .86);color:var(--yt-muted);margin:0 0 5px}
+:root body #calendarBody .bx-root .bxCard :is(input.field,select.field){width:100%;height:30px;min-height:30px;padding:0 10px;font:inherit;font-size:11px;border-radius:6px;box-sizing:border-box;border:1px solid var(--yt-border);background:var(--yt-field);color:var(--yt-ink);box-shadow:none}
+:root body #calendarBody .bx-root .bxCard select.field{padding-right:28px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
+:root body #calendarBody .bx-root .bxCard input.field:focus,:root body #calendarBody .bx-root .bxCard select.field:focus{border-color:var(--yt-accent);outline:0}
+:root body #calendarBody .bx-root .bxCard .bpTitleRow{display:flex;align-items:center;gap:8px}
+:root body #calendarBody .bx-root .bxCard .bpTitle{flex:1;min-width:0;font-weight:600;font-size:12px}
+:root body #calendarBody .bx-root .bxCard .bpActions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}
+:root body #calendarBody .bx-root .bxCard .bpActions button{border:0;padding:0;background:transparent;color:var(--yt-accent);font:inherit;font-size:12px;cursor:pointer;min-height:0;height:auto;box-shadow:none}
+:root body #calendarBody .bx-root .bxCard .bpActions button:hover{text-decoration:underline}
+/* Dates: the editor's "Add date" field with a calendar; set dates as chips below it. */
+:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField{position:relative;display:flex;align-items:center;width:150px}
+:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstText{height:28px;min-height:28px;padding:5px 24px 5px 6px;border-radius:8px}
+:root body #calendarBody .bx-root .bxCard .bpDateBox input[type=date]{position:absolute;opacity:0;width:0;height:0;padding:0;border:0;pointer-events:none}
+:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText{border-color:transparent;background:transparent;padding-left:2px}
+:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText::placeholder{color:var(--yt-muted);opacity:1}
+:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayPickerGlyph{opacity:.6}
+:root body #calendarBody .bx-root .bxCard .bpDateBox.late .dayFirstText{color:var(--yt-danger)}
+:root body #calendarBody .bx-root .bxCard .dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+:root body #calendarBody .bx-root .bxCard .datechip{display:inline-flex;align-items:center;gap:3px;padding:4px 6px;border-radius:6px;background:var(--yt-soft);font-size:10px}
+:root body #calendarBody .bx-root .bxCard :is(.dateJumpBtn,.dateRemoveBtn){min-height:0;height:auto;border:0;background:transparent;box-shadow:none;padding:1px 3px;color:var(--yt-ink);cursor:pointer}
+:root body #calendarBody .bx-root .bxCard .dateJumpBtn{font-size:calc(var(--interface-size,14px) * .86);text-decoration:underline dotted;text-underline-offset:2px}
+:root body #calendarBody .bx-root .bxCard .dateRemoveBtn{font-weight:800;opacity:.6}
+:root body #calendarBody .bx-root .bxCard .dateRemoveBtn:hover{opacity:1;color:var(--yt-danger)}
+:root body[data-theme="dark"] #calendarBody .bx-root .bxCard .datechip{border:1px solid var(--yt-border)}
+/* Tags: the chips inside the field, as in the editor. */
+:root body #calendarBody .bx-root .bxCard .tagField{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px;padding:4px 6px;cursor:text;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--yt-border) 42%,transparent);border-radius:8px;background:var(--yt-field)}
+:root body #calendarBody .bx-root .bxCard .tagField:focus-within{border-color:var(--yt-accent)}
+:root body #calendarBody .bx-root .bxCard .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--yt-accent) 14%,var(--yt-bg));color:var(--yt-ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+:root body #calendarBody .bx-root .bxCard .tagChip.inTextTag{padding-right:8px;opacity:.85}
+:root body #calendarBody .bx-root .bxCard .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--yt-muted);font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
+:root body #calendarBody .bx-root .bxCard .tagChip button:hover{background:color-mix(in srgb,var(--yt-ink) 10%,transparent);color:var(--yt-ink)}
+:root body #calendarBody .bx-root .bxCard .bpTagInput{flex:1 1 70px;min-width:70px;height:auto;min-height:0;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:12px;color:var(--yt-ink);box-shadow:none}
+/* Board fields and Order: the editor's bold heading over a thin line. */
+:root body #calendarBody .bx-root .bxCard .bpGroup{padding-top:14px;border-top:1px solid color-mix(in srgb,var(--yt-border) 55%,transparent)}
+:root body #calendarBody .bx-root .bxCard .bpHeading{font-weight:700;font-size:13px;color:var(--yt-ink);margin:0 0 9px}
+
+/* Group by When: Overdue in red. */
+:root body #tree .outlineGroup[data-group-key="1-overdue"] .outlineGroupHead .groupHeadTitle{color:var(--danger,#b5462f)!important}
+.ocLate{color:var(--danger,#b5462f);white-space:nowrap}
+
+/* Limit editor width narrows what is written, not the editor's top row: its icons stay at the right edge,
+   where the other views have theirs. */
+:root body #layout #editor.limit-editor-width .editorDocument{max-width:none}
+:root body #layout #editor.limit-editor-width .editorDocument>:not(#editorHead){width:100%;max-width:900px;margin-inline:auto;box-sizing:border-box}
+
+/* The overviews Calendar · Targets · Board as one segmented control, in the views' bar and the editor's: the view
+   you are in is raised; in the editor none is. No divider before it: the control is its own group. */
+:root body #calendarControls .viewControls{border-left:0;padding-left:0;margin-left:3px;gap:6px}
+:root body #editor #editorHead .editorViewControls{border-left:0;padding-left:0;margin-left:6px;gap:6px}
+:root body :is(#calendarControls,#editorHead) .viewSeg{display:inline-flex;align-items:center;gap:0;padding:2px;border-radius:9px;background:color-mix(in srgb,var(--ink) 9%,var(--bg))}
+:root body :is(#calendarControls,#editorHead) .viewSeg>button{display:inline-grid;place-items:center;width:30px;min-width:30px;height:26px;min-height:26px;padding:0;margin:0;border:0 solid transparent;border-radius:7px;background:transparent;color:var(--muted);box-shadow:none}
+:root body :is(#calendarControls,#editorHead) .viewSeg>button svg{width:15px;height:15px}
+:root body :is(#calendarControls,#editorHead) .viewSeg>button:hover{background:transparent;color:var(--ink)}
+:root body :is(#calendarControls,#editorHead) .viewSeg>button.primary{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.07)}
+:root body[data-theme="dark"] :is(#calendarControls,#editorHead) .viewSeg{background:color-mix(in srgb,var(--ink) 7%,var(--bg))}
+:root body[data-theme="dark"] :is(#calendarControls,#editorHead) .viewSeg>button{color:color-mix(in srgb,var(--muted) 85%,var(--bg))}
+:root body[data-theme="dark"] :is(#calendarControls,#editorHead) .viewSeg>button.primary{background:color-mix(in srgb,var(--ink) 34%,var(--bg));color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.5)}
+/* The editor's way back to the overview it was opened over (Esc does the same). */
+:root body #editor #editorHead .editorBack{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap;height:28px;padding:0 8px;margin-left:6px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer}
+:root body #editor #editorHead .editorBack:hover{background:var(--soft);color:var(--ink)}
+:root body #editor #editorHead .editorBack[hidden]{display:none}
+:root body #editor #editorHead .editorBack kbd{font:11px var(--ui-font,inherit);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted);background:transparent}
+
+/* The board: cards outside YTNH's search (or the zoomed branch) are dimmed, as in the Calendar. */
+:root body #calendarBody .bx-root .card.ytnhSearchMiss{opacity:.35}
+
+/* The board's side panel, arranged like the editor's: it runs from the top of the right pane, beside YTNH's top
+   row (which ends at its edge, as do the board's toolbar and status line), and its tabs Board · Card · Arrows are
+   the editor's: plain words, the open one bold and underlined; no ✕ (the panel button closes it). The width comes
+   from the board (--bx-pane-w, set by board-view.js). YTNH's colours are carried in, since the board has its own. */
+:root body #layout{--yt-accent:var(--accent);--yt-ink:var(--ink);--yt-muted:var(--muted);--yt-line:color-mix(in srgb,var(--line) 55%,transparent);--yt-divider:var(--pane-divider,var(--line));--yt-border:var(--line);--yt-field:var(--panel);--yt-soft:var(--soft);--yt-bg:var(--bg);--yt-danger:var(--danger,#c0392b)}
+:root body .mainpanel:has(>#calendarBody.bxOn:not(.hidden) .bx-root:not(.no-pane)) #mainPaneHead{margin-right:var(--bx-pane-w,312px)}
+:root body .mainpanel:has(>#calendarBody.bxOn:not(.hidden) .bx-root:not(.no-pane)) .bxHost{position:static}
+:root body .mainpanel:has(>#calendarBody.bxOn:not(.hidden) .bx-root:not(.no-pane)) .bx-root{padding-right:var(--bx-pane-w,312px);box-sizing:border-box}
+:root body .mainpanel:has(>#calendarBody.bxOn:not(.hidden) .bx-root:not(.no-pane)) .bx-root #bx-pane{position:absolute;top:0;right:0;bottom:0;z-index:3;border-left:1px solid var(--yt-divider)}
+:root body .mainpanel:has(>#calendarBody.bxOn:not(.hidden) .bx-root:not(.no-pane)) .bx-root .pane-resize{position:absolute;top:0;bottom:0;right:calc(var(--bx-pane-w,312px) - 4px);z-index:4}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneTabs{display:flex;align-items:flex-end;gap:0;height:42px;margin:0 14px;padding:0;border:0;border-bottom:1px solid var(--yt-line);border-radius:0;background:transparent;box-shadow:none;box-sizing:border-box}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneTabs>button{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:0;height:auto;min-height:0;padding:0 2px 13px;margin:0 0 -1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--yt-muted);font:12px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:400;white-space:nowrap;cursor:pointer}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneTabs>button:hover{background:transparent;color:var(--yt-ink)}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneTabs>button.on{background:transparent;color:var(--yt-accent);border-bottom-color:var(--yt-accent);font-weight:600}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneTabs .badge{background:transparent;color:inherit;min-width:0;height:auto;padding:0;font-size:11px;font-weight:inherit;line-height:1}
+/* Layout · Cards · Text in the Board tab: the same plain style, smaller and quieter. */
+:root body #calendarBody .bx-root.bx-ytnh .segstrip{gap:14px;padding:0;margin:2px 0 0;background:transparent;border-radius:0}
+:root body #calendarBody .bx-root.bx-ytnh .segstrip>button{flex:none;height:auto;padding:0 1px 4px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--yt-muted);font:12px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:400}
+:root body #calendarBody .bx-root.bx-ytnh .segstrip>button:hover{color:var(--yt-ink);background:transparent}
+:root body #calendarBody .bx-root.bx-ytnh .segstrip>button.on{color:var(--yt-ink);font-weight:600;border-bottom-color:color-mix(in srgb,var(--yt-ink) 55%,transparent);background:transparent;box-shadow:none}
+/* The board's own search and filter are YTNH's (the Outline's search box and filters). */
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-searchRow,#bx-filterBtn,#bx-filterPop){display:none!important}
+/* The resize handle shows only on hover, so the panel's edge is one thin line, as the editor's. */
+:root body #calendarBody .bx-root.bx-ytnh .pane-resize::after{background:transparent}
+:root body #calendarBody .bx-root.bx-ytnh .pane-resize:is(:hover,.active)::after{background:var(--yt-accent)}
+:root body #calendarBody .bx-root .bxCard input.field.bpTitle{font-weight:600;font-size:12px}
+:root body #calendarBody .bx-root .bxCard .bvArrowRow{grid-template-columns:62px minmax(0,1fr) 24px}
+
+/* The board's Board and Arrows tabs in the editor's design (the rows are the board's: board-ui-pane.js names them
+   with data-k and marks the short ones data-half). Labels above full-width fields, two short fields to a line,
+   on/off options as checkboxes, groups under the editor's bold heading over a thin line, actions as plain links. */
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;color:var(--yt-ink)}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:row dense;gap:18px 12px;align-items:start;padding-top:6px}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>*{grid-column:1/-1;min-width:0;margin:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>[data-half]{grid-column:auto}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:center;min-height:0;padding:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>label:first-child{grid-column:1/-1;margin:0 0 5px;font-size:12px;color:var(--yt-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>span:empty{display:none}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>:not(label){min-width:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody select{width:100%;height:30px;min-height:30px;box-sizing:border-box;padding:0 26px 0 10px;border:1px solid var(--yt-border);border-radius:6px;background-color:var(--yt-field);color:var(--yt-ink);font:inherit;font-size:11px;box-shadow:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:10px 6px;text-overflow:ellipsis;max-width:none}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody select:focus{border-color:var(--yt-accent);outline:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>.ib{width:30px;height:30px;min-height:30px;border:1px solid var(--yt-border);border-radius:6px;background:var(--yt-field);color:var(--yt-muted);box-shadow:none}
+/* Group headings: the editor's (bold, a thin line above). The Text part needs none: its sub-tab says it. */
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead,:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>:is([data-k=headers],[data-k=show])>label:first-child{display:block;margin:0;padding-top:14px;border-top:1px solid var(--yt-line);font-size:13px;font-weight:700;color:var(--yt-ink);text-transform:none;letter-spacing:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>:is([data-k=headers],[data-k=show])>label:first-child{margin-bottom:10px}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead>span{font:inherit;color:inherit}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead::before,:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead::after{display:none}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead{margin-bottom:-6px}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead:first-child{border-top:0;padding-top:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody[data-seg=text]>.subhead:first-child{display:none}
+/* On/off options as checkboxes. */
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;grid-column:1/-1}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=show] .chips{grid-template-columns:repeat(3,minmax(0,1fr))}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody :is([data-k=freeze],[data-k=hideempty]) .chips{grid-template-columns:minmax(0,1fr)}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip{display:flex;align-items:center;justify-content:flex-start;gap:7px;width:auto;min-height:0;height:auto;padding:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--yt-ink);font:inherit;font-size:12px;font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip::before{content:"";flex:none;width:13px;height:13px;box-sizing:border-box;border:1.2px solid var(--yt-border);border-radius:3.5px;background:var(--yt-field) center/9px 9px no-repeat}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip.on::before{border-color:var(--yt-accent);background-color:var(--yt-accent);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip.on::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2 4-4.4' fill='none' stroke='%23202124' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip.mixed::before{border-color:var(--yt-accent);background-image:linear-gradient(var(--yt-accent),var(--yt-accent));background-size:7px 1.6px}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip:hover{color:var(--yt-ink);background:transparent}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip:focus-visible{outline:1px solid var(--yt-accent);outline-offset:2px}
+/* The colour key under Colour and Size; Reset colours in words. */
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=swatches]{display:block;margin-top:-8px}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=swatches] .ib{width:auto;height:auto;min-height:0;margin-top:4px;padding:0;border:0;background:transparent;box-shadow:none;font-size:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=swatches] .ib::after{content:"Reset colours";font-size:12px;color:var(--yt-accent)}
+/* Links: Board settings at the bottom, Arrow types under New arrows. */
+:root body #calendarBody .bx-root.bx-ytnh .settings-link{color:var(--yt-accent);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;font-weight:400}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row[data-k=arrow-new]>.ib{white-space:nowrap;grid-column:1/-1;justify-self:start;width:auto;height:auto;min-height:0;margin-top:8px;padding:0;border:0;background:transparent;box-shadow:none;font-size:0}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row[data-k=arrow-new]>.ib::after{content:"Arrow types…";font-size:12px;color:var(--yt-accent)}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .hint{grid-column:1/-1;margin:0;color:var(--yt-muted);font-size:12px}
+/* Each arrow type on one line: name, a sample, Show · Fade · Hide in YTNH's segmented control. */
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row[data-k=arrow-type]>label:first-child{grid-column:auto;margin:0;color:var(--yt-ink)}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=arrow-type] .typectl{display:flex;align-items:center;gap:10px}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye{display:inline-flex;gap:2px;padding:2px;border:0;border-radius:7px;background:color-mix(in srgb,var(--yt-ink) 9%,var(--yt-bg))}
+:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye{background:color-mix(in srgb,var(--yt-ink) 7%,var(--yt-bg))}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button{width:24px;height:20px;min-height:0;padding:0;border:0;border-radius:5px;background:transparent;box-shadow:none;color:var(--yt-muted);font-size:10px;line-height:1}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button.on{background:var(--yt-field);color:var(--yt-ink);box-shadow:0 1px 3px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.07)}
+:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button.on{background:color-mix(in srgb,var(--yt-ink) 34%,var(--yt-bg));color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.5)}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody select.narrow{width:100%!important;justify-self:stretch}
+
+/* Calm rows (option A): one When date at the right of a row, and a small order sign after the title. */
+:root body .outlineNavigation button.outlineWhen{width:auto;min-width:0;padding:0 2px 0 6px;gap:4px;font-size:calc(var(--interface-size,14px)*.86);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted);opacity:.9}
+:root body .outlineNavigation button.outlineWhen:hover{color:var(--ink);opacity:1}
+:root body .outlineNavigation button.outlineWhen.whenLate{color:var(--st-overdue);opacity:1}
+:root body .outlineNavigation button.outlineWhen.whenSoon{color:var(--st-wait);opacity:1}
+:root body .outlineNavigation button.whenPlanned{width:12px;min-width:12px;padding:0;margin-left:-2px;color:var(--muted);opacity:.85}
+:root body .outlineNavigation button.whenPlanned::before{content:'';width:4px;height:4px;border-radius:50%;background:currentColor}
+:root body .outlineNavigation button.whenPlanned:hover{color:var(--accent);opacity:1}
+.outlineTitleLine .orderSigns{display:inline-flex;gap:2px;margin-left:6px;vertical-align:1px}
+:root body .outlineTitleLine .orderSign{display:inline-flex;align-items:center;height:18px;padding:0 4px;margin:0;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--muted);font-size:calc(var(--interface-size,14px)*.82);line-height:1;cursor:pointer}
+:root body .outlineTitleLine .orderSign:hover{background:var(--soft);color:var(--ink)}
+:root body .outlineTitleLine .orderSign.orderClash{color:var(--st-overdue)}
