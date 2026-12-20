@@ -89,6 +89,21 @@ assert.equal(await p.locator('.inlineDraftChip.markPreview:not(.hidden)').count(
 await p.keyboard.type(' {Book the van');await p.keyboard.press('Enter');assert.ok(await byTitle('Book the van'));
 await p.keyboard.type(' a <b> c ');assert.equal(await p.locator('#richEditor .inlineTodo').count(),2);
 
+// "}" without picking from the list: < and > find an existing Todo by best match or make a new one; it works
+// with the list open, after Escape, and with > too; ^ takes the best match; a comparison stays text.
+const inlineTry=async(text,close='}')=>{await p.evaluate(()=>placeCaretAtEnd($('richEditor').lastElementChild));await p.keyboard.type(text);await p.waitForTimeout(60);if(close==='esc'){await p.keyboard.press('Escape');await p.keyboard.type('}')}else await p.keyboard.type(close);await p.waitForTimeout(60)};
+await inlineTry(' {Order sealant <Sealant quote');
+const sealant=await byTitle('Order sealant'),sq=await byTitle('Sealant quote');assert.ok(sealant&&sq,'both are made');assert.ok(await after(sq,sealant));
+assert.equal(await p.evaluate(id=>itemById(db,id).parentId,sq),await p.evaluate(id=>itemById(db,id).parentId,sealant),'the new one sits beside it');
+await inlineTry(' {Test the pump >Install val');assert.ok(await after(await byTitle('Test the pump'),await p.evaluate(()=>ids.valves)),'best match for a partial name');
+await inlineTry(' {Flush lines <Rinse plan','esc');assert.ok(await after(await byTitle('Rinse plan'),await byTitle('Flush lines')),'after Escape too');
+await inlineTry(' {Check seals ^Site vis');assert.equal(await p.evaluate(id=>itemById(db,id).parentId,await byTitle('Check seals')),await p.evaluate(()=>ids.site),'^ takes the best match, as its list shows');
+const before=await p.evaluate(()=>db.items.length);await inlineTry(' {3 > 2');assert.equal(await p.evaluate(()=>db.items.length),before,'a comparison is not a Todo');
+await p.keyboard.type(' {Seal joints <Joint ki');await p.waitForSelector('.inlineDraftChip.markPreview:not(.hidden)').catch(()=>{});
+await p.keyboard.press('Escape');await p.waitForSelector('.inlineDraftChip.markPreview:not(.hidden)');
+assert.match(await p.locator('.inlineDraftChip').innerText(),/Seal joints[\s\S]*after new Todo “Joint ki”/,'the preview says what } will do');
+await p.keyboard.type('}');
+
 // ---- [[ links to a Todo: a status box to tick ----
 await p.keyboard.type(' [[Install valv');await p.locator('#caretPopover').waitFor();await p.keyboard.press('Enter');
 await p.waitForSelector('#richEditor .mdref .itemMarker');

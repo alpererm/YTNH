@@ -1738,6 +1738,7 @@ $("richEditor").onkeydown=e=>{
  }
  if((IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='Period'||e.key==='.')){e.preventDefault();e.stopPropagation();toggleFoldAtCaret();return}
  // An open inline Todo ({…}) is made by its closing brace or Enter, before "}" would step over the paired one.
+ if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&e.key==='}'&&inlineListOpen()&&updateInlineDraft()){closeInlineLists();if(finishInlineTodo()){e.preventDefault();e.stopPropagation();return}}
  if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&!caretPopover&&!dateCompletion&&(e.key==='}'||(e.key==='Enter'&&!e.shiftKey))&&updateInlineDraft()&&finishInlineTodo()){e.preventDefault();e.stopPropagation();return}
  if(autoPairKey(e))return;
  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key==='Enter'){e.preventDefault();e.stopPropagation();const checks=selectedBodyBlocks().flatMap(b=>[...b.querySelectorAll('.md-check')]);if(checks.length){forceRichHistoryCheckpoint();const checked=!checks.every(c=>c.checked);checks.forEach(c=>c.checked=checked);syncModelFromRich()}return}
@@ -2893,9 +2894,14 @@ function paintInlineDraftPreview(t){
  const status=INLINE_STATUS[t.prefix]||'Todo',kind=t.prefix==='m'?'Milestone':t.prefix==='t'?'Target':'',parent=itemById(db,d.parent||selected);
  const name=x=>x.id?(itemById(db,x.id)?.title||x.title||'(untitled)'):'new '+(x.create||'Todo')+' “'+x.title+'”';
  const summary=[...(status!=='Todo'?[status]:[]),...(kind?[kind]:[]),...(parent?['under '+(parent.title||'(untitled)')]:[]),...d.after.map(x=>'after '+name(x)),...d.before.map(x=>'before '+name(x)),...d.dates.map(x=>'on '+displayDay(x)),...(d.due?['due '+displayDay(d.due)]:[])];
- const warn=[...t.wording.matchAll(/(^|\s)([\^<>])(\S[^\^<>@!#]*)/g)].map(m=>m[2]+m[3].trim()+': not chosen, stays in the title');
+ // Marks typed but not picked from the list: shown as } will read them.
+ let title=t.wording.trim(),warn=[];
+ if(/(^|\s)[\^<>](?![\s<>^])/.test(t.wording)){const typed=parseCaptureTitle(t.wording,'Todo');title=typed.title.trim()||title;warn=typed.warn;
+   if(typed.parent&&!d.parent){const i=summary.findIndex(x=>x.startsWith('under '));const u='under '+(typed.parent.title||'(untitled)');if(i>=0)summary[i]=u;else summary.push(u)}
+   const tn=x=>x.item?(x.item.title||'(untitled)'):'new '+x.create+' “'+x.title+'”';
+   summary.push(...typed.after.map(x=>'after '+tn(x)),...typed.before.map(x=>'before '+tn(x)))}
  inlineDraftChip.className='inlineDraftChip markPreview';
- inlineDraftChip.innerHTML=markPreviewHTML({marker:previewMarker('Todo',status,kind),title:t.wording.trim(),summary,warn,label:'New inline '+(kind||'Todo'),key:'}'});
+ inlineDraftChip.innerHTML=markPreviewHTML({marker:previewMarker('Todo',status,kind),title,summary,warn,label:'New inline '+(kind||'Todo'),key:'}'});
  const at=document.createRange();at.setStart(t.startNode,t.startOffset);at.collapse(true);const line=t.r.getBoundingClientRect(),start=at.getClientRects()[0]||line,box={left:start.left,top:line.top,bottom:line.bottom},h=inlineDraftChip.offsetHeight||48;
  Object.assign(inlineDraftChip.style,{left:Math.max(8,Math.min(box.left,innerWidth-420))+'px',top:(box.bottom+6+h<innerHeight?box.bottom+6:Math.max(8,box.top-h-6))+'px'});
 }
@@ -2917,8 +2923,15 @@ function finishInlineTodo(){
  // Reserve HTML tags, autolinks, comparisons and attribute syntax as literal text.
  // The wording starts right after "<": "a < b and c > d" is a comparison, not a Todo.
  if(/^\s/.test(t.wording))return false;
- const title=t.wording.trim();if(/^[^\s@]+@[^\s@]+$/.test(title))return false;if(/^(?:\/?(?:a|abbr|article|aside|audio|b|body|br|button|code|div|em|form|h[1-6]|head|hr|html|i|iframe|img|input|label|li|link|meta|ol|p|pre|script|section|select|small|span|strong|style|svg|table|tbody|td|textarea|th|thead|title|tr|u|ul|video)(?:\s*\/)?$|https?:|file:|www\.|!|\/)/i.test(title)||/[=<>]|^[\d\s+*/.-]+$/.test(title))return false;
+ // Marks typed without picking from the list (}, or Enter, while it is open) are read as Quick Open reads them:
+ // ^ finds the parent; < and > find a Todo, Milestone or Target, or make a new Todo.
+ let title=t.wording.trim(),typed=null;
+ if(/(^|\s)[\^<>](?![\s<>^])/.test(t.wording)){typed=parseCaptureTitle(t.wording,'Todo');title=typed.title.trim();if(!title)return false}if(/^[^\s@]+@[^\s@]+$/.test(title))return false;if(/^(?:\/?(?:a|abbr|article|aside|audio|b|body|br|button|code|div|em|form|h[1-6]|head|hr|html|i|iframe|img|input|label|li|link|meta|ol|p|pre|script|section|select|small|span|strong|style|svg|table|tbody|td|textarea|th|thead|title|tr|u|ul|video)(?:\s*\/)?$|https?:|file:|www\.|!|\/)/i.test(title)||/[=<>]|^[\d\s+*/.-]+$/.test(title))return false;
  const draft=inlineDraft;syncModelFromRich();forceRichHistoryCheckpoint();let target;
+ if(typed){if(typed.parent&&!draft.parent)draft.parent=typed.parent.id;
+   const add=(list,x)=>list.push(x.item?{id:x.item.id,title:x.item.title}:{create:x.create,title:x.title});
+   for(const x of typed.after)add(draft.after,x);for(const x of typed.before)add(draft.before,x);
+   for(const d of typed.dates)if(!draft.dates.includes(d))draft.dates.push(d);if(typed.due&&!draft.due)draft.due=typed.due}
  try{target=createItem(db,'Todo',draft.parent||selected);joinLastHeading(db,target)}catch(error){toast(error.message);return false}
  if(t.prefix==='t'){const month=today().slice(0,7);target.target={startMonth:month,endMonth:month}}
  if(t.prefix==='m')target.milestone={targetWeek:isoWeekKey(today())};
@@ -2929,6 +2942,9 @@ function finishInlineTodo(){
 }
 // Inside {…}: ^ chooses the new Todo's parent, < what it comes after and > what it comes before, each from a
 // list at the caret (after a space, as in titles).
+// "}" while a list inside the braces is open (^, <, >, @ or !) closes it and makes the Todo from what is typed.
+function inlineListOpen(){return !!inlineDraft&&(['parent','inlineOrder'].includes(caretPopover?.kind)||!!dateCompletion?.inline)}
+function closeInlineLists(){if(['parent','inlineOrder'].includes(caretPopover?.kind))closeCaretPopover();if(dateCompletion?.inline)closeDateSuggestions()}
 function inlineMarkTrigger(){
  if(caretPopover||!updateInlineDraft())return;const sel=getSelection();if(!sel?.isCollapsed||!sel.rangeCount)return;
  const range=sel.getRangeAt(0),node=range.startContainer,at=range.startOffset;if(node.nodeType!==3)return;
@@ -3013,7 +3029,7 @@ function initInlineTodos(){
 
  root.addEventListener('beforeinput',e=>{
  if(e.isComposing||editorComposing||e.inputType!=='insertText')return;
- if(e.data==='}'&&!caretPopover&&finishInlineTodo()){e.preventDefault();e.stopImmediatePropagation();return}
+ if(e.data==='}'&&(!caretPopover||inlineListOpen())&&(closeInlineLists(),finishInlineTodo())){e.preventDefault();e.stopImmediatePropagation();return}
  // New text at the start/end of a linked phrase belongs to its surrounding sentence.
  const sel=getSelection();if(!sel?.isCollapsed||!sel.rangeCount)return;const r=sel.getRangeAt(0);
  if(r.startContainer.nodeType===1){let before=r.startContainer.childNodes[r.startOffset-1],after=r.startContainer.childNodes[r.startOffset];if(before?.nodeName==='BR')before=before.previousSibling;
