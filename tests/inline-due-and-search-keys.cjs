@@ -1,4 +1,4 @@
-// !date inside an inline Todo sets its due date; typing after !< searches every Todo; Down moves from the
+// !date inside an inline Todo sets its due date; typing after [[ searches every Todo; Down moves from the
 // search field into the results however search was opened.
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const assert=require('node:assert/strict');
 (async()=>{
@@ -12,19 +12,19 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
   const note=createItem(db,'Note');note.title='Meeting';window.noteId=note.id;edit(note.id);focusBodyStart()});
  const end=()=>p.evaluate(()=>{const r=document.createRange();r.selectNodeContents($('richEditor').lastElementChild);r.collapse(false);$('richEditor').focus();getSelection().removeAllRanges();getSelection().addRange(r)});
 
- // <Pay invoice !tomorrow @friday> creates a Todo due tomorrow and scheduled on Friday.
- await end();await p.keyboard.type('Then <Pay invoice !tomorrow');
+ // {Pay invoice !tomorrow @friday} creates a Todo due tomorrow and scheduled on Friday.
+ await end();await p.keyboard.type('Then {Pay invoice !tomorrow');
  assert.match(await p.locator('#dateSuggestions').textContent(),/Due · 01\/12\/2026/);
- await p.keyboard.press('Enter');await p.keyboard.type('@friday');await p.keyboard.press('Enter');await p.keyboard.type('>');
+ await p.keyboard.press('Enter');await p.keyboard.type('@friday');await p.keyboard.press('Enter');await p.keyboard.type('}');
  const made=await p.evaluate(()=>{const i=db.items.at(-1);return [i.title,i.dueDate,i.scheduledDates]});
  assert.deepEqual(made,['Pay invoice','2026-12-01',['2026-12-04']]);
- // "!<" still references an existing Todo, and typing finds Todos anywhere in the library.
- await end();await p.keyboard.type(' !<');await p.locator('#caretPopover').waitFor();
+ // [[ points to an existing Todo (it was !<), and typing finds Todos anywhere in the library.
+ await end();await p.keyboard.type(' [[');await p.locator('#caretPopover').waitFor();
  await p.keyboard.type('passport');
- assert.deepEqual(await p.evaluate(()=>caretPopover.choices.map(c=>c.item.id)),[await p.evaluate(()=>needleId)]);
+ assert.equal(await p.evaluate(()=>caretPopover.choices[0].item.id),await p.evaluate(()=>needleId));
  await p.keyboard.press('Enter');
- await p.waitForFunction(id=>[...document.querySelectorAll('#richEditor .inlineTodo')].some(e=>e.dataset.inlineTodo===id),await p.evaluate(()=>needleId));
- console.log('PASS !date in inline Todos and typing after !<');
+ await p.waitForFunction(id=>[...document.querySelectorAll('#richEditor .mdref')].some(e=>e.dataset.refId===id&&e.querySelector('.todoLinkMarker')),await p.evaluate(()=>needleId));
+ console.log('PASS !date in inline Todos and [[ to an existing Todo');
 
  // Down moves from the search field into the results: opened with / from the Outline,
  // and with Cmd/Ctrl+Shift+F from the editor.

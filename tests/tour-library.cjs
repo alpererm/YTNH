@@ -49,7 +49,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  assert.deepEqual(macOnly,[],'no Mac-only shortcut');
  const inline=await p.evaluate(()=>{const m=createEmptyDatabase();const r=YTNHTour.build(m);return {parent:itemById(m,r.inline.parentId).title,c:r.inline.content}});
  assert.equal(inline.parent,'3 · Write in the editor');
- for(const part of ['`<send the summary to the team>`','`@`','`[`','`d<…>`','`t<…>`','`!<`','Right-click'])assert(inline.c.includes(part),part);
+ for(const part of ['`{send the summary to the team}`','`@`','`^`','`<`','`d{…}`','`t{…}`','`[[`','Right-click'])assert(inline.c.includes(part),part);
  assert.deepEqual(errors,[]);
  await browser.close();console.log('PASS Tour: chapters, valid library, dates around today, planner, targets, links, no stray tags, entry points');
 })().catch(e=>{console.error(e);process.exit(1)});

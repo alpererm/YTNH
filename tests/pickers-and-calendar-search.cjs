@@ -52,27 +52,25 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await title.press('Escape');await title.fill('Pay');
  console.log('PASS one date picker with month and year overviews, Today and keys');
 
- // [ inside an inline Todo, !< and >> open the item menu at the cursor.
+ // ^ inside an inline Todo, [[ and ^ in a title open the item menu at the cursor.
  await evalp(id=>{edit(id);focusBodyStart()},ids.note);
  const menu=p.locator('#caretPopover');
- await p.keyboard.type('Call <Call supplier [proj');
+ await p.keyboard.type('Call {Call supplier ^proj');
  assert.equal(await menu.locator('.caretPopoverTitle').textContent(),'Parent of the new Todo');
  assert.equal(await menu.locator('.caretPopoverItem[aria-selected="true"] > span:not(.itemMarker)').evaluate(s=>s.firstChild.textContent),'Project X');
- await p.keyboard.press('Enter');await p.keyboard.type('>');
+ await p.keyboard.press('Enter');await p.keyboard.type('}');
  assert.deepEqual(await evalp(()=>{const i=db.items.at(-1);return [i.title,itemById(db,i.parentId)?.title]}),['Call supplier','Project X']);
- await p.keyboard.type(' !<pass');
- assert.equal(await menu.locator('.caretPopoverTitle').textContent(),'Reference a Todo');
- assert.match(await menu.locator('.caretPopoverHint').first().textContent(),/Todo · Project X/);
+ await p.keyboard.type(' [[pass');await menu.waitFor();
  await p.keyboard.press('Enter');
- assert.ok(await evalp(id=>[...document.querySelectorAll('#richEditor .inlineTodo')].some(e=>e.dataset.inlineTodo===id),ids.passport));
- await title.click();await title.press('End');await title.pressSequentially(' >>proj');
+ assert.ok(await evalp(id=>[...document.querySelectorAll('#richEditor .mdref')].some(e=>e.dataset.refId===id),ids.passport));
+ await title.click();await title.press('End');await title.pressSequentially(' ^proj');
  assert.equal(await menu.locator('.caretPopoverTitle').textContent(),'Move under…');
  await title.press('Enter');
  assert.deepEqual(await evalp(id=>[itemById(db,id).title.trim(),itemById(db,itemById(db,id).parentId)?.title],ids.note),['Meeting notes','Project X']);
  // Escape closes the menu and leaves the text. While a menu is open, macOS corrections are paused on that field.
  const corrections=sel=>p.locator(sel).evaluate(e=>[e.getAttribute('spellcheck'),e.getAttribute('autocorrect')]);
  const before=await corrections('#editorTitle');
- await title.press('End');await title.pressSequentially(' >>');
+ await title.press('End');await title.pressSequentially(' ^');
  assert.deepEqual(await corrections('#editorTitle'),['false','off']);
  await title.press('Escape');
  assert.deepEqual(await corrections('#editorTitle'),before,'restored when the menu closes');
@@ -81,7 +79,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.deepEqual(await corrections('#richEditor'),['true',null]);
  for(const sel of ['#search','#tagInput'])assert.deepEqual(await corrections(sel),['false','off'],sel);
  assert.equal(await menu.isHidden(),true);await title.fill('Meeting notes');await title.press('Tab');
- console.log('PASS item menus at the cursor for [, !< and >>');
+ console.log('PASS item menus at the cursor for ^ (inline and titles) and [[');
 
  // Search and zoom dim the Calendar; Filters hide.
  await evalp(()=>{setView('outline');showCalendar();jumpToDate(today())});

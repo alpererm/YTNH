@@ -63,6 +63,25 @@ function orderLink(from,to){
  if(!reverse&&orderMakesLoop(from,to))return toast('That would make a loop: “'+(itemById(db,to)?.title||'(untitled)')+'” already comes before “'+(itemById(db,from)?.title||'(untitled)')+'”.'),false;
  return orderChange(from,to,(a,b)=>{a.precedes=[...(a.precedes||[]),to];b.precedes=(b.precedes||[]).filter(x=>x!==from)});
 }
+// For marks applied while an item is typed or made (< and >): no Undo step or render of its own, since the
+// caller makes one for the whole change. A link the other way round is replaced; a longer loop is refused.
+function orderLinkRaw(from,to){
+ const a=itemById(db,from),b=itemById(db,to);if(!a||!b||from===to||(a.precedes||[]).includes(to))return false;
+ const reverse=(b.precedes||[]).includes(from);
+ if(!reverse&&orderMakesLoop(from,to)){toast('That would make a loop: “'+(b.title||'(untitled)')+'” already comes before “'+(a.title||'(untitled)')+'”.');return false}
+ a.precedes=[...(a.precedes||[]),to];if(reverse){b.precedes=b.precedes.filter(x=>x!==from);if(!b.precedes.length)delete b.precedes}
+ touch(db,a);touch(db,b);orderInvalidate();return true;
+}
+// What < and > offer: Todos, Milestones and Targets (all Todos), never Notes, headings or the item itself.
+function orderCandidates(ownId=null){return activeItems(db).filter(i=>i.type==='Todo'&&!i.heading&&!i.archived&&i.id!==ownId)}
+function orderKindOf(i){return i?.milestone?'Milestone':i?.target?'Target':'Todo'}
+// A new Todo, Milestone (this week) or Target (this month) made from a < or > mark, beside the item it's linked to.
+function makeOrderItem(title,kind='Todo',parentId=null){
+ const it=createItem(db,'Todo',parentId&&itemById(db,parentId)?parentId:null);it.title=String(title||'').trim()||'(untitled)';
+ if(kind==='Milestone')it.milestone={targetWeek:isoWeekKey(today())};
+ if(kind==='Target'){const m=today().slice(0,7);it.target={startMonth:m,endMonth:m}}
+ touch(db,it);return it;
+}
 function orderUnlink(from,to){return orderChange(from,to,a=>{a.precedes=(a.precedes||[]).filter(x=>x!==to)})}
 function orderReverse(from,to){return orderChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])]})}
 
@@ -73,7 +92,9 @@ function chooseOrder(id,after=true){
  chooseReference(false,target=>{
    const ok=after?orderLink(target.id,id):orderLink(id,target.id);
    if(ok)toast(after?name+' now comes after “'+(target.title||'(untitled)')+'”':name+' now comes before “'+(target.title||'(untitled)')+'”');
- },{title:after?'Comes after…':'Comes before…',prompt:after?'Choose what '+name+' waits for: it starts when that is done.':'Choose what waits for '+name+': it starts when '+name+' is done.',filter:x=>x.id!==id&&!x.heading});
+ },{title:after?'Comes after…':'Comes before…',prompt:after?'Choose what '+name+' waits for: it starts when that is done.':'Choose what waits for '+name+': it starts when '+name+' is done.',filter:x=>x.id!==id&&!x.heading&&x.type==='Todo',allowCreate:true,createOrder:['Todo','Milestone','Target'],
+   // A new one goes beside the item it's linked to.
+   created:target=>{if(item.parentId&&target.parentId!==item.parentId){try{moveItem(db,target.id,item.parentId)}catch{}}}});
 }
 
 // ---- Outline: chips under the title ----
@@ -191,7 +212,7 @@ function orderPropertiesEditor(item){
 
 // ---- Item menu: Comes after… / Comes before… / Remove order ▸ ----
 function orderMenuActions(item){
- if(!item||item.archived||item.heading)return [];
+ if(!item||item.archived||item.heading||item.type!=='Todo')return [];
  const out=[['Comes after…',()=>chooseOrder(item.id,true),{hint:shortcutText('Mod+Alt+A')}],['Comes before…',()=>chooseOrder(item.id,false)]];
  const links=[...orderAfterItems(item).map(o=>['After “'+orderChipTitle(o)+'”',()=>orderUnlink(o.id,item.id)]),...orderBeforeItems(item).map(o=>['Before “'+orderChipTitle(o)+'”',()=>orderUnlink(item.id,o.id)])];
  if(links.length)out.push(['Remove order',links]);

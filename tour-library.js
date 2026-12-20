@@ -117,26 +117,27 @@ Code blocks keep text exactly as typed.
 
 ## Create one
 
-Type the task between angle brackets, anywhere in a sentence:
+Type the task between braces, anywhere in a sentence:
 
-> After the meeting I need to \`<send the summary to the team>\`.
+> After the meeting I need to \`{send the summary to the team}\`.
 
-When you type the closing \`>\`, the words become a **Todo** (a child of this note) and stay in the sentence as a coloured link. It appears in the Outline, on the Calendar and in search like any other Todo.
+When you type the closing \`}\` (or press Enter), the words become a **Todo** (a child of this note) and stay in the sentence as a coloured link. It appears in the Outline, on the Calendar and in search like any other Todo.
 
 ## Set it up while you type
 
-Inside the brackets, before typing \`>\`:
+Inside the braces, before typing \`}\`, a line below the text shows the Todo as it will be:
 
-- **A date:** type \`@\` followed by a day: \`<send the summary @tomorrow>\`. Pick a suggestion such as *today*, *tomorrow* or *next monday*, or type a date. The Todo is scheduled on that day.
-- **A due date:** type \`!\` followed by a day the same way: \`<send the summary !friday>\`.
-- **Another parent:** type \`[\` to choose where the Todo should live, for example under a project instead of this note. A small label below the text shows the chosen parent; click it to change it, or × to go back to this note.
-- **A status or kind:** put a letter right before \`<\`:
-  - \`d<…>\` Done, \`w<…>\` Waiting for, \`h<…>\` On hold, \`c<…>\` Cancelled
-  - \`t<…>\` a Target for this month, \`m<…>\` a Milestone for this week
+- **A date:** type \`@\` followed by a day: \`{send the summary @tomorrow}\`. Pick a suggestion such as *today*, *tomorrow* or *next monday*, or type a date. The Todo is scheduled on that day.
+- **A due date:** type \`!\` followed by a day the same way: \`{send the summary !friday}\`.
+- **Another parent:** type \`^\` to choose where the Todo should live, for example under a project instead of this note.
+- **Order:** type \`<\` to pick what it comes after (it waits for that) or \`>\` for what comes after it. When nothing matches, the list offers to create a Todo, Milestone or Target.
+- **A status or kind:** put a letter right before \`{\`:
+  - \`d{…}\` Done, \`w{…}\` Waiting for, \`h{…}\` On hold, \`c{…}\` Cancelled
+  - \`t{…}\` a Target for this month, \`m{…}\` a Milestone for this week
 
 ## Point to a Todo that already exists
 
-Type \`!<\` to pick an existing Todo. It's shown in the sentence the same way, and it stays one Todo: completing it anywhere updates every place that mentions it.
+Type \`[[\` to pick an existing Todo, as for any link. The link shows its status box: click the box to mark it done. It stays one Todo: completing it anywhere updates every place that mentions it.
 
 ## Work with it later
 
@@ -146,7 +147,7 @@ Type \`!<\` to pick an existing Todo. It's shown in the sentence the same way, a
 - Hover over it to see its status and, if it lives elsewhere, its parent.
 
 Angle brackets that look like code, web addresses or comparisons (such as \`a < b\`) are left alone.`,ch3);
-   todo('Open “Todos inside your writing” and create an inline Todo',`Try: \`<buy stamps @tomorrow>\`, then right-click the result to mark it done.`,ch3);
+   todo('Open “Todos inside your writing” and create an inline Todo',`Try: \`{buy stamps @tomorrow}\`, then right-click the result to mark it done.`,ch3);
    todo('Fold the section “Links between items” in “3 · Write in the editor”','Open the chapter, hover over that heading and click the chevron to its left, or put the cursor under it and press '+key('Mod+.')+'. Click the chevron again to unfold it.',ch3);
 
    // 4 · Plan your time

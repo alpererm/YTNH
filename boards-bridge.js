@@ -183,15 +183,24 @@ const BoardsBridge=(()=>{
   if(typeof editorIsOpen==='function'&&editorIsOpen())syncModelFromRich();
   checkpoint();
   for(const op of ops)op();
+  for(const [it,plan] of markPlans.splice(0))applyCapturePlan(it,plan);
   if(typeof orderInvalidate==='function')orderInvalidate();
   db.updatedAt=now();markDirty();
   return {changed:true,created,deleted};
  }
  // One card's values into its item (o: the card before, null for a new one).
+ // Marks typed in card titles during one write, applied after it (writeCard).
+ const markPlans=[];
  function writeCard(it,o,c){
   const v=c.values,was=o?.values||{},changed=k=>!o||!same(was[k],v[k]);
   if(changed('title'))it.title=String(v.title||'').trim()||'Untitled';
   const kind=c.kind==='todo'?'Todo':'Note';
+  // A title typed on the board reads the same marks as Quick Open (^ < > @ ! #); they act once all of this
+  // write is done, so the card's own dates and parent don't overwrite them.
+  if(changed('title')&&typeof parseCaptureTitle==='function'&&/(^|\s)[\^<>@!]\S/.test(it.title)){
+   const plan=parseCaptureTitle(it.title,kind);
+   if(plan.parent||plan.after.length||plan.before.length||plan.dates.length||plan.due){it.title=plan.title||it.title;markPlans.push([it,plan])}
+  }
   if(it.type!==kind&&(!o||(o.kind==='todo')!==(c.kind==='todo'))){it.type=kind;if(kind==='Todo'&&!it.status)it.status='Todo'}
   if(o&&c.parent!==o.parent){const p=c.parent&&itemById(db,c.parent)&&!itemById(db,c.parent).archived?c.parent:null;if(p!==it.parentId)moveItem(db,it.id,p)}
   if(changed('todo-scheduled'))it.scheduledDates=datesOf(v['todo-scheduled']);

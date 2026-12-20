@@ -1178,19 +1178,19 @@ function chooseReference(embed=false,onChoose=null,options={}){
    b.onmousemove=()=>{if(choice!==index){choice=index;paint()}}});
    if(options.allowCreate&&q&&!all.some(i=>String(i.title||'').trim().toLowerCase()===q)){
      for(const type of options.createOrder||['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult qoRow';button.dataset.createReference=type;button.innerHTML='<span class="qoIcon qoPlus" aria-hidden="true"></span>';
-       // Quick Open reads >>parent, @date, !due date and #tags like a title typed in the Outline, and says what it will do.
+       // Quick Open reads ^parent, <after, >before, @date, !due date and #tags like a title typed in the Outline, and says what it will do.
        const {shown,summary}=pickerCreatePlan(type,$('refSearch').value.trim(),options.captureTokens,capturePick());
        const label=document.createElement('span'),name=document.createElement('span');label.className='qoMain';name.className='qoTitle';name.textContent=`Create ${type}: “${shown}”`;label.append(name);
        if(summary.length){const hint=document.createElement('small');hint.className='qoSub refLocationDescription refCreatePlan';hint.textContent=summary.join(' · ');label.append(hint)}
        button.append(label);
-       button.onclick=()=>createFromPickerQuery(type,$('refSearch').value.trim(),{captureTokens:options.captureTokens,pick:capturePick(),onChoose});$('refResults').append(button)
+       button.onclick=()=>createFromPickerQuery(type,$('refSearch').value.trim(),{captureTokens:options.captureTokens,pick:capturePick(),onChoose,created:options.created});$('refResults').append(button)
      }
    }
    paint();
  };
  $("refSearch").oninput=renderResults;
- // Quick Open: the same date, tag and >> parent pickers as a title typed in the Outline.
- const capturePick=()=>$('refSearch')?.dataset.captureParent?{id:$('refSearch').dataset.captureParent,title:$('refSearch').dataset.captureParentTitle}:null;
+ // Quick Open: the same date, tag, ^ parent and < > order pickers as a title typed in the Outline.
+ const capturePick=()=>capturePicksOf($('refSearch'));
  if(options.captureTokens){const search=$('refSearch');search.dataset.captureText='1';bindTagAutocomplete(search);bindDateAutocomplete(search)}
  // Up/Down move one row, Page Up/Down ten, Mod+Up/Down to the first or last; Enter picks, Shift+Enter picks the
  // alternative action where the picker has one (Quick Open: show in the Outline).
@@ -1209,21 +1209,23 @@ function chooseReference(embed=false,onChoose=null,options={}){
 
  options.setup?.(renderResults);renderResults();setTimeout(()=>{if($("modalbg").classList.contains("open"))$("refSearch")?.focus()},0);
 }
-// "Create Note/Todo" from a picker's query. With captureTokens it reads >>parent, @date, !due date and #tags
+// "Create Note/Todo" from a picker's query. With captureTokens it reads the title marks (^ < > @ ! #)
 // like a title typed in the Outline; the label shows the title without tags and what will happen.
 function pickerCreatePlan(type,typed,captureTokens,pick){
  const plan=captureTokens?parseCaptureTitle(typed,type,pick):null;
  const shown=plan?(plan.tags.length?plan.title.replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim():plan.title):typed;
  return {plan,shown,summary:plan?.summary||[]};
 }
-function createFromPickerQuery(type,typed,{captureTokens=false,pick=null,onChoose=null}={}){
+function createFromPickerQuery(type,typed,{captureTokens=false,pick=null,onChoose=null,created=null}={}){
+ // Milestone and Target are Todos with that property (from the < and > pickers).
+ const kind=['Milestone','Target'].includes(type)?type:'';if(kind)type='Todo';
  if(!typed)return;const {plan}=pickerCreatePlan(type,typed,captureTokens,pick),title=plan?plan.title:typed;if(!title)return;
  const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
- try{const target=createItem(db,type);target.title=title;if(plan)applyCapturePlan(target,plan);placeNewItemFirst(db,target);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
+ try{const target=createItem(db,type);target.title=title;if(kind==='Milestone')target.milestone={targetWeek:isoWeekKey(today())};if(kind==='Target'){const m=today().slice(0,7);target.target={startMonth:m,endMonth:m}}if(plan)applyCapturePlan(target,plan);placeNewItemFirst(db,target);created?.(target);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
  catch(error){db=migrateDatabase(JSON.parse(original));undoStack=previousUndo;redoStack=previousRedo;renderTree();renderStatus();toast(error.message)}
 }
 function makeReferenceElement(target,embed=false,text=''){
- if(!embed){const box=document.createElement('span');box.innerHTML=referenceLinkHTML(target,referenceMarkdown(target.id,false,text),cleanLinkText(text));return box.firstChild}
+ if(!embed){const box=document.createElement('span');box.innerHTML=referenceLinkHTML(target,referenceMarkdown(target.id,false,text),cleanLinkText(text));if(target.type==='Todo')box.firstChild.querySelector('.itemMarker')?.classList.add('todoLinkMarker');return box.firstChild}
  const span=document.createElement("span");
  span.className=`mdref ${embed?"embedref":""}`;
  span.contentEditable="false";
@@ -1485,48 +1487,84 @@ function revealEditorBlock(block){
  applyEditorFolds();saveEditorFolds();return true;
 }
 
-// Quick Open's "Create Note/Todo" reads the same marks as a title typed in the Outline: >>Parent puts it under
-// that item (the best match, as Enter picks in the Outline), @date schedules it, !date sets a Todo's due date
-// and #tags become tags. Words a mark doesn't use stay in the title.
+// Marks in a typed title, read the same way in Quick Open, pickers' Create rows, new board cards and the Daily
+// Planner: ^Parent puts it under that item (the best match, as Enter picks in a list), <Todo makes it come after
+// that Todo and >Todo before it (a new Todo of that name when none matches), @date schedules it, !date sets a
+// Todo's due date and #tags become tags. A mark counts at the start or after a space, followed by text (or
+// nothing, for @ and !). Words a mark doesn't use stay in the title. `chosen` lists items picked from a list
+// ({id,title}) or new ones to make ({create:'Todo'|'Milestone'|'Target',title}), so the exact pick wins.
+const CAPTURE_MARKS=/(^|\s)([\^<>@!])(?![\s<>^])/g;
+function captureNorm(s){return String(s||'').replace(/\s+/g,' ').trim().toLowerCase()}
 function parseCaptureTitle(text,type,chosen=null){
- const marks=[...String(text).matchAll(/(^|\s)(>>|@|!)/g)].map(m=>({kind:m[2],at:m.index+m[1].length}));
- const plan={title:'',parent:null,parentQuery:null,dates:[],due:null,summary:[]};
- if(!marks.length){plan.title=String(text).trim();return withTags(plan,text)}
+ text=String(text);const picks=[].concat(chosen||[]).filter(Boolean);
+ const marks=[...text.matchAll(CAPTURE_MARKS)].map(m=>({kind:m[2],at:m.index+m[1].length}));
+ const plan={title:'',parent:null,parentQuery:null,dates:[],due:null,after:[],before:[],warn:[],summary:[]};
+ if(!marks.length){plan.title=text.trim();return withTags(plan,text)}
  let title=text.slice(0,marks[0].at);
+ const keep=(mark,body)=>{title+=' '+text.slice(mark.at,mark.at+1+body.length)};
+ const pickIn=(q,list)=>{const p=picks.find(x=>x.id&&captureNorm(x.title)===q);return p?list.find(i=>i.id===p.id)||null:null};
  marks.forEach((mark,index)=>{
-   const body=text.slice(mark.at+mark.kind.length,index+1<marks.length?marks[index+1].at:text.length),words=body.trim().split(/\s+/).filter(Boolean);
-   if(mark.kind==='>>'){
-     const q=body.trim();const allowed=activeItems(db);
-     const picked=chosen?.id&&q.toLowerCase()===String(chosen.title||'').toLowerCase()?allowed.find(i=>i.id===chosen.id):null;
-     const match=q&&(picked||allowed.find(i=>String(i.title||'').trim().toLowerCase()===q.toLowerCase())||rankItems(allowed,q)[0]);
-     if(match){plan.parent=match;plan.parentQuery=q}else title+=' '+text.slice(mark.at,mark.at+mark.kind.length+body.length);
+   const body=text.slice(mark.at+1,index+1<marks.length?marks[index+1].at:text.length),q=captureNorm(body);
+   if(mark.kind==='^'){
+     if(!q)return keep(mark,body);
+     const allowed=activeItems(db),match=pickIn(q,allowed)||allowed.find(i=>captureNorm(i.title)===q)||rankItems(allowed,q)[0];
+     if(match){plan.parent=match;plan.parentQuery=body.trim()}else{keep(mark,body);plan.warn.push('^'+body.trim()+': no match, stays in the title')}
      return;
    }
+   if(mark.kind==='<'||mark.kind==='>'){
+     // Order is for Todos: in a Note's title the mark stays text.
+     if(!q||type!=='Todo')return keep(mark,body);
+     const list=orderCandidates(),made=picks.find(x=>x.create&&captureNorm(x.title)===q);
+     const match=made?null:pickIn(q,list)||list.find(i=>captureNorm(i.title)===q)||rankItems(list,q)[0];
+     (mark.kind==='<'?plan.after:plan.before).push(match?{item:match}:{create:made?.create||'Todo',title:body.trim()});
+     return;
+   }
+   const words=body.trim().split(/\s+/).filter(Boolean);
    // The longest run of words that reads as a date; the words after it go back into the title.
    let used=0,date=null;for(let n=words.length;n>0;n--){const d=parseTitleDate(words.slice(0,n).join(' '));if(d){date=d;used=n;break}}
    if(!words.length){date=today();used=0}
    const due=mark.kind==='!';
-   if(!date||(due&&type!=='Todo')){title+=' '+text.slice(mark.at,mark.at+mark.kind.length+body.length);return}
+   if(!date||(due&&type!=='Todo')){keep(mark,body);return}
    if(due)plan.due=date;else if(!plan.dates.includes(date))plan.dates.push(date);
    title+=' '+words.slice(used).join(' ');
  });
  plan.title=title.replace(/\s+/g,' ').trim();
  return withTags(plan,text);
- function withTags(plan,text){
+ function withTags(plan){
    plan.tags=inlineTags({title:plan.title,content:''});
-   if(plan.parent)plan.summary.push('under '+(plan.parent.title||'(untitled)'));
-   for(const d of plan.dates)plan.summary.push('on '+displayDay(d));
-   if(plan.due)plan.summary.push('due '+displayDay(plan.due));
-   if(plan.tags.length)plan.summary.push(plan.tags.map(t=>'#'+t).join(' '));
+   plan.summary=[...plan.warn,...captureSummary(plan)];
    return plan;
  }
+}
+// What a plan will do, in the order the preview shows it.
+function captureSummary(plan){
+ const out=[],name=x=>x.item?(x.item.title||'(untitled)'):'new '+(x.create||'Todo')+' “'+x.title+'”';
+ if(plan.status&&plan.status!=='Todo')out.push(plan.status);
+ if(plan.parent)out.push('under '+(plan.parent.title||'(untitled)'));
+ for(const x of plan.after||[])out.push('after '+name(x));
+ for(const x of plan.before||[])out.push('before '+name(x));
+ for(const d of plan.dates||[])out.push('on '+displayDay(d));
+ if(plan.due)out.push('due '+displayDay(plan.due));
+ if(plan.tags?.length)out.push(plan.tags.map(t=>'#'+t).join(' '));
+ return out;
 }
 function applyCapturePlan(item,plan){
  if(plan.parent){const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,item.id,plan.parent.id);rememberChangedCodes(codes)}
  for(const d of plan.dates)addExplicitScheduledDate(item,d);
  if(plan.due&&canHaveDueDate(item))item.dueDate=plan.due;
  if(plan.tags.length)item.title=commitTitleTags(item,item.title);
+ if(item.type==='Todo')applyCaptureOrder(item,plan);
 }
+// <Todo and >Todo: link to the item, or make it first (beside the new item) when none matched.
+function applyCaptureOrder(item,plan){
+ for(const [list,after] of [[plan.after||[],true],[plan.before||[],false]])for(const x of list){
+   const other=x.item||makeOrderItem(x.title,x.create,item.parentId);
+   if(other)after?orderLinkRaw(other.id,item.id):orderLinkRaw(item.id,other.id);
+ }
+}
+// Picks made from a list in a capture field (Quick Open, Planner), kept until the item is made.
+function capturePicksOf(el){try{return JSON.parse(el?.dataset.capturePicks||'[]')}catch{return []}}
+function rememberCapturePick(el,pick){const list=capturePicksOf(el).filter(x=>captureNorm(x.title)!==captureNorm(pick.title));list.push(pick);el.dataset.capturePicks=JSON.stringify(list)}
 
 // ---- Right-click on a linked or embedded item in the editor ----
 // Links ([[…]]), embeds (![[…]]) and broken references each get their own menu. Every change to the note is

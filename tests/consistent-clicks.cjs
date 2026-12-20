@@ -86,7 +86,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // Inline to-dos: the menu offers Show in Outline.
  await page.evaluate(()=>{const host=createItem(db,'Note');host.title='Host';ids.host=host.id;DailyPlanner.close?.();edit(host.id);setView('editor');focusBodyStart()});
- await page.keyboard.type('<Ring the bank>. ');
+ await page.keyboard.type('{Ring the bank}. ');
  const inlineId=await page.locator('#richEditor .inlineTodo').first().getAttribute('data-inline-todo');
  await page.evaluate(()=>{selected=ids.host;itemById(db,ids.host).collapsed=true;renderTree()});
  await page.locator('#richEditor .inlineTodo').first().click({button:'right'});
