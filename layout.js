@@ -196,11 +196,11 @@ function commitTitleTags(item,value){
  }
  return title;
 }
-function startInlineEdit(id){
+function startInlineEdit(id,{resume=false}={}){
   if(document.activeElement===$("editorTitle"))document.activeElement.blur();
   const existing=$("tree").querySelector(".inlineEdit");
   if(existing){existing.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));if(existing.dataset.itemId===id)return}
-  const row=locationRow(id),i=itemById(db,id);if(!row||!i)return;const title=row.querySelector(".title");if(!title)return;const draft=outlineCreation?.owner===db&&outlineCreation.id===id?outlineCreation:null;if(!draft)checkpoint();const old=i.title,input=document.createElement("input");input.className="inlineEdit";input.dataset.itemId=id;input.value=old;input.spellcheck=appearance.spellcheck;input.lang=appearance.language;title.replaceWith(input);input.focus();input.select();let finished=false;
+  const row=locationRow(id),i=itemById(db,id);if(!row||!i)return;const title=row.querySelector(".title");if(!title)return;const draft=outlineCreation?.owner===db&&outlineCreation.id===id?outlineCreation:null;if(!draft&&!resume)checkpoint();const old=i.title,input=document.createElement("input");input.className="inlineEdit";input.dataset.itemId=id;input.value=old;input.spellcheck=appearance.spellcheck;input.lang=appearance.language;title.replaceWith(input);input.focus();input.select();let finished=false;
   bindTagAutocomplete(input);bindDateAutocomplete(input);
   const finish=(save,commitTags=false)=>{if(finished)return;finished=true;
     if(draft&&outlineCreation===draft){
@@ -212,7 +212,7 @@ function startInlineEdit(id){
         renderTree();focusOutlineItem(selected);return;
       }
     }
-    const tagsBefore=JSON.stringify(i.explicitTags||[]);if(save){i.title=commitTags?commitTitleTags(i,input.value.trim()):input.value.trim()||i.title;touch(db,i)}else i.title=old;syncVisibleTitle(i);if(save)completeSearchAction(i.id);if(!(tagsBefore===JSON.stringify(i.explicitTags||[])&&!/#/.test(i.title)&&patchRender([i.id],{finishingEdit:true})))renderTree();if(commitTags)focusOutlineItem(i.id);};
+    const tagsBefore=JSON.stringify(i.explicitTags||[]);let marked=false;if(save){const typed=applyTypedTitleMarks(i,input.value.trim());marked=typed!==input.value.trim();i.title=(commitTags?commitTitleTags(i,typed):typed)||i.title;touch(db,i)}else i.title=old;syncVisibleTitle(i);if(save)completeSearchAction(i.id);if(marked||!(tagsBefore===JSON.stringify(i.explicitTags||[])&&!/#/.test(i.title)&&patchRender([i.id],{finishingEdit:true})))renderTree();if(commitTags)focusOutlineItem(i.id);};
   input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();finish(true,true)}else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();finish(false)}});input.addEventListener("blur",()=>{if(!input.dateRefreshing)finish(true)});
 }
 function unscheduleExplicit(item,date=null){

@@ -2,7 +2,7 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
-## Unreleased
+## 11.19.0 — 2026-12-20
 
 - **Quick Open** moves to Ctrl/Cmd+K (Ctrl/Cmd+P no longer opens it). In the editor, Ctrl/Cmd+K with text selected, or with the caret in a link, still adds or edits a link.
 - **Quick Open, redesigned:** a larger search bar with sections. Before you type it lists the selected item, recent items, the views and common actions; typing shows items, Create Note or Todo, then matching views and commands. A footer lists the keys.
@@ -10,7 +10,13 @@ User-visible changes to YTNH. Older entries keep their original wording; names s
 - **Inline Todos:** hovering one shows its due date.
 - **Order and parent while you type**, everywhere a Todo is made or its title edited (the Outline, the editor, Quick Open, inline Todos, the Daily Planner's Create dialog and new board cards): `<` picks what it comes after (it waits for that), `>` what it comes before, and `^` its parent, each from a list at the cursor, like `@` and `!`. The `<` and `>` lists show Todos, Milestones and Targets (never Notes) and offer Create Todo, Create Milestone and Create Target when nothing matches. In Quick Open a `>` as the very first character still lists commands.
 - **Inline Todos are typed between braces:** `{call the supplier}`, `w{phone call}` and so on (they were `<…>`); the closing `}` or Enter makes them. `^` chooses the parent inside them (it was `[`).
-- **Inline Todos, `}` without picking:** typing `}` while the `^`, `<` or `>` list is open (or after closing it) now makes the Todo. An item named after `<` or `>` that doesn't exist yet is created as a new Todo beside it, and an existing one is found by its best match, as in Quick Open. The preview shows this before you type `}`.
+- **Marks you type but don't pick from the list** act when you finish the item: `}` or Enter for an inline Todo, Enter or leaving the field for an Outline or editor title, the Create button in Quick Open and the Daily Planner, and saving a board card. `^`, `<` and `>` take the item with exactly that name (any case). If there is none, they make one: a Note for `^` (the list's first Create row), a Todo for `<` and `>`. Near matches are never taken, so a Todo written inside another Todo is not linked to it by accident. The preview shows what will be made before you finish.
+- **Enter in a mark's list takes the item and lets you go on typing** (Tab does the same); Enter on a Create row finishes the item, as before. The list starts with items whose title, or a word in it, starts with what you typed (`^proj` → Project X), then the Create rows, then looser matches, so `<1` inside “Parent1” offers to create “1”. The space before the mark is kept, and a title edit with marks is one Undo step.
+- **A Todo planned only for a Saturday or Sunday stays in the Outline** when weekends are hidden: that setting now only leaves weekends out of the Calendar.
+- **Board:** Ctrl/⌘+↑ goes up to the board outside with the card you came from selected, on the board and in the Outline.
+- **The Calendar opens with last week as the first row** in any window height (it used to stop short when the rows were low), and again when you come back from the Board or Targets.
+- The old `[` mark in `code` (as in “Type `[` to pick”) is converted to `^` too.
+- **Waiting clears at once:** when a Todo before another is done, the one after it loses its ⧗ and its dashed status box straight away, wherever you tick it.
 - **See the new Todo before it is made:** a line under the title (or under an inline Todo, or a new board card) shows it as it will be: its status, its title without the marks, and what the marks do (under Delivery · after Install valves · before Hand over · Tue 12 Jan · #site). A mark that won't act is shown in red.
 - **`[[` points to an existing Todo** (it was `!<`), the same link as for any item. A link to a Todo shows its status box; click the box to mark it done.
 - **Right-click a Todo** (also an inline Todo): Comes after… and Comes before… now offer to create the Todo, Milestone or Target when it doesn't exist yet. They no longer show on Notes.

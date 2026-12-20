@@ -11,7 +11,7 @@ if(requested.some(name=>!browserTests.includes(name)))throw Error('Unknown core 
 const engines=process.env.BROWSER_ENGINE?[process.env.BROWSER_ENGINE]:['chromium','webkit'];
 if(engines.some(engine=>!['chromium','webkit'].includes(engine)))throw Error('Unknown browser engine');
 // The Board app's click-through test drives 54 checks in one browser: more than two minutes on CI machines.
-const LONG_TESTS={'board-ui':300000};
+const LONG_TESTS={'board-ui':300000,'title-marks-matrix':600000,'inline-marks-matrix':300000}; // the two marks matrices run hundreds of cases
 let failed=0,passed=0;
 function run(name,engine){
   const env={...process.env};

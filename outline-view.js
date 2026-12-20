@@ -103,10 +103,8 @@ function itemPassesDisplayFilters(item){
  if(outlineDayFilter&&!scheduledGroupingDates(item).includes(outlineDayFilter)&&calendarDatedDay(item)!==outlineDayFilter)return false;
  if(db?.settings?.hideRecurring&&item.type==="Todo"&&item.recurrence?.frequency)return false;
  if(!orderPassesFilter(item))return false;
- if(weekendsHidden()){
-   const dates=scheduledGroupingDates(item);
-   if(dates.length&&dates.every(isWeekendDateString))return false;
- }
+ // "Hide weekends" only leaves Saturday and Sunday out of the Calendar: a Todo planned for a weekend stays in the
+ // Outline (since the setting has no chip, nothing would say why it was missing).
  return true;
 }
 function updateStatusFilterLabel(){
@@ -585,16 +583,19 @@ function patchOutlineRow(id){
 // The Calendar only shows items with dates, recurrence, a target or a milestone.
 function onCalendar(item){return !!(item&&((item.scheduledDates||[]).length||isRecurringTodo(item)||item.target||isMilestone(item)))}
 function patchRenderFinish(ids){window.dailyPlanner?.refresh();if(!editorIsOpen()&&ids.some(id=>onCalendar(itemById(db,id))))renderCalendar();renderStatus();refreshInlineTodos();paintOutlineSelection()}
+function outlineHasOrderLinks(id){const item=itemById(db,id);return !!item&&typeof orderBeforeItems==='function'&&(orderBeforeItems(item).length>0||orderAfterItems(item).length>0)}
 function patchRender(ids,options={}){invalidateInlineHosts();
  if(!outlinePatchable(options))return false;
  const pins=new Set(pinnedIds());if(ids.some(id=>pins.has(id)))return false;
+ // A Todo others wait for: their ⧗ and markers change too, so draw the whole Outline.
+ if(ids.some(outlineHasOrderLinks))return false;
  for(const id of ids)if(!patchOutlineRow(id))return false;
  patchRenderFinish(ids);return true;
 }
 // A finished Todo leaving the Outline: remove its row when nothing else can change shape.
 function patchRemoveOutlineRow(id){
  if(!outlinePatchable())return false;
- const item=itemById(db,id);if(!item||doneIsVisible(item.status,null,item)||pinnedIds().includes(id))return false;
+ const item=itemById(db,id);if(!item||doneIsVisible(item.status,null,item)||pinnedIds().includes(id)||outlineHasOrderLinks(id))return false;
  const rows=$('tree').querySelectorAll(`.row[data-id="${CSS.escape(id)}"]`);if(rows.length!==1)return false;
  const row=rows[0],d=outlineRowDepth(row),next=row.nextElementSibling;
  if(next?.matches?.('.row')&&outlineRowDepth(next)>d)return false; // it has visible children

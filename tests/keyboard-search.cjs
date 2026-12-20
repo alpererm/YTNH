@@ -27,7 +27,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await p.keyboard.press('Meta+Shift+f');await p.locator('#search').fill('supplier');await p.keyboard.press('Escape');
  assert.deepEqual(await p.evaluate(()=>[document.activeElement.id,$('content').selectionStart,$('content').selectionEnd,$('content').selectionDirection,$('layout').classList.contains('editor-focus')]),['content',2,8,'backward',true]);
  await p.evaluate(()=>{setEditorFocus(false);setSourceMode(false);focusBodyStart()});
- await p.keyboard.press('Control+k');await p.waitForFunction(()=>document.activeElement.id==='linkAddress');
+ // Ctrl/Cmd+K with text selected adds a link (with nothing selected it opens Quick Open).
+ await p.evaluate(()=>{const ed=$('richEditor'),w=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);let t;while((t=w.nextNode())&&!t.data.trim());const r=document.createRange();r.setStart(t,0);r.setEnd(t,Math.min(4,t.data.length));getSelection().removeAllRanges();getSelection().addRange(r)});
+ await p.keyboard.press(((await p.evaluate(()=>IS_MAC))?'Meta':'Control')+'+k');await p.waitForFunction(()=>document.activeElement.id==='linkAddress');
  await p.keyboard.type('https://example.org');assert.equal(await p.locator('#linkAddress').inputValue(),'https://example.org');await p.keyboard.press('Escape');
  await p.evaluate(()=>{clearAllFilters();db.settings.groupBy='';selected=noteId;showCalendar();render();focusOutlineItem(selected);window.before=JSON.stringify(db)});
  const M=await p.evaluate(()=>/Mac|iPhone|iPad/.test(navigator.platform))?'Meta':'Control';
