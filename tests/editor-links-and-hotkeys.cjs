@@ -95,7 +95,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
 
  // Quick Open: Calendar first puts Create Todo first; @, # and >> open their pickers and fill in the text.
  await evalp(()=>{const g=createItem(db,'Note');g.title='Groceries';const s=createItem(db,'Note');s.title='Shop list #shopping';window.gid=g.id;render()});
- await page.keyboard.press(M+'+KeyP');await page.locator('#refSearch').focus();
+ await page.keyboard.press(M+'+KeyK');await page.locator('#refSearch').focus();
  await page.keyboard.type('Buy milk');
  assert.match(await page.locator('#refResults [data-create-reference]').first().textContent(),/^Create Todo/);
  await page.keyboard.type(' @tom');assert.equal(await page.locator('#dateSuggestions').isVisible(),true);
@@ -113,7 +113,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.deepEqual(made,{type:'Todo',parent:true,dates:[tomorrow],tags:['shopping'],title:'Buy milk'});
  // Editor first keeps Create Note first.
  await evalp(()=>{appearance.defaultView='editor'});await page.keyboard.press('Escape');
- await page.keyboard.press(M+'+KeyP');await page.locator('#refSearch').focus();await page.keyboard.type('Something new');
+ await page.keyboard.press(M+'+KeyK');await page.locator('#refSearch').focus();await page.keyboard.type('Something new');
  assert.match(await page.locator('#refResults [data-create-reference]').first().textContent(),/^Create Note/);
 
  assert.deepEqual(errors,[]);await browser.close();console.log('PASS editor links, side panel keys, Mod+Enter, /Clear formatting, Sort section, Quick Open pickers');

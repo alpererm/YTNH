@@ -2,6 +2,13 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## Unreleased
+
+- **Quick Open** moves to Ctrl/Cmd+K (Ctrl/Cmd+P no longer opens it). In the editor, Ctrl/Cmd+K with text selected, or with the caret in a link, still adds or edits a link.
+- **Quick Open, redesigned:** a larger search bar with sections. Before you type it lists the selected item, recent items, the views and common actions; typing shows items, Create Note or Todo, then matching views and commands. A footer lists the keys.
+- **Quick Open keys:** Enter and Shift+Enter open the item in the editor; Ctrl/Cmd+Alt+Left shows it in the Outline and Ctrl/Cmd+Alt+Right in the Calendar; Ctrl/Cmd+Enter marks a Todo done, or back to its earlier status, and Quick Open stays open. Tab or Right lists the item's actions (its right-click menu, with Status and Dates as lists); Esc, or Left or Backspace in an empty field, goes back.
+- **Inline Todos:** hovering one shows its due date.
+
 ## 11.18.0 — 2026-12-20
 
 - **Calmer Outline rows:** each row shows one date instead of up to three icons. It is the When date: a passed Due date (red ⚑), else the next Scheduled date (red once every Scheduled date has passed), else the Due date (⚑, amber today and tomorrow), else the next planned session. A dot after the date means a planned session is coming; click the dot for the Daily Planner, or the date for the Calendar. Hover the date to see every Planned, Scheduled and Due date, the order and the note a Todo is written in.

@@ -48,6 +48,7 @@ fn main() {
         "task-order.js",
         "ui-setup.js",
         "commands.js",
+        "quick-open.js",
         "layout.js",
         "item-files.js",
         "settings.js",
@@ -77,6 +78,7 @@ fn main() {
         "styles/stages.css",
         "styles/review-2026-11.css",
         "styles/calm.css",
+        "styles/quick-open.css",
     ] {
         println!("cargo:rerun-if-changed=../{name}");
         let css = fs::read_to_string(root.join(name)).expect("Missing app stylesheet");

@@ -9,10 +9,10 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
   await page.goto(pathToFileURL(path.resolve(__dirname,'../app.html')).href);
   await page.evaluate(()=>{autosaveEnabled=false;installDatabase(createEmptyDatabase());const n=createItem(db,'Note');n.title='Supplier archive notes';render()});
   const run=async text=>{await page.evaluate(()=>openQuickOpen());await page.fill('#refSearch',text);await page.keyboard.press('Enter');await page.waitForTimeout(80)};
-  // Plain text still finds items, not commands.
+  // Plain text finds items first; matching commands follow them.
   await page.evaluate(()=>openQuickOpen());await page.fill('#refSearch','archive');
-  assert.equal(await page.locator('#refResults .commandResult').count(),0);
   assert.match(await page.locator('#refResults').innerText(),/Supplier archive notes/);
+  assert.equal(await page.locator('#refResults .qoRow').first().getAttribute('data-ref-pick')!==null,true);
   // '>' lists commands, filtered by words.
   await page.fill('#refSearch','>');assert.ok(await page.locator('#refResults .commandResult').count()>30);
   await page.fill('#refSearch','> arch compl');assert.deepEqual(await page.locator('#refResults .commandResult').allInnerTexts(),['›\nArchive Completed…']);
