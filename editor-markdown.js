@@ -1498,7 +1498,7 @@ function captureNorm(s){return String(s||'').replace(/\s+/g,' ').trim().toLowerC
 function parseCaptureTitle(text,type,chosen=null){
  text=String(text);const picks=[].concat(chosen||[]).filter(Boolean);
  const marks=[...text.matchAll(CAPTURE_MARKS)].map(m=>({kind:m[2],at:m.index+m[1].length}));
- const plan={title:'',parent:null,parentQuery:null,dates:[],due:null,after:[],before:[],warn:[],summary:[]};
+ const plan={title:'',parent:null,parentCreate:null,parentQuery:null,dates:[],due:null,after:[],before:[],warn:[],summary:[]};
  if(!marks.length){plan.title=text.trim();return withTags(plan,text)}
  let title=text.slice(0,marks[0].at);
  const keep=(mark,body)=>{title+=' '+text.slice(mark.at,mark.at+1+body.length)};
@@ -1507,15 +1507,17 @@ function parseCaptureTitle(text,type,chosen=null){
    const body=text.slice(mark.at+1,index+1<marks.length?marks[index+1].at:text.length),q=captureNorm(body);
    if(mark.kind==='^'){
      if(!q)return keep(mark,body);
-     const allowed=activeItems(db),match=pickIn(q,allowed)||allowed.find(i=>captureNorm(i.title)===q)||rankItems(allowed,q)[0];
-     if(match){plan.parent=match;plan.parentQuery=body.trim()}else{keep(mark,body);plan.warn.push('^'+body.trim()+': no match, stays in the title')}
+     // Not picked from the list: an item with exactly this title, or a new one (a Note, the list's first Create row).
+     const allowed=activeItems(db),made=picks.find(x=>x.create&&captureNorm(x.title)===q);
+     const match=made?null:pickIn(q,allowed)||allowed.find(i=>captureNorm(i.title)===q);
+     plan.parentQuery=body.trim();if(match)plan.parent=match;else plan.parentCreate={create:made?.create||'Note',title:body.trim()};
      return;
    }
    if(mark.kind==='<'||mark.kind==='>'){
      // Order is for Todos: in a Note's title the mark stays text.
      if(!q||type!=='Todo')return keep(mark,body);
      const list=orderCandidates(),made=picks.find(x=>x.create&&captureNorm(x.title)===q);
-     const match=made?null:pickIn(q,list)||list.find(i=>captureNorm(i.title)===q)||rankItems(list,q)[0];
+     const match=made?null:pickIn(q,list)||list.find(i=>captureNorm(i.title)===q);
      (mark.kind==='<'?plan.after:plan.before).push(match?{item:match}:{create:made?.create||'Todo',title:body.trim()});
      return;
    }
@@ -1540,7 +1542,7 @@ function parseCaptureTitle(text,type,chosen=null){
 function captureSummary(plan){
  const out=[],name=x=>x.item?(x.item.title||'(untitled)'):'new '+(x.create||'Todo')+' “'+x.title+'”';
  if(plan.status&&plan.status!=='Todo')out.push(plan.status);
- if(plan.parent)out.push('under '+(plan.parent.title||'(untitled)'));
+ if(plan.parent)out.push('under '+(plan.parent.title||'(untitled)'));else if(plan.parentCreate)out.push('under '+name(plan.parentCreate));
  for(const x of plan.after||[])out.push('after '+name(x));
  for(const x of plan.before||[])out.push('before '+name(x));
  for(const d of plan.dates||[])out.push('on '+displayDay(d));
@@ -1549,11 +1551,31 @@ function captureSummary(plan){
  return out;
 }
 function applyCapturePlan(item,plan){
+ makeCaptureParent(plan);
  if(plan.parent){const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,item.id,plan.parent.id);rememberChangedCodes(codes)}
  for(const d of plan.dates)addExplicitScheduledDate(item,d);
  if(plan.due&&canHaveDueDate(item))item.dueDate=plan.due;
  if(plan.tags.length)item.title=commitTitleTags(item,item.title);
  if(item.type==='Todo')applyCaptureOrder(item,plan);
+}
+// ^Name with no such item: make it (at the top, as the list's Create row does) before the item moves under it.
+function makeCaptureParent(plan){
+ if(plan.parent||!plan.parentCreate)return plan.parent;
+ const parent=createItem(db,plan.parentCreate.create||'Note');placeNewItemFirst(db,parent);parent.title=plan.parentCreate.title;touch(db,parent);
+ plan.parent=parent;plan.parentCreate=null;return parent;
+}
+// Marks left in an Outline or editor title (typed, not picked from the list) act when the title is saved:
+// ^ < > find the item with exactly that name or make it. The rest of the title (dates, tags) is left as it was.
+function applyTypedTitleMarks(item,value){
+ value=String(value);if(!item||!/(^|\s)[\^<>](?![\s<>^])/.test(value))return value;
+ const marks=[...value.matchAll(CAPTURE_MARKS)].map(m=>({kind:m[2],at:m.index+m[1].length}));
+ let kept='',from=0;const part={text:''};
+ marks.forEach((mark,i)=>{const end=i+1<marks.length?marks[i+1].at:value.length;if('^<>'.includes(mark.kind)&&(mark.kind==='^'||item.type==='Todo')&&value.slice(mark.at+1,end).trim()){kept+=value.slice(from,mark.at);part.text+=' '+value.slice(mark.at,end);from=end}});
+ if(!part.text)return value;kept+=value.slice(from);
+ const plan=parseCaptureTitle(part.text.trim(),item.type);
+ if(makeCaptureParent(plan)&&plan.parent.id!==item.id&&!isDescendant(db,plan.parent.id,item.id)){const codes=codeMapBefore(activeItems(db).map(i=>i.id));try{moveItem(db,item.id,plan.parent.id);rememberChangedCodes(codes)}catch(error){toast(error.message)}}
+ if(item.type==='Todo')applyCaptureOrder(item,plan);
+ return kept.replace(/\s{2,}/g,' ').trim()||item.title;
 }
 // <Todo and >Todo: link to the item, or make it first (beside the new item) when none matched.
 function applyCaptureOrder(item,plan){

@@ -45,10 +45,12 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  // Editor toolbar: Focus Mode comes before the sidebar toggle.
  await p.evaluate(()=>edit(ids.a));
  assert(await p.evaluate(()=>$('editorFocusToggle').getBoundingClientRect().left<$('sidebarToggle').getBoundingClientRect().left));
- // A parent whose only children are hidden (here: weekend-only items while weekends are hidden) shows no arrow.
- const arrows=await p.evaluate(()=>{installDatabase(createEmptyDatabase());db.settings.hideWeekends=true;const parent=createItem(db,'Todo');parent.title='Parent';const kid=createItem(db,'Todo',parent.id);kid.title='Saturday only';kid.scheduledDates=['2026-11-21'];const other=createItem(db,'Todo');other.title='Other parent';const visibleKid=createItem(db,'Note',other.id);visibleKid.title='Visible';render();
+ // A parent whose only children are hidden (here: Done items while inactive items are hidden) shows no arrow.
+ // Weekend-only items stay in the Outline when weekends are hidden: that setting is the Calendar's.
+ const arrows=await p.evaluate(()=>{installDatabase(createEmptyDatabase());db.settings.hideWeekends=true;const parent=createItem(db,'Todo');parent.title='Parent';const kid=createItem(db,'Todo',parent.id);kid.title='Done child';kid.status='Done';const sat=createItem(db,'Todo');sat.title='Saturday only';sat.scheduledDates=['2026-11-21'];window.__sat=sat.id;const other=createItem(db,'Todo');other.title='Other parent';const visibleKid=createItem(db,'Note',other.id);visibleKid.title='Visible';render();
    const has=id=>!!document.querySelector(`#tree .row[data-id="${id}"] > .outlineChevron`);return [has(parent.id),has(other.id)]});
  assert.deepEqual(arrows,[false,true],'arrows only for children that are shown');
+ assert.equal(await p.evaluate(()=>!!document.querySelector(`#tree .row[data-id="${__sat}"]`)),true,'a weekend-only Todo stays in the Outline');
  // No caret in an unfocused editor.
  assert.equal(await p.evaluate(()=>{edit(db.items[0].id);document.activeElement?.blur();return getComputedStyle($('richEditor')).caretColor}),'rgba(0, 0, 0, 0)');
  // A planned item without a date shows the day and time of its next session.

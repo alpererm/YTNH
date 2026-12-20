@@ -32,18 +32,21 @@ const titlePreview=makeMarkPreview();titlePreview.classList.add('titlePreview','
 let titlePreviewField=null;
 function titlePreviewOf(el){return titlePreviewField===el&&!titlePreview.classList.contains('hidden')?titlePreview:null}
 function clearTitlePreview(el){if(!el||titlePreviewField===el){titlePreview.classList.add('hidden');titlePreviewField=null}}
-// Marks left in the text (the list was closed with Esc) stay part of the title: say so before Enter.
-function unchosenTitleMarks(el){
- const out=[],open=caretPopover?.input===el?caretPopover.start:-1;
- for(const m of String(el.value).matchAll(/(^|\s)([\^<>])(\S[^\^<>@!#]*)/g)){const at=m.index+m[1].length;if(at===open)continue;out.push(m[2]+m[3].trim()+': not chosen, stays in the title')}
- return out;
+// Marks typed but not picked from their list act when the title is saved (applyTypedTitleMarks): say what they
+// will do: the item with exactly that name, or a new one.
+function unchosenTitleMarks(el,item){
+ const value=String(el.value),open=caretPopover?.input===el?caretPopover.start:-1;
+ const marks=[...value.matchAll(CAPTURE_MARKS)].map(m=>({kind:m[2],at:m.index+m[1].length}));let text='';
+ marks.forEach((mark,i)=>{const end=i+1<marks.length?marks[i+1].at:value.length;if(mark.at!==open&&'^<>'.includes(mark.kind)&&(mark.kind==='^'||item.type==='Todo')&&value.slice(mark.at+1,end).trim())text+=' '+value.slice(mark.at,end)});
+ if(!text)return [];
+ const plan=parseCaptureTitle(text.trim(),item.type);plan.dates=[];plan.due=null;plan.tags=[];return captureSummary(plan);
 }
 function updateTitlePreview(el){
  if(!el?.isConnected||el.dataset.captureText||el===$('richEditor'))return;
  const id=titlePreviewOwner(el),item=itemById(db,id);if(!item){clearTitlePreview(el);return}
  const fresh=outlineCreation?.id===id&&el.classList.contains('inlineEdit'),changes=titleMarkChanges.get(id)||[];
- const tags=inlineTags({title:el.value,content:''}),warn=item.type==='Todo'||!/(^|\s)[<>]/.test(el.value)?unchosenTitleMarks(el):[];
- if(!changes.length&&!warn.length&&!(fresh&&tags.length)){clearTitlePreview(el);return}
+ const tags=inlineTags({title:el.value,content:''}),typed=unchosenTitleMarks(el,item),warn=[];
+ if(!changes.length&&!typed.length&&!(fresh&&tags.length)){clearTitlePreview(el);return}
  let summary;
  if(fresh){
    const parent=itemById(db,item.parentId),name=x=>x.title||'(untitled)';
@@ -51,7 +54,8 @@ function updateTitlePreview(el){
      ...orderAfterItems(item).map(x=>'after '+name(x)),...orderBeforeItems(item).map(x=>'before '+name(x)),
      ...(item.scheduledDates||[]).map(d=>'on '+displayDay(d)),...(item.dueDate?['due '+displayDay(item.dueDate)]:[]),...(tags.length?[tags.map(t=>'#'+t).join(' ')]:[])];
  }else summary=[...changes,...(tags.length?[tags.map(t=>'#'+t).join(' ')]:[])];
- const title=String(el.value).replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim();
+ summary.push(...typed);
+ const title=String(item.id?applyTypedTitleMarksPreview(el.value,item):el.value).replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim();
  const pv=titlePreview;titlePreviewField=el;
  pv.innerHTML=markPreviewHTML({marker:itemMarker(item,{passive:true}),title,summary,warn,label:fresh?'New '+(item.type==='Todo'?orderKindOf(item):'Note'):'Changes',key:'↵'});
  // Hidden while a list at the cursor is open for this field; it comes back when the list closes.
@@ -85,3 +89,10 @@ document.addEventListener('focusout',e=>{if(boardTitleEditor(e.target))boardCard
 // it goes when its field leaves the page or focus moves elsewhere.
 function dropStaleTitlePreview(){if(titlePreviewField&&(!titlePreviewField.isConnected||document.activeElement!==titlePreviewField&&!caretPopover))clearTitlePreview()}
 for(const type of ['focusin','keyup','pointerdown'])document.addEventListener(type,()=>queueMicrotask(dropStaleTitlePreview),true);
+
+// The title as it will read once typed marks are taken out (without making anything).
+function applyTypedTitleMarksPreview(value,item){
+ value=String(value);const marks=[...value.matchAll(CAPTURE_MARKS)].map(m=>({kind:m[2],at:m.index+m[1].length}));let kept='',from=0;
+ marks.forEach((mark,i)=>{const end=i+1<marks.length?marks[i+1].at:value.length;if('^<>'.includes(mark.kind)&&(mark.kind==='^'||item.type==='Todo')&&value.slice(mark.at+1,end).trim()){kept+=value.slice(from,mark.at);from=end}});
+ return (kept+value.slice(from)).replace(/\s{2,}/g,' ').trim();
+}

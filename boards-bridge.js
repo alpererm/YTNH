@@ -199,7 +199,7 @@ const BoardsBridge=(()=>{
   // write is done, so the card's own dates and parent don't overwrite them.
   if(changed('title')&&typeof parseCaptureTitle==='function'&&/(^|\s)[\^<>@!]\S/.test(it.title)){
    const plan=parseCaptureTitle(it.title,kind);
-   if(plan.parent||plan.after.length||plan.before.length||plan.dates.length||plan.due){it.title=plan.title||it.title;markPlans.push([it,plan])}
+   if(plan.parent||plan.parentCreate||plan.after.length||plan.before.length||plan.dates.length||plan.due){it.title=plan.title||it.title;markPlans.push([it,plan])}
   }
   if(it.type!==kind&&(!o||(o.kind==='todo')!==(c.kind==='todo'))){it.type=kind;if(kind==='Todo'&&!it.status)it.status='Todo'}
   if(o&&c.parent!==o.parent){const p=c.parent&&itemById(db,c.parent)&&!itemById(db,c.parent).archived?c.parent:null;if(p!==it.parentId)moveItem(db,it.id,p)}

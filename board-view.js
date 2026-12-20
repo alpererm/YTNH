@@ -300,7 +300,10 @@ function bxIo(){return {
  navigated:id=>{
   if(bxQuiet)return;
   boardViewId=id||'';
-  if(id){selected=id;revealOutlineItem(id)}else{selected=null;multiSelected.clear();paintOutlineSelection()}
+  // Up a level (Ctrl/⌘+↑): the card you came from is selected on the board outside, and in the Outline.
+  const came=[...(BoardsHost.app?.selected||[])],from=came.length===1&&came[0]!==id&&itemById(db,came[0])?came[0]:null;
+  if(from){selected=from;multiSelected.clear();revealOutlineItem(from)}
+  else if(id){selected=id;revealOutlineItem(id)}else{selected=null;multiSelected.clear();paintOutlineSelection()}
   bxQuiet=true;try{renderCalendarContents();updateCalendarPeriodTitle()}finally{bxQuiet=false}
  },
  selected:ids=>{

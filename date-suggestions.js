@@ -101,8 +101,14 @@ function bindDateAutocomplete(el){
  else if(['ArrowLeft','ArrowRight','Home','End','Tab'].includes(e.key))closeDateSuggestions();},true);
  el.addEventListener('blur',closeDateSuggestions);
 }
-function restoreTitleControl(el,id,position){
- if(!el.isConnected&&el.classList.contains('inlineEdit')){startInlineEdit(id);el=$('tree').querySelector('.inlineEdit')}
+// Enter, as if pressed, in a title or create field after a pick from its list; in a form (the Planner's Create
+// dialog) a sent key does not submit, so the form is submitted when nothing took the key.
+function sendTitleEnter(el){if(caretPopover||!el?.isConnected)return;const enter=new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true});el.dispatchEvent(enter);if(!enter.defaultPrevented&&el.form)el.form.requestSubmit()}
+function restoreTitleControl(el,id,position,value){
+ if(!el.isConnected&&el.classList.contains('inlineEdit')){startInlineEdit(id,{resume:true}); // the pick was its own Undo step
+ el=$('tree').querySelector('.inlineEdit')}
+ // The title as it was being typed, with its trailing space, so the next word isn't joined on.
+ if(el&&value!=null&&el.value!==value&&el.value.trim()===value.trim())el.value=value;
  if(el){el.dateRefreshing=false;el.focus({preventScroll:true});el.setSelectionRange(position,position)}return el;
 }
 // Title marks with a list at the cursor: ^ chooses the item's parent, < what it comes after and > what it comes
@@ -127,9 +133,9 @@ function acceptCaptureDate(token,index){
  el.setRangeText(mark+date+' ',token.start,token.end,'end');el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function chooseCaptureParent(p,choice){
- const el=p.input;if(!el.isConnected||!choice.item)return;
- const title=String(choice.item.title||'').replace(/\s+/g,' ').trim();
- el.setRangeText('^'+title+' ',p.start,el.selectionStart,'end');rememberCapturePick(el,{id:choice.item.id,title});
+ const el=p.input;if(!el.isConnected||!choice.item&&!choice.create)return;
+ const title=String(choice.item?choice.item.title:choice.title||'').replace(/\s+/g,' ').trim();if(!title)return;
+ el.setRangeText('^'+title+' ',p.start,el.selectionStart,'end');rememberCapturePick(el,choice.item?{id:choice.item.id,title}:{create:choice.create,title});
  el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function chooseCaptureOrder(p,choice){
@@ -147,10 +153,11 @@ function chooseTitleOrder(p,choice){
  el.dateRefreshing=true;checkpoint();resetEditorHistoryGroup();
  const other=choice.item||makeOrderItem(choice.title,choice.create,item.parentId);
  const ok=p.after?orderLinkRaw(other.id,id):orderLinkRaw(id,other.id);
- item.title=title;el.value=title;touch(db,item);
+ item.title=title.replace(/\s{2,}/g,' ').trim()||item.title;el.value=title;touch(db,item); // the field keeps its spaces while typing; the saved title doesn't, so saving it after needs no second Undo step
+ 
  if(ok)noteTitleMarkChange(el,(p.after?'after ':'before ')+(choice.item?'':'new '+(choice.create||'Todo')+' ')+'“'+(other.title||'(untitled)')+'”');
  revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
- queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start);if(live)updateTitlePreview(live)});
+ queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start,title);if(live)updateTitlePreview(live);if(live&&p.enterAfter)sendTitleEnter(live)});
 }
 // Chosen from the ^ list: move the item, and take "^" and the search text out of its title.
 function chooseTitleParent(p,choice){
@@ -160,6 +167,7 @@ function chooseTitleParent(p,choice){
  let target=choice.item;
  if(choice.create){try{target=createItem(db,choice.create);placeNewItemFirst(db,target);target.title=choice.title||choice.label.replace(/^Create (Note|Todo): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
  try{const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,id,target.id);rememberChangedCodes(codes)}catch(error){toast(error.message);el.dateRefreshing=false;return}
- item.title=title;el.value=title;touch(db,item);noteTitleMarkChange(el,'under '+(target.title||'(untitled)'));revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
- queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start);if(live)updateTitlePreview(live)});
+ item.title=title.replace(/\s{2,}/g,' ').trim()||item.title;el.value=title;touch(db,item); // the field keeps its spaces while typing; the saved title doesn't, so saving it after needs no second Undo step
+ noteTitleMarkChange(el,'under '+(target.title||'(untitled)'));revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
+ queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start,title);if(live)updateTitlePreview(live);if(live&&p.enterAfter)sendTitleEnter(live)});
 }

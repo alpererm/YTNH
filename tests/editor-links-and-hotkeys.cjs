@@ -105,8 +105,11 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await page.keyboard.type('#shop');assert.equal(await page.locator('#tagSuggestions').isVisible(),true);
  await page.keyboard.press('Enter');
  await page.keyboard.type(' ^Groc');assert.equal(await page.locator('#caretPopover').isVisible(),true);
- assert.equal(await page.locator('#caretPopover .caretPopoverItem').filter({hasText:'Create'}).count(),0);
- await page.keyboard.press('Enter');
+ // No item is named exactly "Groc": items whose title starts with it come first, then the Create rows.
+ // Enter takes Groceries and leaves the Todo open for more typing.
+ const rows=await page.locator('#caretPopover .caretPopoverItem').evaluateAll(b=>b.map(x=>x.querySelector('span:not(.itemMarker)')?.firstChild?.textContent.trim()||x.textContent.trim()));
+ assert.equal(rows[0],'Groceries');assert.ok(rows.indexOf('Create Note: “Groc”')>rows.lastIndexOf('Groceries'),rows.join(' | '));
+ await page.keyboard.press('Enter');assert.equal(await page.locator('#modalbg').evaluate(e=>e.classList.contains('open')),true,'Enter on an item keeps Quick Open open');
  assert.match(await page.locator('#refSearch').inputValue(),/\^Groceries $/);
  await page.locator('#refResults button',{hasText:'Create Todo'}).click();
  const made=await evalp(()=>{const i=activeItems(db).find(i=>i.title==='Buy milk');return i&&{type:i.type,parent:i.parentId===gid,dates:i.scheduledDates,tags:i.explicitTags,title:i.title}});

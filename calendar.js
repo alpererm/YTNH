@@ -225,7 +225,12 @@ function centerCurrentWeekRow({now=false}={}){
  if(!row)return;
  // Calm pass: last week is the first row, so the eye lands on now and what's next (not five past weeks).
  const center=()=>{const body=$("calendarBody"),prev=row.previousElementSibling?.classList.contains("weekrow")?row.previousElementSibling:row,head=body.querySelector(".weekheader");
-   body.scrollTop+=prev.getBoundingClientRect().top-(head?head.getBoundingClientRect().bottom:body.getBoundingClientRect().top)};
+   const delta=prev.getBoundingClientRect().top-(head?head.getBoundingClientRect().bottom:body.getBoundingClientRect().top);
+   // Short rows: the drawn weeks can end before last week reaches the top. Room is added below the last week.
+   const short=body.scrollTop+delta-(body.scrollHeight-body.clientHeight);
+   // (kept on #calendarBody, so it lasts when the weeks are drawn again)
+   if(short>0)body.style.setProperty('--week-tail',((parseFloat(body.style.getPropertyValue('--week-tail'))||0)+Math.ceil(short))+'px');
+   body.scrollTop+=delta};
  if(now)center();else requestAnimationFrame(center);
 }
 
@@ -321,6 +326,8 @@ function renderCalendar(){
  const pane=$("calendarBody");
  if(calendarMode!=='board'&&typeof boardFocus!=='undefined'&&boardFocus)setBoardFocus(false);if(calendarMode!=='board'&&typeof renderBoardPanel==='function')renderBoardPanel();
  if(renderedCalendarMode&&renderedCalendarMode!==calendarMode){pane.classList.remove('viewEnter');void pane.offsetWidth;pane.classList.add('viewEnter')}
+ // Back to the Calendar from the Board or Targets: it opens with last week as the first row, as at start.
+ const entering=calendarMode==='weeks'&&renderedCalendarMode!==calendarMode;
  renderedCalendarMode=calendarMode;
  // The Daily Planner belongs to day planning: hide it in Targets, bring it back in Calendar (30).
  if(calendarMode!=='weeks')window.dailyPlanner?.suspend();else if(!editorIsOpen())window.dailyPlanner?.resume();
@@ -329,6 +336,7 @@ function renderCalendar(){
  try{renderCalendarContents()}finally{pane.scrollTop=top;pane.scrollLeft=left}
  // A board opened just now starts at its top left corner (board-view.js marks it).
  if(pane.dataset.boardScrollReset){delete pane.dataset.boardScrollReset;pane.scrollTop=0;pane.scrollLeft=0}
+ if(entering)centerCurrentWeekRow();
  updateCalendarPeriodTitle();
 }
 // Header title (42): the month in view ("November 2026"), or the five-year range in Targets.
