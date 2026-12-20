@@ -1,0 +1,59 @@
+/* Quick Open (Mod+K): a search bar with sections, icon tiles, key hints and a footer of keys.
+   Colors come from the theme variables, so every theme, light and dark, gets the same layout. */
+:root body .modalbg:has(.quickOpenModal){align-items:flex-start;padding-top:min(12vh,110px)}
+:root body .modal.quickOpenModal{--qo-hover:color-mix(in srgb,var(--ink) 8%,transparent);--qo-tile:color-mix(in srgb,var(--ink) 6%,transparent);
+ width:min(680px,calc(100vw - 32px));max-width:none;padding:0;overflow:hidden;border-radius:14px;border:1px solid var(--workspace-grid,var(--line));
+ box-shadow:0 18px 48px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.08)}
+:root body .modal.quickOpenModal>#modalTitle,:root body .modal.quickOpenModal>#modalText,:root body .modal.quickOpenModal>.modalactions{display:none}
+:root body .modal.quickOpenModal>#modalExtra{margin:0;padding:0}
+.quickOpenModal .qo{display:flex;flex-direction:column;max-height:min(76vh,720px)}
+
+/* Search field */
+.quickOpenModal .qoSearch{display:flex;align-items:center;gap:12px;padding:14px 16px 14px 20px;border-bottom:1px solid var(--workspace-grid,var(--line))}
+.quickOpenModal .qoGlass{color:var(--muted);font-size:18px;line-height:1;transform:scaleX(-1)}
+:root body .quickOpenModal #refSearch{flex:1;min-width:0;border:0;outline:0;box-shadow:none;background:transparent;padding:4px 0;font-size:19px;color:var(--ink)}
+:root body .quickOpenModal #refSearch::placeholder{color:var(--muted);opacity:.85}
+.quickOpenModal .qoEsc{font:inherit;font-size:12px;color:var(--muted);padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:transparent}
+
+/* Breadcrumb while showing a result's actions */
+.quickOpenModal .qoCrumb{display:flex;align-items:center;gap:6px;padding:8px 18px 0;font-size:12px;color:var(--muted);min-width:0}
+.quickOpenModal .qoCrumb[hidden]{display:none}
+.quickOpenModal .qoCrumb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40ch}
+.quickOpenModal .qoCrumb .qoCrumbSep{opacity:.6}
+.quickOpenModal .qoBack{border:0;background:var(--qo-tile);color:var(--ink);width:22px;height:22px;border-radius:6px;padding:0;display:grid;place-items:center;font-size:15px;line-height:1;cursor:pointer}
+
+/* Pickers (Move to…, Link under parent, Link item…): the dialog's title and prompt under the search bar */
+.quickOpenModal .qoPickerTitle{align-items:baseline;gap:8px;padding:10px 20px 2px}
+.quickOpenModal .qoPickerTitle strong{flex:none;color:var(--ink);font-weight:600;font-size:13px}
+.quickOpenModal .qoPickerTitle span{flex:1 1 auto;max-width:none}
+.quickOpenModal .qoPickerTitle span:empty{display:none}
+
+/* Results */
+:root body .quickOpenModal #refResults{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;display:block;padding:6px 10px 10px}
+.quickOpenModal .qoSection{padding:14px 12px 6px;font-size:11px;font-weight:650;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.quickOpenModal .qoSection:first-child{padding-top:8px}
+:root body .quickOpenModal #refResults .qoRow{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;margin:0;padding:6px 10px;
+ border:0;border-radius:9px;outline:0;background:transparent;color:var(--ink);text-align:left;font:inherit;font-size:14.5px;cursor:pointer;min-height:42px}
+:root body .quickOpenModal #refResults .qoRow.active{background:var(--qo-hover);outline:0}
+:root body .quickOpenModal #refResults .qoRow.qoGap{margin-top:9px;position:relative}
+:root body .quickOpenModal #refResults .qoRow.qoGap::before{content:"";position:absolute;left:10px;right:10px;top:-5px;border-top:1px solid var(--workspace-grid,var(--line))}
+:root body .quickOpenModal #refResults .qoRow.qoDanger .qoTitle{color:var(--danger)}
+.quickOpenModal .qoIcon{width:30px;height:30px;border-radius:7px;background:var(--qo-tile);color:var(--muted);display:grid;place-items:center;font-size:14px;line-height:1;overflow:hidden}
+.quickOpenModal .qoPlus::before{content:"+";font-size:17px}
+.quickOpenModal .qoIcon svg{width:16px;height:16px}
+.quickOpenModal .qoIcon .itemMarker{flex:none;width:22px;min-width:22px;height:22px;margin:0}
+.quickOpenModal .qoMain{display:flex;align-items:baseline;gap:9px;min-width:0}
+.quickOpenModal .qoTitle{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root body .quickOpenModal .qoSub{flex:0 1 auto;min-width:0;margin:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quickOpenModal .qoRight{display:flex;align-items:center;gap:8px;color:var(--muted)}
+:root body .quickOpenModal #refResults .qoRow .qoKeys{font:inherit;font-size:12px;color:var(--muted);padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--qo-tile)}
+.quickOpenModal .qoCheck{display:grid;place-items:center;min-width:28px;height:24px;border-radius:6px;background:var(--qo-tile);color:var(--ink);font-size:13px}
+.quickOpenModal .qoMore{display:grid;place-items:center;width:22px;height:24px;border-radius:6px;font-size:18px;line-height:1;color:var(--muted)}
+.quickOpenModal .qoMore:hover{background:var(--qo-tile);color:var(--ink)}
+.quickOpenModal .qoEmpty{padding:18px 12px;color:var(--muted)}
+
+/* Footer of keys */
+.quickOpenModal .qoFooter{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:10px 16px;border-top:1px solid var(--workspace-grid,var(--line));font-size:12.5px;color:var(--muted);background:color-mix(in srgb,var(--ink) 2.5%,transparent)}
+.quickOpenModal .qoHint{display:inline-flex;align-items:center;gap:6px}
+.quickOpenModal .qoHint kbd{font:inherit;font-size:11.5px;min-width:22px;text-align:center;padding:1px 6px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--panel)}
+@media (max-width:560px){.quickOpenModal .qoFooter{display:none}.quickOpenModal .qoSub{display:none}}

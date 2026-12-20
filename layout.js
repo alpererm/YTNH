@@ -276,7 +276,12 @@ function newItemChoices(id){
 function pickDateAt(x,y,value,onPick,label='Choose date'){datePickerPopup({value,anchorRect:()=>({left:x,right:x,top:y,bottom:y}),label,onPick})}
 function itemMenu(e,item,{date=null,row=null,inOutline=false,inCalendar=false,removeDate=true,extra=[],returnFocus=document.activeElement}={}){
  if(!item)return;e?.preventDefault?.();e?.stopPropagation?.();
- const live=!item.archived,actions=[],x=e?.clientX??0,y=e?.clientY??0;
+ const x=e?.clientX??0,y=e?.clientY??0;
+ DailyPlanner.popup(x,y,itemMenuActions(item,{date,row,inOutline,inCalendar,removeDate,extra,x,y}),returnFocus);
+}
+// The item menu's choices, shared by the right-click menu and Quick Open's Tab actions. x and y place date pickers.
+function itemMenuActions(item,{date=null,row=null,inOutline=false,inCalendar=false,removeDate=true,extra=[],x=0,y=0}={}){
+ const live=!item.archived,actions=[];
  if(item.type==='Todo'&&live&&!item.heading){
    const current=date&&isRecurringTodo(item)?occurrenceStatus(item,date):item.status;
    actions.push(statusMenuRow(current,status=>applyTodoStatus(item,status,{date,row})),'-');
@@ -307,7 +312,7 @@ function itemMenu(e,item,{date=null,row=null,inOutline=false,inCalendar=false,re
  actions.push(...extra);
  // Every item action lives here, the same in every view; destructive ones last.
  if(live)actions.push('-',['Archive…',()=>{selected=item.id;$('archive')?.click()}],['Delete…',()=>{selected=item.id;$('delete')?.click()},{danger:true}]);
- DailyPlanner.popup(x,y,actions,returnFocus);
+ return actions;
 }
 
 // Sort children ▸ (and Sort top level ▸ on an empty part of the Outline): reorders one level once, keeping

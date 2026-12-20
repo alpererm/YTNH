@@ -1149,7 +1149,11 @@ function chooseReference(embed=false,onChoose=null,options={}){
  const all=options.code?[]:activeItems(db).filter(options.filter||(()=>true)).slice().sort((a,b)=>itemCode(db,a).localeCompare(itemCode(db,b)));
  $("modalTitle").textContent=options.title||(embed?"Embed item":"Link item");
  $("modalText").textContent=options.prompt||(embed?"Choose an item to embed.":"Choose an item to link.");
- $("modalExtra").innerHTML='<div class="refPicker"><input id="refSearch" class="field" placeholder="Search titles…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><div id="refResults"></div></div>';
+ // Same look as Quick Open: a search bar, the dialog's title and prompt under it, rows with icon tiles and a footer of keys.
+ document.querySelector('.modal').classList.add('quickOpenModal','pickerModal');
+ $("modalExtra").innerHTML='<div class="qo refPicker"><div class="qoSearch"><span class="qoGlass" aria-hidden="true">⌕</span><input id="refSearch" class="field" placeholder="Search titles…" aria-labelledby="modalTitle" aria-describedby="modalText" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><kbd class="qoEsc">esc</kbd></div><div class="qoCrumb qoPickerTitle"><strong></strong><span></span></div><div id="refResults" class="qoResults" role="listbox"></div><div class="qoFooter" aria-hidden="true"></div></div>';
+ $('modalExtra').querySelector('.qoPickerTitle strong').textContent=$('modalTitle').textContent;$('modalExtra').querySelector('.qoPickerTitle span').textContent=$('modalText').textContent;
+ $('modalExtra').querySelector('.qoFooter').innerHTML=[['↑↓','move'],['↵','choose'],...(options.onShiftChoose?[[shortcutText('Shift')+'↵','show in Outline']]:[]),['esc','cancel']].map(([k,l])=>`<span class="qoHint"><kbd>${esc(k)}</kbd><span>${esc(l)}</span></span>`).join('');
  $("modalOK").textContent="Cancel";$("modalCancel").classList.add("hidden");$("modalbg").classList.add("open");
  $("modalOK").onclick=()=>{$("modalbg").classList.remove("open");$("modalCancel").classList.remove("hidden")};
  let choice=0;
@@ -1164,7 +1168,7 @@ function chooseReference(embed=false,onChoose=null,options={}){
    if(q)matches=rankItems(matches,q,{codes:i=>options.code?.(i)||itemSearchCodes(db,i),body:i=>options.describe?i.content:descriptionSearchText(i.content),item:target});
    else if(!options.items)matches=matches.slice().sort((a,b)=>inactiveRank(a)-inactiveRank(b)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
    matches=matches.slice(0,options.limit?options.limit():80);
-   $("refResults").innerHTML=matches.length?matches.map(i=>`<button type="button" class="refResult${inactiveRank(target(i))>0?' inactiveResult':''}" data-ref-pick="${esc(i.id)}">${itemMarker(i.markerItem||i)}<span>${esc(i.title||"(untitled)")}${options.describe?.(i)?`<small class="refLocationDescription">${esc(options.describe(i))}</small>`:itemPathText(target(i))?`<small class="refLocationDescription refPath">${esc(itemPathText(target(i)))}</small>`:""}</span></button>`).join(""):'<div class="empty">No matching items.</div>';
+   $("refResults").innerHTML=matches.length?matches.map(i=>`<button type="button" class="refResult qoRow${inactiveRank(target(i))>0?' inactiveResult':''}" data-ref-pick="${esc(i.id)}" role="option"><span class="qoIcon qoMarker">${itemMarker(i.markerItem||i)}</span><span class="qoMain"><span class="qoTitle">${esc(i.title||"(untitled)")}</span>${options.describe?.(i)?`<small class="qoSub refLocationDescription">${esc(options.describe(i))}</small>`:itemPathText(target(i))?`<small class="qoSub refLocationDescription refPath">${esc(itemPathText(target(i)))}</small>`:""}</span></button>`).join(""):'<div class="empty qoEmpty">No matching items.</div>';
    $("refResults").querySelectorAll("[data-ref-pick]").forEach((b,index)=>{b.onclick=e=>{
      const target=options.resolve?options.resolve(b.dataset.refPick):itemById(db,b.dataset.refPick);if(!target)return;
      $("modalbg").classList.remove("open");$("modalCancel").classList.remove("hidden");
@@ -1173,16 +1177,13 @@ function chooseReference(embed=false,onChoose=null,options={}){
    // The pointer and the keyboard share one highlight, so Enter picks the row under the mouse.
    b.onmousemove=()=>{if(choice!==index){choice=index;paint()}}});
    if(options.allowCreate&&q&&!all.some(i=>String(i.title||'').trim().toLowerCase()===q)){
-     for(const type of options.createOrder||['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult';button.dataset.createReference=type;
+     for(const type of options.createOrder||['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult qoRow';button.dataset.createReference=type;button.innerHTML='<span class="qoIcon qoPlus" aria-hidden="true"></span>';
        // Quick Open reads >>parent, @date, !due date and #tags like a title typed in the Outline, and says what it will do.
-       const plan=options.captureTokens?parseCaptureTitle($('refSearch').value.trim(),type,capturePick()):null;
-       const shown=plan?(plan.tags.length?plan.title.replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim():plan.title):$('refSearch').value.trim();
-       if(plan?.summary.length){const label=document.createElement('span');label.textContent=`Create ${type}: “${shown}”`;const hint=document.createElement('small');hint.className='refLocationDescription refCreatePlan';hint.textContent=plan.summary.join(' · ');label.append(hint);button.append(label)}
-       else button.textContent=`Create ${type}: “${shown}”`;
-       button.onclick=()=>{const typed=$('refSearch').value.trim();if(!typed)return;const plan=options.captureTokens?parseCaptureTitle(typed,type,capturePick()):null,title=plan?plan.title:typed;if(!title)return;const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
-         try{const target=createItem(db,type);target.title=title;if(plan)applyCapturePlan(target,plan);placeNewItemFirst(db,target);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
-         catch(error){db=migrateDatabase(JSON.parse(original));undoStack=previousUndo;redoStack=previousRedo;renderTree();renderStatus();toast(error.message)}
-       };$('refResults').append(button)
+       const {shown,summary}=pickerCreatePlan(type,$('refSearch').value.trim(),options.captureTokens,capturePick());
+       const label=document.createElement('span'),name=document.createElement('span');label.className='qoMain';name.className='qoTitle';name.textContent=`Create ${type}: “${shown}”`;label.append(name);
+       if(summary.length){const hint=document.createElement('small');hint.className='qoSub refLocationDescription refCreatePlan';hint.textContent=summary.join(' · ');label.append(hint)}
+       button.append(label);
+       button.onclick=()=>createFromPickerQuery(type,$('refSearch').value.trim(),{captureTokens:options.captureTokens,pick:capturePick(),onChoose});$('refResults').append(button)
      }
    }
    paint();
@@ -1195,6 +1196,9 @@ function chooseReference(embed=false,onChoose=null,options={}){
  // alternative action where the picker has one (Quick Open: show in the Outline).
  $('modalExtra').onkeydown=e=>{if(!['ArrowDown','ArrowUp','PageDown','PageUp','Enter','Escape'].includes(e.key))return;e.preventDefault();e.stopPropagation();const buttons=[...$('refResults').querySelectorAll('button')];
    if(e.key==='Escape')closeModalShell();
+   else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&options.onModChoose){const id=buttons[choice]?.dataset.refPick;if(!id||e.repeat)return;const keep=choice;options.onModChoose(id);
+     // Keep the highlight on the same item, even if finishing it moved it down the list.
+     const now=[...$('refResults').querySelectorAll('button')],at=now.findIndex(b=>b.dataset.refPick===id);choice=at>=0?at:Math.min(keep,Math.max(0,now.length-1));paint()}
    else if(e.key==='Enter'){const direct=e.target.closest?.('button');if(direct&&!$('refResults').contains(direct))direct.click();else{const b=buttons[choice];if(!b)return;if(e.shiftKey&&b.dataset.refPick)b.onclick({shiftKey:true});else b.click()}}
    else if(buttons.length){const mod=e.ctrlKey||e.metaKey,down=e.key==='ArrowDown'||e.key==='PageDown';
      if(mod)choice=down?buttons.length-1:0;
@@ -1204,6 +1208,19 @@ function chooseReference(embed=false,onChoose=null,options={}){
   $('modalOK').onkeydown=e=>{if(!$('refResults'))return;if(e.key==='Enter'){const pick=$('refResults').querySelector('.active')||$('refResults').querySelector('button');if(pick){e.preventDefault();e.stopPropagation();pick.click()}}else if(['ArrowDown','ArrowUp'].includes(e.key)){$('modalExtra').onkeydown(e);$('refSearch')?.focus()}};
 
  options.setup?.(renderResults);renderResults();setTimeout(()=>{if($("modalbg").classList.contains("open"))$("refSearch")?.focus()},0);
+}
+// "Create Note/Todo" from a picker's query. With captureTokens it reads >>parent, @date, !due date and #tags
+// like a title typed in the Outline; the label shows the title without tags and what will happen.
+function pickerCreatePlan(type,typed,captureTokens,pick){
+ const plan=captureTokens?parseCaptureTitle(typed,type,pick):null;
+ const shown=plan?(plan.tags.length?plan.title.replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim():plan.title):typed;
+ return {plan,shown,summary:plan?.summary||[]};
+}
+function createFromPickerQuery(type,typed,{captureTokens=false,pick=null,onChoose=null}={}){
+ if(!typed)return;const {plan}=pickerCreatePlan(type,typed,captureTokens,pick),title=plan?plan.title:typed;if(!title)return;
+ const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
+ try{const target=createItem(db,type);target.title=title;if(plan)applyCapturePlan(target,plan);placeNewItemFirst(db,target);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
+ catch(error){db=migrateDatabase(JSON.parse(original));undoStack=previousUndo;redoStack=previousRedo;renderTree();renderStatus();toast(error.message)}
 }
 function makeReferenceElement(target,embed=false,text=''){
  if(!embed){const box=document.createElement('span');box.innerHTML=referenceLinkHTML(target,referenceMarkdown(target.id,false,text),cleanLinkText(text));return box.firstChild}

@@ -29,17 +29,17 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await ev(()=>{for(let i=0;i<60;i++)openSelectedInFullEditor(i%2?ids.a:ids.c)});
  assert.equal(await ev(()=>focusBack.length),50,'history keeps 50 steps');
 
- // Quick Open: parent paths, Shift+Enter reveals, create from the query, item commands, page keys.
+ // Quick Open: parent paths, Mod+Alt+Left reveals, create from the query, item commands, page keys.
  await ev(()=>{closeRightEditor();selected=ids.a;itemById(db,ids.p).collapsed=true;renderTree();openQuickOpen()});
- assert.match(await page.locator('#modalText').innerText(),/Shift\+Enter/);
- assert.doesNotMatch(await page.locator('#modalText').innerText(),/Alt\+K|Option\+K/);
+ assert.match(await page.locator('#qoFooter').innerText(),/Outline/);
+ assert.doesNotMatch(await page.locator('#qoFooter').innerText(),/Alt\+K|Option\+K/);
  await page.locator('#refSearch').fill('meeting notes');
  assert.deepEqual(await page.locator('#refResults .refResult small.refPath').allInnerTexts(),['Project']);
  const first=await page.locator('#refResults [data-ref-pick]').first().getAttribute('data-ref-pick');
- await page.locator('#refSearch').press('Shift+Enter');
+ await page.locator('#refSearch').press(await ev(()=>IS_MAC?'Meta+Alt+ArrowLeft':'Control+Alt+ArrowLeft'));
  assert.equal(await ev(()=>$('modalbg').classList.contains('open')),false);
  assert.equal(await ev(()=>selected),first);
- assert(!(await page.locator('#editor').isVisible()),'Shift+Enter does not open the editor');
+ assert(!(await page.locator('#editor').isVisible()),'Show in Outline does not open the editor');
  await ev(()=>openQuickOpen());
  await page.locator('#refSearch').fill('Totally new idea');
  await page.locator('[data-create-reference="Todo"]').click();
@@ -75,10 +75,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.locator(`[data-restore="${await ev(()=>ids.c)}"]`).click();
  assert.equal(await ev(()=>selected),await ev(()=>ids.c));
 
- // Ctrl/Cmd+P opens Quick Open; Ctrl/Cmd +/−/0 change the saved Interface and Editor sizes.
+ // Ctrl/Cmd+K opens Quick Open; Ctrl/Cmd +/−/0 change the saved Interface and Editor sizes.
  const mod=await ev(()=>IS_MAC?'Meta':'Control');
  await ev(()=>{closeModalShell?.();focusPane('outline')});
- await page.keyboard.press(mod+'+p');
+ await page.keyboard.press(mod+'+k');
  assert.equal(await ev(()=>$('modalTitle').dataset.quickOpen),'true');
  await page.keyboard.press('Escape');
  const before=await ev(()=>[appearance.interfaceSize,appearance.editorSize]);
