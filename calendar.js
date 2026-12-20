@@ -223,7 +223,9 @@ function bindCalendarInteractions(w){
 function centerCurrentWeekRow({now=false}={}){
  const row=$("calendarBody")?.querySelector(".weekrow.current-week");
  if(!row)return;
- const center=()=>row.scrollIntoView({block:"center",inline:"nearest",behavior:"auto"});
+ // Calm pass: last week is the first row, so the eye lands on now and what's next (not five past weeks).
+ const center=()=>{const body=$("calendarBody"),prev=row.previousElementSibling?.classList.contains("weekrow")?row.previousElementSibling:row,head=body.querySelector(".weekheader");
+   body.scrollTop+=prev.getBoundingClientRect().top-(head?head.getBoundingClientRect().bottom:body.getBoundingClientRect().top)};
  if(now)center();else requestAnimationFrame(center);
 }
 

@@ -124,7 +124,7 @@ function updateStatusFilterLabel(){
    const from=$(key+'From').value,to=$(key+'To').value;
    if(from||to)add(key,label+(from&&to?': '+shortDate(from)+' – '+shortDate(to):from?' ≥ '+shortDate(from):' ≤ '+shortDate(to)),()=>$(key==='created'?'clearCreatedDates':'clearScheduledDates').click());
  }
- if(db&&!weekendsHidden())add('weekends','Show weekends',()=>{$('showWeekends').checked=false;$('showWeekends').dispatchEvent(new Event('change'))});
+ // Show weekends is a view setting, not a filter: it stays in the Filters menu and gets no chip (calm pass).
  if(db?.settings?.hideRecurring)add('hide-recurring','Hide recurring',()=>{checkpoint();db.settings.hideRecurring=false;markDirty();render()});
  if(outlineDayFilter)add('day',shortDate(outlineDayFilter),()=>clearOutlineDayFilter()); // the date alone says it's a day filter
  if($('search').value)add('search','Search: '+$('search').value,()=>{$('search').value='';$('search').dispatchEvent(new Event('input'))});

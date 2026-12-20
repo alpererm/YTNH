@@ -9,6 +9,12 @@ User-visible changes to YTNH. Older entries keep their original wording; names s
 - **Red ⚠ when a Todo is held up:** what it waits for is still open and late (its Due date or its last Scheduled date has passed), or the dates clash as before. Before, two overdue Todos due the same day showed no warning.
 - **A heading's board shows its own section** (Top › Project › Delivery), instead of the whole project or the top level. An empty heading opens its own empty board.
 - **Fixed:** the Tour built its sections with the items beside their headings, not inside them, so a heading's board and folding didn't match. New Tours are built correctly, and existing libraries are repaired when opened: an item right after a heading, at the heading's level, moves into it.
+- **Calmer screen:** fewer controls show until you need them.
+  - Properties: Status, Scheduled and Due always show. Tags, Repeat and Plan as are under "+ Add property" until they have a value, and Backlinks show only when there are some.
+  - Toolbar icons stay faint until you point at the toolbar. Search, an active filter and the current view always show.
+  - The Calendar opens with last week as the first row, with lighter lines and day numbers.
+  - "Show weekends" is no longer shown as a filter chip; it stays in the Filters menu.
+  - Rows slide to their new place when they move, and the drop line eases in while you drag. With Reduce motion on, nothing moves.
 
 ## 11.17.0 — 2026-12-19
 

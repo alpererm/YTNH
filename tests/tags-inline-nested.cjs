@@ -26,7 +26,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.doesNotMatch(details,/Including from parents/);
  // #53 suggestions: "data" offers #database first, then #git/hub/data.
  await ev(()=>selectSidebarTab('properties'));
- await page.locator('#tagInput').click();await page.keyboard.type('data');
+ await page.evaluate(()=>revealProperty('tags'));await page.locator('#tagInput').click();await page.keyboard.type('data');
  assert.deepEqual(await page.locator('#tagSuggestions button').allInnerTexts().then(t=>t.map(x=>x.trim())),['#database','#git/hub/data']);
  await page.keyboard.press('Escape');
  // #53 search: #data and #hub/data find the nested tag; #ub does not match a partial level.
