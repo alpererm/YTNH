@@ -51,9 +51,9 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  assert.deepEqual(arrows,[false,true],'arrows only for children that are shown');
  // No caret in an unfocused editor.
  assert.equal(await p.evaluate(()=>{edit(db.items[0].id);document.activeElement?.blur();return getComputedStyle($('richEditor')).caretColor}),'rgba(0, 0, 0, 0)');
- // A planned item without a date keeps the rightmost icon column free.
- const slot=await p.evaluate(()=>{db.settings.hideWeekends=false;const i=createItem(db,'Todo');i.title='Planned only';PlannerModel.session(db,i,iso(new Date(Date.now()+86400000)),600,30);i.scheduledDates=[];render();return [...document.querySelector(`#tree .row[data-id="${i.id}"] .outlineNavigation`).children].map(c=>c.dataset.outlineNavigation||c.className)});
- assert.deepEqual(slot,['clock','navigationSlot']);
+ // A planned item without a date shows the day and time of its next session.
+ const slot=await p.evaluate(()=>{db.settings.hideWeekends=false;const i=createItem(db,'Todo');i.title='Planned only';PlannerModel.session(db,i,iso(new Date(Date.now()+86400000)),600,30);i.scheduledDates=[];render();const b=document.querySelector(`#tree .row[data-id="${i.id}"] .outlineWhen`);return [b.dataset.outlineNavigation,b.textContent]});
+ assert.deepEqual(slot,['clock','Tomorrow 10:00'],'a planned item without a date shows its session');
  // Long pinned items wrap; the pinned area never scrolls sideways.
  const pin=await p.evaluate(()=>{installDatabase(createEmptyDatabase());const a=createItem(db,'Todo');a.title='A long pinned title that has to wrap over several lines instead of widening the pinned area';a.scheduledDates=[today()];db.settings.pinnedItems=[a.id];render();const box=$('pinnedOutline');return [box.scrollWidth<=box.clientWidth,box.querySelector('.title').getBoundingClientRect().height>30]});
  assert.deepEqual(pin,[true,true],'pinned items wrap');

@@ -12,17 +12,18 @@ const assert=require('node:assert/strict');const{webkit,chromium}=require(proces
  assert.equal(await row('Parent').locator('.outlineNavigation').count(),0);
  assert.equal(await nav('Past','clock').count(),0,'past sessions show no clock');
  assert.equal(await nav('Current','clock').count(),1,'an ongoing session shows a clock');
- assert.deepEqual(await kinds('Note'),['clock','calendar'],'calendar stays rightmost');
- assert.deepEqual(await kinds('Todo'),['clock','calendar']);
- assert.deepEqual(await kinds('Recurring'),['clock','repeat'],'recurring: repeat instead of calendar, rightmost; clock to its left');
+ // Calm rows: one date (calendar or repeat), then a dot for planned sessions that opens the Daily Planner.
+ assert.deepEqual(await kinds('Note'),['calendar','clock'],'the date, then the planned dot');
+ assert.deepEqual(await kinds('Todo'),['calendar','clock']);
+ assert.deepEqual(await kinds('Recurring'),['repeat','clock'],'recurring: the next repeat, then the planned dot');
  const marker=await row('Recurring').locator('.itemMarker').evaluate(m=>({kind:m.dataset.markerKind,html:m.innerHTML}));
  assert.equal(marker.kind,'Recurring Todo');assert.match(marker.html,/<circle/);assert.doesNotMatch(marker.html,/m17 2/,'recurring Todo shows the regular Todo circle in the Outline');
 
  // Tooltips, sorted chronologically; recurring shows only the nearest occurrence
  const tip=(name,kind)=>nav(name,kind).getAttribute('data-tip');
- const noteDates=(await tip('Note','calendar')).split('\n');assert.equal(noteDates.length,2);assert.match(noteDates[0],/14/);assert.match(noteDates[1],/19/);
+ assert.match(await tip('Note','calendar'),/Scheduled: 14\/11\/2026, 19\/11\/2026/,'the date lists every Scheduled date, in order');
  const noteSessions=(await tip('Note','clock')).split('\n');assert.equal(noteSessions.length,2);assert.match(noteSessions[0],/14.*10:00–10:30/);assert.match(noteSessions[1],/16.*13:00–13:30/);
- assert.match(await tip('Recurring','repeat'),/^Next: .*13/,'next scheduled occurrence is today');assert.equal((await tip('Recurring','repeat')).split('\n').length,1);
+ assert.match(await tip('Recurring','repeat'),/Repeats · next 13\/11\/2026/,'next scheduled occurrence is today');
  assert.match(await tip('Recurring','clock'),/^Next: .*14.*13:00/);assert.equal((await tip('Recurring','clock')).split('\n').length,1);
 
  await nav('Note','clock').hover();await p.waitForFunction(()=>!$('formatTooltip').classList.contains('hidden'));assert.equal(await p.locator('#formatTooltip .tooltipLabel').textContent(),noteSessions.join('\n'),'hover shows the session list');await p.mouse.move(5,900);
@@ -54,11 +55,11 @@ const assert=require('node:assert/strict');const{webkit,chromium}=require(proces
  // Keyboard on an indicator; no data or settings changes; icons update immediately
  await nav('Todo','calendar').focus();await p.keyboard.press('Enter');await p.waitForFunction(()=>calendarCursorDate==='2026-11-16');assert.equal(await p.evaluate(()=>selected),ids.Parent);
  assert.equal(await p.evaluate(()=>JSON.stringify({items:db.items,planner:db.planner})),await p.evaluate(()=>before));assert.equal(await p.evaluate(()=>JSON.stringify(db.settings)),await p.evaluate(()=>settingsBefore));
- await p.evaluate(()=>{itemById(db,ids.Todo).recurrence={frequency:'daily',interval:1,startDate:'2026-11-16'};renderTree()});assert.deepEqual(await kinds('Todo'),['clock','repeat'],'icons follow a recurrence change');
+ await p.evaluate(()=>{itemById(db,ids.Todo).recurrence={frequency:'daily',interval:1,startDate:'2026-11-16'};renderTree()});assert.deepEqual(await kinds('Todo'),['repeat','clock'],'icons follow a recurrence change');
  await p.evaluate(()=>{for(const k of ['n1','n2'])delete db.planner.sessions[k];renderTree()});assert.deepEqual(await kinds('Note'),['calendar'],'clock disappears with the sessions');
 
  // Themes and grouped view: same small icons
- for(const theme of ['light','dark']){await p.evaluate(t=>{applyTheme(t);renderTree()},theme);const rect=await nav('Note','calendar').boundingBox();assert(rect.width>=18&&rect.height>=20);assert.equal(await nav('Note','calendar').locator('svg').evaluate(n=>n.getBoundingClientRect().width),12)}
+ for(const theme of ['light','dark']){await p.evaluate(t=>{applyTheme(t);renderTree()},theme);const rect=await nav('Note','calendar').boundingBox();assert(rect.width>=18&&rect.height>=20);assert.equal(await nav('Note','calendar').locator('svg').count(),0,'a date, not an icon');assert.notEqual(await nav('Note','calendar').evaluate(n=>getComputedStyle(n).color),'rgba(0, 0, 0, 0)')}
  await p.evaluate(()=>{db.settings.groupBy='type';renderTree()});assert(await p.locator(`#tree [data-navigation-item="${ids.Note}"][data-outline-navigation=calendar]`).count()>=1,'grouped view keeps the icons');
  assert.deepEqual(errors,[]);console.log('PASS Outline calendar/repeat/clock icons: visibility, tooltips, navigation, session cycling, recurrence, pinned Planner date, themes');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

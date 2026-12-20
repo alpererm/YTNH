@@ -2,6 +2,14 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.18.0 — 2026-12-20
+
+- **Calmer Outline rows:** each row shows one date instead of up to three icons. It is the When date: a passed Due date (red ⚑), else the next Scheduled date (red once every Scheduled date has passed), else the Due date (⚑, amber today and tomorrow), else the next planned session. A dot after the date means a planned session is coming; click the dot for the Daily Planner, or the date for the Calendar. Hover the date to see every Planned, Scheduled and Due date, the order and the note a Todo is written in.
+- **Order shows as a small sign after the title** instead of chips: ⧗ while a Todo waits, →2 when two Todos wait for it. A click jumps to the item, or opens a list when there are several. The Order column keeps its chips.
+- **Red ⚠ when a Todo is held up:** what it waits for is still open and late (its Due date or its last Scheduled date has passed), or the dates clash as before. Before, two overdue Todos due the same day showed no warning.
+- **A heading's board shows its own section** (Top › Project › Delivery), instead of the whole project or the top level. An empty heading opens its own empty board.
+- **Fixed:** the Tour built its sections with the items beside their headings, not inside them, so a heading's board and folding didn't match. New Tours are built correctly, and existing libraries are repaired when opened: an item right after a heading, at the heading's level, moves into it.
+
 ## 11.17.0 — 2026-12-19
 
 - **Dates shown as** on the board lists just Day, Date, Week, Month, Quarter and Year; each example (e.g. W48 2026) shows when you hover the option or the field.

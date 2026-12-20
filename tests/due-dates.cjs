@@ -28,21 +28,24 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  const ids=await evalp(()=>window.ids);
  const flag=id=>page.locator(`#tree .row[data-id="${id}"] [data-outline-navigation="due"]`);
 
- // Outline: a flag beside the calendar and clock icons, coloured by how close the due date is.
- assert.equal(await flag(ids.report).getAttribute('class'),'due-later');
- assert.equal(await flag(ids.invoice).getAttribute('class'),'due-soon','due today is amber');
- assert.equal(await flag(ids.tax).getAttribute('class'),'due-overdue','past due is red');
- assert.equal(await flag(ids.done).count(),0,'finished Todos show no flag');
- assert.equal(await flag(ids.plain).count(),0);
- assert.equal(await flag(ids.report).getAttribute('data-tip'),'Due 04/12/2026');
- assert.equal(await flag(ids.tax).getAttribute('data-tip'),'Overdue\nDue 25/11/2026');
- const sizes=await page.locator(`#tree .row[data-id="${ids.report}"] .outlineNavigation`).evaluate(n=>[...n.children].map(c=>{const s=c.querySelector('svg');return [c.tagName,Math.round(c.getBoundingClientRect().width),s?Math.round(s.getBoundingClientRect().width):null,s?.getAttribute('stroke-width')||null]}));
- assert.deepEqual(sizes.map(s=>s[0]),['BUTTON','SPAN','BUTTON'],'flag, empty clock column, calendar');
- assert.equal(sizes[0][1],sizes[2][1]);assert.equal(sizes[0][2],sizes[2][2]);assert.equal(sizes[0][3],sizes[2][3]);
- const color=(id,kind)=>page.locator(`#tree .row[data-id="${id}"] [data-outline-navigation="${kind}"]`).evaluate(b=>getComputedStyle(b).color);
- assert.notEqual(await color(ids.tax,'due'),await color(ids.report,'due'));
- assert.notEqual(await color(ids.invoice,'due'),await color(ids.report,'due'));
- assert.notEqual(await color(ids.invoice,'due'),await color(ids.tax,'due'));
+ // Outline (calm rows): one date per row. A passed Due date wins (red ⚑), then the next Scheduled date, then a
+ // coming Due date (amber today or tomorrow); the other dates are in the tooltip.
+ const when=id=>page.locator(`#tree .row[data-id="${id}"] .outlineWhen`);
+ assert.equal(await page.locator(`#tree .row[data-id="${ids.report}"] .outlineWhen`).getAttribute('data-outline-navigation'),'calendar');
+ assert.equal((await when(ids.report).innerText()).trim(),'Today','the next Scheduled day');
+ assert.match(await when(ids.report).getAttribute('data-tip'),/Scheduled: 30\/11\/2026, 01\/12\/2026\nDue: 04\/12\/2026/);
+ assert.equal((await when(ids.invoice).innerText()).trim(),'⚑ Today');
+ assert.match(await flag(ids.invoice).getAttribute('class'),/due-soon/,'due today is amber');
+ assert.equal((await when(ids.tax).innerText()).trim(),'⚑ 25 Nov');
+ assert.match(await flag(ids.tax).getAttribute('class'),/due-overdue/,'past due is red');
+ assert.equal(await flag(ids.tax).getAttribute('data-tip'),'Due: 25/11/2026 · overdue');
+ assert.equal((await when(ids.later).innerText()).trim(),'⚑ Fri');
+ assert.equal(await when(ids.done).count(),0,'finished Todos show no due date');
+ assert.equal(await when(ids.plain).count(),0);
+ const color=id=>when(id).evaluate(b=>getComputedStyle(b).color);
+ assert.notEqual(await color(ids.tax),await color(ids.report));
+ assert.notEqual(await color(ids.invoice),await color(ids.report));
+ assert.notEqual(await color(ids.invoice),await color(ids.tax));
  console.log('PASS Outline flag, colours, tooltip and columns');
 
  // Calendar: the Due strip under the days, items as ordinary Todos, at most three a day.
@@ -87,10 +90,11 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.equal(await dueChip(ids.report,'2026-12-04').getAttribute('aria-pressed'),'true');
  await dueChip(ids.report,'2026-12-04').click();
  assert.equal(await page.locator('.chip.due-related').count(),0);
- // The Outline flag opens the due day in the Calendar with the item highlighted.
+ // The Outline's ⚑ date opens the due day in the Calendar with the item highlighted.
  await evalp(()=>{setView('outline');render()});
- await flag(ids.report).click();
- await page.waitForFunction(id=>dueSelection===id&&document.querySelectorAll('.chip.due-related').length===2,ids.report);
+ // (A Todo whose row shows its Due date: with a Scheduled date the row shows that, and opens the Calendar.)
+ await flag(ids.invoice).click();
+ await page.waitForFunction(id=>dueSelection===id&&calendarSelectionDate==='2026-11-30',ids.invoice);
  // Escape clears the highlight, as it does for a Milestone.
  await page.keyboard.press('Escape');
  assert.equal(await evalp(()=>dueSelection),null);assert.equal(await page.locator('.chip.due-related').count(),0);

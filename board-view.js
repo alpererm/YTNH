@@ -46,16 +46,18 @@ function boardValueText(f,v){
 }
 
 // ---- Which board ----
-// The items shown as cards: the children, with the items under a heading in place of the heading.
+// The items shown as cards: the children, with the items under a heading in place of the heading (a heading's
+// own board shows its section).
 function boardItemsFor(id){
  const out=[];
  for(const x of childrenOf(db,id||null)){if(x.heading)out.push(...childrenOf(db,x.id).filter(c=>!c.heading));else out.push(x)}
  return out;
 }
 function boardOnItsCards(id){return !!id&&boardItemsFor(boardViewId).some(x=>x.id===id)}
-// The board an item opens: its own when it has items inside, else the one it sits on (with it as a card).
+// The board an item opens: its own when it has items inside (a heading always: its section), else the one it
+// sits on (with it as a card).
 function boardHomeOf(id){
- if(!id||childrenOf(db,id).length)return id||'';
+ if(!id||childrenOf(db,id).length||itemById(db,id)?.heading)return id||'';
  let p=itemById(db,id)?.parentId||'';
  if(p&&itemById(db,p)?.heading)p=itemById(db,p).parentId||'';
  return p;

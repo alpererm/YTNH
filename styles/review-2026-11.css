@@ -975,3 +975,16 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button.on{background:var(--yt-field);color:var(--yt-ink);box-shadow:0 1px 3px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.07)}
 :root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button.on{background:color-mix(in srgb,var(--yt-ink) 34%,var(--yt-bg));color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.5)}
 :root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody select.narrow{width:100%!important;justify-self:stretch}
+
+/* Calm rows (option A): one When date at the right of a row, and a small order sign after the title. */
+:root body .outlineNavigation button.outlineWhen{width:auto;min-width:0;padding:0 2px 0 6px;gap:4px;font-size:calc(var(--interface-size,14px)*.86);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted);opacity:.9}
+:root body .outlineNavigation button.outlineWhen:hover{color:var(--ink);opacity:1}
+:root body .outlineNavigation button.outlineWhen.whenLate{color:var(--st-overdue);opacity:1}
+:root body .outlineNavigation button.outlineWhen.whenSoon{color:var(--st-wait);opacity:1}
+:root body .outlineNavigation button.whenPlanned{width:12px;min-width:12px;padding:0;margin-left:-2px;color:var(--muted);opacity:.85}
+:root body .outlineNavigation button.whenPlanned::before{content:'';width:4px;height:4px;border-radius:50%;background:currentColor}
+:root body .outlineNavigation button.whenPlanned:hover{color:var(--accent);opacity:1}
+.outlineTitleLine .orderSigns{display:inline-flex;gap:2px;margin-left:6px;vertical-align:1px}
+:root body .outlineTitleLine .orderSign{display:inline-flex;align-items:center;height:18px;padding:0 4px;margin:0;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--muted);font-size:calc(var(--interface-size,14px)*.82);line-height:1;cursor:pointer}
+:root body .outlineTitleLine .orderSign:hover{background:var(--soft);color:var(--ink)}
+:root body .outlineTitleLine .orderSign.orderClash{color:var(--st-overdue)}

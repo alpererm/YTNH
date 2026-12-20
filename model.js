@@ -36,6 +36,8 @@ function migrateDatabase(input){
  validateDatabase(next);reconcileAllocator(next);
  // Headings became parents (12/2026): once per library, each heading takes the items below it. Saved with the next save.
  if(!next.settings?.headingParents){next.settings=next.settings||{};nestHeadingSections(next);next.settings.headingParents=true;reconcileAllocator(next);validateDatabase(next)}
+ // Items left beside a heading (Tours made before 11.18 built them so) join it, so a heading holds what shows under it.
+ else if(nestHeadingSections(next)){reconcileAllocator(next);validateDatabase(next)}
  // Schema 9 already uses current RootIDs; only the optional Targets field differs.
  if(next.schemaVersion===9){
    for(const item of next.items)item.target=null;
