@@ -2,7 +2,7 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
-## Unreleased
+## 11.18.0 — 2026-12-20
 
 - **Calmer Outline rows:** each row shows one date instead of up to three icons. It is the When date: a passed Due date (red ⚑), else the next Scheduled date (red once every Scheduled date has passed), else the Due date (⚑, amber today and tomorrow), else the next planned session. A dot after the date means a planned session is coming; click the dot for the Daily Planner, or the date for the Calendar. Hover the date to see every Planned, Scheduled and Due date, the order and the note a Todo is written in.
 - **Order shows as a small sign after the title** instead of chips: ⧗ while a Todo waits, →2 when two Todos wait for it. A click jumps to the item, or opens a list when there are several. The Order column keeps its chips.
