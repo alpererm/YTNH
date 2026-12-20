@@ -103,7 +103,7 @@ const DailyPlanner = (() => {
     fill(menu,choices,false);place(menu,x,y);stops(menu)[0]?.focus();menu.onkeydown=keys;
   }
   document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!submenu?.contains(e.target))closeMenu()},true);
-  function form(title,fields,submit){
+  function form(title,fields,submit,setup=null){
     const dialog=document.createElement('dialog');dialog.className='libraryDialog planDialog';const f=document.createElement('form');dialog.append(f);
     const h=document.createElement('h3');h.textContent=title;f.append(h);const inputs={};
     for(const [name,label,type,value,options] of fields){
@@ -117,7 +117,7 @@ const DailyPlanner = (() => {
     button('Cancel',()=>dialog.close(),actions);const ok=button('Apply',null,actions);ok.type='submit';
     f.onsubmit=e=>{e.preventDefault();const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.type==='checkbox'?v.checked:v.value]));try{submit(values);dialog.close()}catch(err){toast(err.message)}};
     dialog.onclose=()=>dialog.remove();dialog.onkeydown=e=>e.stopPropagation();document.body.append(dialog);dialog.showModal();
-    queueMicrotask(()=>dialog.querySelectorAll('input[type=date]').forEach(dayFirstField));return inputs;
+    queueMicrotask(()=>dialog.querySelectorAll('input[type=date]').forEach(dayFirstField));setup?.(inputs,f);return inputs;
   }
   function mutate(fn){checkpoint();fn();db.updatedAt=now();markDirty();render();paint()}
   function selectDay(ds,sync=true){
@@ -189,11 +189,23 @@ const DailyPlanner = (() => {
     if(!dates.length){dates.push(item.recurrence.startDate)}
     form('Plan Todo occurrence',[['day','Occurrence','select',dates[0],dates.map(d=>[d,displayDay(d)])]],v=>save(v.day));
   }
+  // The Create dialog's title works like Quick Open's: lists for ^ < > @ and #, and the preview line below it.
+  let createField=null;
+  function planCreateField(field,f,type,day,start){
+    field.dataset.captureText='1';bindTagAutocomplete(field);bindDateAutocomplete(field);
+    const pv=makeMarkPreview();pv.classList.add('planPreview');field.closest('label').after(pv);
+    const at=String(Math.floor(start/60)).padStart(2,'0')+':'+String(start%60).padStart(2,'0');
+    const paint=()=>{if(!field.value.trim()){pv.innerHTML='';pv.hidden=true;return}pv.hidden=false;pv.innerHTML=planPreview(field.value,type,capturePicksOf(field),{key:'↵',extra:['planned '+displayDay(day)+' '+at]}).html};
+    field.addEventListener('input',paint);paint();
+  }
   function createMenu(e,start){
     closeMenu();selectSlotAt(start,e.clientY);selectedKey=null;pane.querySelector('.planSelected')?.classList.remove('planSelected');paintSlot();
     popup(e.clientX,e.clientY,[
       ['Select Note or Todo',()=>chooseReference(false,i=>add(i,start),{title:'Plan a work session'})],
-      ...['Note','Todo'].map(type=>['Create '+type,()=>form('Create '+type,[['title','Title','text','']],v=>{if(!v.title.trim())throw Error('Enter a title.');let id;mutate(()=>{const i=createItem(db,type);id=i.id;i.title=v.title.trim();M.session(db,i,date,start,15,null)});if(zoomRootItem()){branchZoomRoot=branchZoomLocation=null;branchZoomHistory=[];branchZoomCollapsed=false}if($('search').value)closeOutlineSearch(false);revealOutlineItem(id,{focus:true})})]),
+      ...['Note','Todo'].map(type=>['Create '+type,()=>form('Create '+type,[['title','Title','text','']],v=>{if(!v.title.trim())throw Error('Enter a title.');
+        // The title reads the same marks as Quick Open (^ < > @ ! #); the preview under it shows the result.
+        const plan=parseCaptureTitle(v.title,type,capturePicksOf(createField));if(!plan.title)throw Error('Enter a title.');let id;
+        mutate(()=>{const i=createItem(db,type);id=i.id;i.title=plan.title;applyCapturePlan(i,plan);M.session(db,i,date,start,15,null)});if(zoomRootItem()){branchZoomRoot=branchZoomLocation=null;branchZoomHistory=[];branchZoomCollapsed=false}if($('search').value)closeOutlineSearch(false);revealOutlineItem(id,{focus:true})},(inputs,f)=>{createField=inputs.title;planCreateField(inputs.title,f,type,date,start)})]),
       ['Create meeting',()=>DailyMeetingEditor.create(date,start)]
     ]);
   }

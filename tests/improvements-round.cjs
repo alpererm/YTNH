@@ -18,10 +18,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await ev(()=>{focusPane('outline');focusOutlineItem(ids.a)});await page.keyboard.press(M+'+KeyN');await page.waitForTimeout(200);
  await page.keyboard.type('Kept note');await page.keyboard.press('Escape');
  assert.equal(await ev(()=>db.items.at(-1).title),'Kept note','a typed title is kept');
- // #49: links read as plain coloured text without a box or icon.
+ // #49: links read as plain coloured text without a box; only a link to a Todo shows its status box (12/2026).
  await ev(()=>openSelectedInFullEditor(ids.a));
- const link=await page.locator('#richEditor .mdref').evaluate(e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,border:s.borderTopWidth,padding:s.paddingLeft,icon:getComputedStyle(e.querySelector('.itemMarker')).display,text:e.textContent,colour:s.color,todo:getComputedStyle(document.body).getPropertyValue('--item-link').trim()}});
- assert.deepEqual([link.bg,link.border,link.padding,link.icon,link.text],['rgba(0, 0, 0, 0)','0px','0px','none','Book the venue']);
+ const link=await page.locator('#richEditor .mdref').evaluate(e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,border:s.borderTopWidth,padding:s.paddingLeft,icon:getComputedStyle(e.querySelector('.itemMarker')).display,todoTarget:itemById(db,e.dataset.refId)?.type==='Todo',text:e.textContent,colour:s.color,todo:getComputedStyle(document.body).getPropertyValue('--item-link').trim()}});
+ assert.deepEqual([link.bg,link.border,link.padding,link.icon,link.text],['rgba(0, 0, 0, 0)','0px','0px',link.todoTarget?'inline-flex':'none','Book the venue']);
  // #63: one copy row.
  await ev(()=>selectSidebarTab('details'));
  assert.deepEqual(await page.locator('#sidebar-details .detailCopyButtons').innerText().then(t=>t.replace(/\s+/g,' ').trim()),'Copy: ID Link Embed');

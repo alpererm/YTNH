@@ -104,10 +104,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.equal(await page.locator('#refSearch').inputValue(),'Buy milk @'+tomorrow.split('-').reverse().join('/')+' ');
  await page.keyboard.type('#shop');assert.equal(await page.locator('#tagSuggestions').isVisible(),true);
  await page.keyboard.press('Enter');
- await page.keyboard.type(' >>Groc');assert.equal(await page.locator('#caretPopover').isVisible(),true);
+ await page.keyboard.type(' ^Groc');assert.equal(await page.locator('#caretPopover').isVisible(),true);
  assert.equal(await page.locator('#caretPopover .caretPopoverItem').filter({hasText:'Create'}).count(),0);
  await page.keyboard.press('Enter');
- assert.match(await page.locator('#refSearch').inputValue(),/>>Groceries $/);
+ assert.match(await page.locator('#refSearch').inputValue(),/\^Groceries $/);
  await page.locator('#refResults button',{hasText:'Create Todo'}).click();
  const made=await evalp(()=>{const i=activeItems(db).find(i=>i.title==='Buy milk');return i&&{type:i.type,parent:i.parentId===gid,dates:i.scheduledDates,tags:i.explicitTags,title:i.title}});
  assert.deepEqual(made,{type:'Todo',parent:true,dates:[tomorrow],tags:['shopping'],title:'Buy milk'});

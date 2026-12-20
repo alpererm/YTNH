@@ -32,7 +32,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.ok(Math.abs(await evalp(()=>$('tree').scrollTop)-top)<30,'no jump to the selected item');
  // 4. Quick Open: >>parent, @date, !due and #tags.
  await evalp(()=>{installDatabase(createEmptyDatabase());autosaveEnabled=false;const p=createItem(db,'Note');p.title='Groceries';render();showCalendar();openQuickOpen()});
- await page.locator('#refSearch').fill('Buy milk >>groc @tomorrow !friday #shop');
+ await page.locator('#refSearch').fill('Buy milk ^groc @tomorrow !friday #shop');
  const row=page.locator('[data-create-reference="Todo"]');
  assert.match(await row.textContent(),/Create Todo: “Buy milk”under Groceries · on 10\/12\/2026 · due 11\/12\/2026 · #shop/);
  await row.click();

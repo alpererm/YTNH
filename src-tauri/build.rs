@@ -55,6 +55,7 @@ fn main() {
         "outline-view.js",
         "outline-columns.js",
         "date-suggestions.js",
+        "todo-preview.js",
         "planner-ui.js",
         "planner-meetings.js",
         "vendor/icaljs/ical.js",

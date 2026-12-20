@@ -8,6 +8,12 @@ User-visible changes to YTNH. Older entries keep their original wording; names s
 - **Quick Open, redesigned:** a larger search bar with sections. Before you type it lists the selected item, recent items, the views and common actions; typing shows items, Create Note or Todo, then matching views and commands. A footer lists the keys.
 - **Quick Open keys:** Enter and Shift+Enter open the item in the editor; Ctrl/Cmd+Alt+Left shows it in the Outline and Ctrl/Cmd+Alt+Right in the Calendar; Ctrl/Cmd+Enter marks a Todo done, or back to its earlier status, and Quick Open stays open. Tab or Right lists the item's actions (its right-click menu, with Status and Dates as lists); Esc, or Left or Backspace in an empty field, goes back.
 - **Inline Todos:** hovering one shows its due date.
+- **Order and parent while you type**, everywhere a Todo is made or its title edited (the Outline, the editor, Quick Open, inline Todos, the Daily Planner's Create dialog and new board cards): `<` picks what it comes after (it waits for that), `>` what it comes before, and `^` its parent, each from a list at the cursor, like `@` and `!`. The `<` and `>` lists show Todos, Milestones and Targets (never Notes) and offer Create Todo, Create Milestone and Create Target when nothing matches. In Quick Open a `>` as the very first character still lists commands.
+- **Inline Todos are typed between braces:** `{call the supplier}`, `w{phone call}` and so on (they were `<…>`); the closing `}` or Enter makes them. `^` chooses the parent inside them (it was `[`).
+- **See the new Todo before it is made:** a line under the title (or under an inline Todo, or a new board card) shows it as it will be: its status, its title without the marks, and what the marks do (under Delivery · after Install valves · before Hand over · Tue 12 Jan · #site). A mark that won't act is shown in red.
+- **`[[` points to an existing Todo** (it was `!<`), the same link as for any item. A link to a Todo shows its status box; click the box to mark it done.
+- **Right-click a Todo** (also an inline Todo): Comes after… and Comes before… now offer to create the Todo, Milestone or Target when it doesn't exist yet. They no longer show on Notes.
+- **Old marks are converted** the first time a library is opened: examples in `code` (as in the Tour's notes) are rewritten to `{…}`, `^` and `[[`. `>>`, `[` and `!<` no longer do anything.
 
 ## 11.18.0 — 2026-12-20
 

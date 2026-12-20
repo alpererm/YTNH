@@ -25,6 +25,16 @@ function itemSearchCodes(database,item,locations=null){
 }
 function numericCodeRoot(code){return String(code||'').match(/^(\d{3}\.\d{3})(?:\.[1-9]\d*)*$/)?.[1]||null}
 // Load the shared numeric RootID format without rewriting IDs or references.
+// 12/2026: inline Todos are typed {…} (was <…>), ^ chooses a parent (was >> and [), and [[ points to an existing
+// Todo (was !<). Inline Todos are kept in their own markup, so only text that shows the marks as examples in
+// `code` (as the Tour's notes do) still holds the old ones; it is rewritten once, when a library is first opened.
+function convertOldTitleMarks(db){
+ // The Tour's note on inline Todos, sentence by sentence.
+ const TOUR=[["Type the task between angle brackets, anywhere in a sentence:", "Type the task between braces, anywhere in a sentence:"],["> After the meeting I need to `<send the summary to the team>`.", "> After the meeting I need to `{send the summary to the team}`."],["When you type the closing `>`, the words become a **Todo**", "When you type the closing `}` (or press Enter), the words become a **Todo**"],["Inside the brackets, before typing `>`:", "Inside the braces, before typing `}`, a line below the text shows the Todo as it will be:"],["- **A date:** type `@` followed by a day: `<send the summary @tomorrow>`.", "- **A date:** type `@` followed by a day: `{send the summary @tomorrow}`."],["- **A due date:** type `!` followed by a day the same way: `<send the summary !friday>`.", "- **A due date:** type `!` followed by a day the same way: `{send the summary !friday}`."],["- **Another parent:** type `[` to choose where the Todo should live, for example under a project instead of this note. A small label below the text shows the chosen parent; click it to change it, or × to go back to this note.", "- **Another parent:** type `^` to choose where the Todo should live, for example under a project instead of this note.\n- **Order:** type `<` to pick what it comes after (it waits for that) or `>` for what comes after it. When nothing matches, the list offers to create a Todo, Milestone or Target."],["- **A status or kind:** put a letter right before `<`:", "- **A status or kind:** put a letter right before `{`:"],["  - `d<…>` Done, `w<…>` Waiting for, `h<…>` On hold, `c<…>` Cancelled", "  - `d{…}` Done, `w{…}` Waiting for, `h{…}` On hold, `c{…}` Cancelled"],["  - `t<…>` a Target for this month, `m<…>` a Milestone for this week", "  - `t{…}` a Target for this month, `m{…}` a Milestone for this week"],["Type `!<` to pick an existing Todo. It's shown in the sentence the same way, and it stays one Todo: completing it anywhere updates every place that mentions it.", "Type `[[` to pick an existing Todo, as for any link. The link shows its status box: click the box to mark it done. It stays one Todo: completing it anywhere updates every place that mentions it."],["Try: `<buy stamps @tomorrow>`, then right-click the result to mark it done.", "Try: `{buy stamps @tomorrow}`, then right-click the result to mark it done."]];
+ for(const it of db.items||[])if(typeof it.content==='string'&&it.content.includes('between angle brackets'))for(const [a,b] of TOUR)it.content=it.content.split(a).join(b);
+ const fix=code=>code.replace(/^([dwhctm]?)<([^<>`\n]+)>$/,'$1{$2}').replace(/(^|\s)>>(?=\S)/g,'$1^').replace(/!</g,'[[');
+ for(const it of db.items||[])if(typeof it.content==='string'&&it.content.includes('`')){const next=it.content.replace(/`([^`\n]+)`/g,(m,c)=>'`'+fix(c)+'`');if(next!==it.content)it.content=next}
+}
 function migrateDatabase(input){
  if(!input||input.format!=='local-notes-todos')throw new Error('This file is not a YTNH library.');
  if(![9,10,11].includes(input.schemaVersion))throw new Error('Unsupported library format. Open a YTNH library that uses data format 9, 10 or 11.');
@@ -38,6 +48,7 @@ function migrateDatabase(input){
  if(!next.settings?.headingParents){next.settings=next.settings||{};nestHeadingSections(next);next.settings.headingParents=true;reconcileAllocator(next);validateDatabase(next)}
  // Items left beside a heading (Tours made before 11.18 built them so) join it, so a heading holds what shows under it.
  else if(nestHeadingSections(next)){reconcileAllocator(next);validateDatabase(next)}
+ if(!next.settings.titleMarks){convertOldTitleMarks(next);next.settings.titleMarks=true}
  // Schema 9 already uses current RootIDs; only the optional Targets field differs.
  if(next.schemaVersion===9){
    for(const item of next.items)item.target=null;
@@ -52,7 +63,7 @@ const now=()=>new Date().toISOString();
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"id-"+Date.now()+"-"+Math.random().toString(36).slice(2);
 
 function createEmptyDatabase(){
- return {format:"local-notes-todos",schemaVersion:10,createdAt:now(),updatedAt:now(),nextRootOrdinal:1,reusableRootOrdinals:[],settings:{headingParents:true,hideWeekends:true,hideRecurring:false,groupBy:"",theme:"light"},linkAliases:{},archiveIndex:[],items:[],recurrenceSeries:[]};
+ return {format:"local-notes-todos",schemaVersion:10,createdAt:now(),updatedAt:now(),nextRootOrdinal:1,reusableRootOrdinals:[],settings:{headingParents:true,titleMarks:true,hideWeekends:true,hideRecurring:false,groupBy:"",theme:"light"},linkAliases:{},archiveIndex:[],items:[],recurrenceSeries:[]};
 }
 
 // Optional metadata extends schema 10; legacy items can omit milestone entirely.
@@ -568,7 +579,7 @@ function cleanLinkText(s){return String(s||'').replace(/[\r\n]+/g,' ').replace(/
 function referenceMarkdown(id,embed=false,text=''){const t=embed?'':cleanLinkText(text);return `${embed?'!':''}[[${refToken(id)}${t?'|'+t:''}]]`}
 function referenceLinkHTML(t,md,text=''){
  const tip=(text?`Links to “${t.title||'(untitled)'}” · `:'')+`${IS_MAC?'⌘':'Ctrl'}+click or double-click to open · right-click for more`;
- return `<span class="mdref${text?' labelledRef':''}" contenteditable="false" data-md="${esc(md)}" data-ref-id="${esc(t.id)}" aria-description="${esc(tip)}">${itemMarker(t,{passive:true})}<span class="refTitle">${esc(text||t.title)}</span></span>`;
+ return `<span class="mdref${text?' labelledRef':''}" contenteditable="false" data-md="${esc(md)}" data-ref-id="${esc(t.id)}" aria-description="${esc(tip)}">${t.type==='Todo'?itemMarker(t,{passive:true}).replace('class="itemMarker','class="itemMarker todoLinkMarker'):itemMarker(t,{passive:true})}<span class="refTitle">${esc(text||t.title)}</span></span>`;
 }
 function resolveReference(raw){
  const s=String(raw||"").trim();

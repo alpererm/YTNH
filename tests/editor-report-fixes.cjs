@@ -37,10 +37,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await setup('# Title\n---\n\n---\nx','x',0);assert.equal(await md(),'# Title\n---\n\n---\nx');
  await setup('a \\*\\*\\* b','a',0);assert.deepEqual(await reload(),['p:a *** b']);
 
- // 4: a comparison is text; a Todo still needs the wording right after "<".
+ // 4: a comparison is text; an inline Todo is typed between braces.
  await empty();const count=await page.evaluate(()=>db.items.length);
  await page.keyboard.type('if a < b and c > d ok');assert.equal(await page.evaluate(()=>db.items.length),count);assert.equal(await md(),'if a < b and c > d ok');
- await page.keyboard.type(' <call back>');assert.equal(await page.evaluate(()=>db.items.at(-1).title),'call back');
+ await page.keyboard.type(' {call back}');assert.equal(await page.evaluate(()=>db.items.at(-1).title),'call back');
 
  // 6: spaces typed at the edge of bold, italic, strikethrough or highlight stay outside the markers.
  await setup('a','a','end');await page.keyboard.press(M+'+b');await page.keyboard.type(' bold');await page.keyboard.press(M+'+b');await page.keyboard.type(' plain');

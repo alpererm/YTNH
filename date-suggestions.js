@@ -13,7 +13,7 @@ function titleCaretRect(el){
 function updateDateSuggestions(el){
  closeDateSuggestions();if(!db||editorComposing)return;const token=titleDateToken(el);if(!token)return;
  const date=parseTitleDate(token.expression),dates=token.expression===''?[today()]:date?[date]:['today','tomorrow','next monday','next friday','bugün','yarın','haftaya pazartesi','haftaya cuma'].filter(x=>foldDateText(x).startsWith(foldDateText(token.expression))).map(x=>parseTitleDate(x)).filter((d,i,a)=>d&&a.indexOf(d)===i);
- if(!dates.length)return;closeTagSuggestions();dateCompletion={...token,dates,calendar:token.expression===''};suspendTextCorrections(token.el);dateSuggestions.dataset.calView='days';dateSuggestions.setAttribute('aria-label',token.due?'Due date suggestions':'Scheduled date suggestions');dateChoice=0;dateSuggestions.replaceChildren();
+ if(!dates.length)return;closeTagSuggestions();(el.closest?.('dialog')||document.body).append(dateSuggestions);dateCompletion={...token,dates,calendar:token.expression===''};suspendTextCorrections(token.el);dateSuggestions.dataset.calView='days';dateSuggestions.setAttribute('aria-label',token.due?'Due date suggestions':'Scheduled date suggestions');dateChoice=0;dateSuggestions.replaceChildren();
  dates.forEach((d,index)=>{const b=document.createElement('button');b.type='button';b.id='dateSuggestion'+index;b.textContent=(token.expression===''?(index?'Tomorrow · ':'Today · '):token.due?'Due · ':'Schedule · ')+d.split('-').reverse().join('/');b.setAttribute('role','option');b.onmousedown=e=>e.preventDefault();b.onclick=()=>acceptDateSuggestion(index);dateSuggestions.append(b)});
  el.setAttribute('aria-controls',dateSuggestions.id);el.setAttribute('aria-expanded','true');dateSuggestions.classList.remove('hidden');const r=titleCaretRect(el);dateSuggestions.style.left=Math.max(8,Math.min(r.left,innerWidth-dateSuggestions.offsetWidth-8))+'px';dateSuggestions.style.top=Math.max(8,Math.min(r.bottom+5,innerHeight-dateSuggestions.offsetHeight-8))+'px';if(dateCompletion.calendar)renderTitleCalendar();else paintDateChoice();positionDateSuggestions(el)
 }
@@ -90,7 +90,8 @@ function acceptDateSuggestion(index=dateChoice){
  $('tree').scrollTop=scroll;el.dateRefreshing=false;el.focus({preventScroll:true});el.setSelectionRange(caret,caret);resizeDocumentTitle();rememberEditorLocation();
 }
 function bindDateAutocomplete(el){
- el.addEventListener('input',()=>{updateDateSuggestions(el);if(el!==$("richEditor"))titleParentTrigger(el)});el.addEventListener('click',()=>updateDateSuggestions(el));
+ if(el!==$("richEditor")&&!el.dataset.captureText)bindTitlePreview(el);
+ el.addEventListener('input',()=>{updateDateSuggestions(el);if(el!==$("richEditor"))titleMarkTrigger(el)});el.addEventListener('click',()=>updateDateSuggestions(el));
  el.addEventListener('keydown',e=>{if(e.isComposing)return;
  if(el.classList.contains('inlineEdit')&&el.dateScheduled&&(e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();e.stopImmediatePropagation();if(e.key.toLowerCase()==='y'||e.shiftKey)redo();else undo();return}
  if(dateCompletion?.el!==el)return;
@@ -104,12 +105,21 @@ function restoreTitleControl(el,id,position){
  if(!el.isConnected&&el.classList.contains('inlineEdit')){startInlineEdit(id);el=$('tree').querySelector('.inlineEdit')}
  if(el){el.dateRefreshing=false;el.focus({preventScroll:true});el.setSelectionRange(position,position)}return el;
 }
-// Typing >> in a title chooses the item's parent ([[ stays the link trigger in the body).
-function titleParentTrigger(el){
- const end=el.selectionStart;if(end!==el.selectionEnd||el.value.slice(end-2,end)!=='>>'||el.value[end-3]==='>'||caretPopover)return;
- if(el.dataset.captureText){closeDateSuggestions();openCaretPopover('titleParent',null,end-2,2,{input:el,trigger:'>>',capture:true,title:'Create under…'});return}
- const id=el.dataset.itemId||selected;if(!itemById(db,id))return;
- closeDateSuggestions();openCaretPopover('titleParent',null,end-2,2,{input:el,trigger:'>>',itemId:id,title:'Move under…'});
+// Title marks with a list at the cursor: ^ chooses the item's parent, < what it comes after and > what it comes
+// before ([[ stays the link trigger in the body). A mark opens its list at the start or after a space. In Quick
+// Open a ">" as the very first character lists commands instead.
+function titleParentTrigger(el){titleMarkTrigger(el)}
+function titleMarkTrigger(el){
+ const end=el.selectionStart;if(end!==el.selectionEnd||caretPopover||editorComposing)return;
+ const mark=el.value[end-1],before=el.value[end-2];
+ if(!['^','<','>'].includes(mark)||(before!==undefined&&!/\s/.test(before)))return;
+ const capture=!!el.dataset.captureText,id=capture?null:(el.dataset.itemId||selected),item=id?itemById(db,id):null;
+ if(capture&&mark==='>'&&!el.value.slice(0,end-1).trim())return;
+ if(!capture&&!item)return;
+ if(mark!=='^'&&item&&item.type!=='Todo')return;
+ closeDateSuggestions();
+ if(mark==='^'){openCaretPopover('titleParent',null,end-1,1,{input:el,trigger:'^',capture,itemId:id,title:capture?'Create under…':'Move under…'});return}
+ openCaretPopover('titleOrder',null,end-1,1,{input:el,trigger:mark,capture,itemId:id,after:mark==='<',title:mark==='<'?'Comes after…':'Comes before…'});
 }
 // Quick Open's create text: the pickers only rewrite the typed marks; the item is made when it's created.
 function acceptCaptureDate(token,index){
@@ -119,18 +129,37 @@ function acceptCaptureDate(token,index){
 function chooseCaptureParent(p,choice){
  const el=p.input;if(!el.isConnected||!choice.item)return;
  const title=String(choice.item.title||'').replace(/\s+/g,' ').trim();
- el.setRangeText('>>'+title+' ',p.start,el.selectionStart,'end');
- el.dataset.captureParent=choice.item.id;el.dataset.captureParentTitle=title;
+ el.setRangeText('^'+title+' ',p.start,el.selectionStart,'end');rememberCapturePick(el,{id:choice.item.id,title});
  el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));
 }
-// Chosen from the >> menu: move the item, and take ">>" and the search text out of its title.
+function chooseCaptureOrder(p,choice){
+ const el=p.input;if(!el.isConnected)return;
+ const title=String(choice.item?choice.item.title:choice.title||'').replace(/\s+/g,' ').trim();if(!title)return;
+ el.setRangeText(p.trigger+title+' ',p.start,el.selectionStart,'end');
+ rememberCapturePick(el,choice.item?{id:choice.item.id,title}:{create:choice.create,title});
+ el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));
+}
+// Chosen from the < or > list while a title is typed: link at once (one Undo step, a new item made first when
+// a Create row was chosen) and take the mark and its search text out of the title.
+function chooseTitleOrder(p,choice){
+ const el=p.input,id=p.itemId,item=itemById(db,id);if(!item||!el.isConnected)return;
+ const caret=el.selectionStart,title=el.value.slice(0,p.start)+el.value.slice(caret);
+ el.dateRefreshing=true;checkpoint();resetEditorHistoryGroup();
+ const other=choice.item||makeOrderItem(choice.title,choice.create,item.parentId);
+ const ok=p.after?orderLinkRaw(other.id,id):orderLinkRaw(id,other.id);
+ item.title=title;el.value=title;touch(db,item);
+ if(ok)noteTitleMarkChange(el,(p.after?'after ':'before ')+(choice.item?'':'new '+(choice.create||'Todo')+' ')+'“'+(other.title||'(untitled)')+'”');
+ revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
+ queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start);if(live)updateTitlePreview(live)});
+}
+// Chosen from the ^ list: move the item, and take "^" and the search text out of its title.
 function chooseTitleParent(p,choice){
  const el=p.input,id=p.itemId,item=itemById(db,id);if(!item||!el.isConnected)return;
  const caret=el.selectionStart,value=el.value,title=value.slice(0,p.start)+value.slice(caret);
  el.dateRefreshing=true;checkpoint();resetEditorHistoryGroup();
  let target=choice.item;
- if(choice.create){try{target=createItem(db,choice.create);placeNewItemFirst(db,target);target.title=choice.label.replace(/^Create (Note|Todo): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
+ if(choice.create){try{target=createItem(db,choice.create);placeNewItemFirst(db,target);target.title=choice.title||choice.label.replace(/^Create (Note|Todo): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
  try{const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,id,target.id);rememberChangedCodes(codes)}catch(error){toast(error.message);el.dateRefreshing=false;return}
- item.title=title;el.value=title;touch(db,item);revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
- queueMicrotask(()=>restoreTitleControl(el,id,p.start));
+ item.title=title;el.value=title;touch(db,item);noteTitleMarkChange(el,'under '+(target.title||'(untitled)'));revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
+ queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start);if(live)updateTitlePreview(live)});
 }

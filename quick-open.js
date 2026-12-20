@@ -84,7 +84,7 @@ const QuickOpen=(()=>{
    out.push(...recentItems().map(i=>itemRow(i,'Recent')),...viewRows(),...homeActionRows());
    return out;
  }
- function capturePick(){const s=input();return s?.dataset.captureParent?{id:s.dataset.captureParent,title:s.dataset.captureParentTitle}:null}
+ function capturePick(){return capturePicksOf(input())}
  function searchRows(raw){
    if(raw.trimStart().startsWith('>'))return commandRows(raw.trimStart().slice(1));
    const q=raw.trim().toLowerCase();if(!q)return homeRows();
