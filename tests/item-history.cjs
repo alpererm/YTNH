@@ -13,7 +13,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
      {backup:'b3',savedAt:Date.UTC(2026,10,23,10),title:'Plan',content:'Current text',status:'Todo',archived:false},
      {backup:'b2',savedAt:Date.UTC(2026,10,22,9),title:'Plan draft',content:'Older text',status:'Todo',archived:false},
      {backup:'b1',savedAt:Date.UTC(2026,10,20,9),title:'First idea',content:'First text',status:'Todo',archived:false}]:[]}};
-   render();edit(n.id);selectSidebarTab('details');return n.id});
+   render();edit(n.id);openItemDetails();return n.id});
   await page.click(`[data-item-history="${id}"]`);
   await page.waitForSelector('.historyList');
   assert.equal(await page.locator('.historyList [data-version]').count(),2,'the copy identical to now is hidden');

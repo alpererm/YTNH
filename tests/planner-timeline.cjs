@@ -56,7 +56,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    assert.equal(await page.locator('#dailyPlanner [data-act=settings],#dailyPlanner [data-act=now]').count(),0);
  }
  await page.getByRole('separator',{name:'Resize Daily Planner'}).focus();await page.keyboard.press('ArrowLeft');
- assert(await page.evaluate(()=>Number(localStorage.getItem('ytnh-planner-width'))>0));
+ assert(await page.evaluate(()=>Number(localStorage.getItem('ytnh-right-panel-width'))>0));
  console.log('PASS Outline/Calendar drop payloads, move and resize gestures, calendar date sync, themes and width preference');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -39,6 +39,8 @@ jobs:
           cache-on-failure: true
       - name: SQLite and portable-master tests
         run: cargo test --locked --manifest-path crates/library/Cargo.toml
+      - name: Browser version library files match the desktop's
+        run: node tests/ytnh-core-rust.cjs
       - name: Native storage tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --features inline-images-preview
   dependency-audit:

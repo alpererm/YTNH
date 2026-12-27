@@ -79,7 +79,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // Daily Planner: click reveals, the marker still toggles.
  await page.evaluate(()=>{selected=null;itemById(db,ids.parent).collapsed=true;renderTree();DailyPlanner.open();DailyPlanner.selectDay('2026-11-10')});
- await page.locator('.planGrid').focus();await page.keyboard.press('Enter');await page.getByRole('menuitem',{name:'Select Note or Todo'}).click();
+ await page.locator('.planGrid').focus();await page.keyboard.press('Enter');await page.getByRole('menuitem',{name:'Select Note or Task'}).click();
  await page.locator('#refSearch').fill('Call supplier');await page.keyboard.press('Enter');
  await page.locator('.planBlock .planTitle').first().click();
  assert.deepEqual(await page.evaluate(()=>[selected===ids.todo,itemById(db,ids.parent).collapsed,itemById(db,ids.todo).status]),[true,false,'Todo']);
@@ -97,7 +97,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // Middle-click on a marker cancels through the normal path in every view; a repeating Todo cancels one occurrence only.
  await page.evaluate(()=>{closeRightEditor?.();setView('calendar');calendarMode='weeks';
    const r=createItem(db,'Todo');r.title='Daily standup';const d0=today(),add=n=>{const d=new Date(d0+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)};r.recurrence={frequency:'daily',interval:1,startDate:d0};db.settings.hideWeekends=false; /* today may be a weekend day */ids.r=r.id;ids.d1=add(1);ids.d2=add(2);weekAnchor=new Date(d0+'T12:00:00');
-   const o=createItem(db,'Todo');o.title='Outline todo';ids.o=o.id;render();showCalendar();renderCalendar()});
+   const o=createItem(db,'Todo');o.title='Outline task';ids.o=o.id;render();showCalendar();renderCalendar()});
  // #55: a middle-click on a marker no longer cancels anything.
  await page.locator(`#tree [data-marker-id="${await page.evaluate(()=>ids.o)}"]`).click({button:'middle'});
  assert.equal(await status(await page.evaluate(()=>ids.o)),'Todo');
@@ -153,6 +153,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.locator('#richEditor .mdref').click({modifiers:[mod]});
  assert.deepEqual(await page.evaluate(()=>[selected===ids.lt,itemById(db,ids.parent).collapsed]),[true,false]);
  await page.evaluate(()=>{itemById(db,ids.parent).collapsed=true;renderTree();if(!$('editorSidebar')||$('editorSidebar').classList.contains('hidden'))toggleEditorSidebar?.()});
+ await page.locator('#editorHistory summary').click();
  const back=page.locator(`[data-backlink-id="${await page.evaluate(()=>ids.a)}"]`).first();
  assert.equal(await back.count(),1,'backlink listed');await page.focus('#richEditor');await back.click();
  assert.deepEqual(await page.evaluate(()=>[selected===ids.a,editorDisplayedId===ids.a]),[true,true]);

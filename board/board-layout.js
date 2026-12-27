@@ -186,6 +186,10 @@ const BoardLayout = (() => {
     return t;
   }
 
+  // folding.open(prop): the empty columns to keep open (a Set), or null: nothing folds. YTNH sets it, so a column
+  // without cards is a narrow strip there; a card in it (or stretched over it) opens it.
+  // folding.keep(prop, key): empty rows that stay open all the same (YTNH: this week and the next).
+  const folding = { open: null, keep: null }, FOLD_W = 34, FOLD_H = 28;
   function compute(doc, view, extraCols = new Map(), depth = 0, forceFrame = new Set()) {
     const xp = Q.axisProp(doc, view.x), yp = Q.axisProp(doc, view.y);
     // #154: columns and rows hidden one by one (header menu); cards only in hidden ones are not shown.
@@ -500,10 +504,22 @@ const BoardLayout = (() => {
     const left = yp ? hdr.rowAxisW + hdr.rowHeadW : 0;
     const top = xp ? hdr.colAxisH + hdr.colHeadH : 0;
     const cols = [], rows = [], boxes = new Map(), cards = new Map();
+    const open = xp && folding.open?.(xp), used = new Set();
+    if (open) for (const c of visible) for (const [a, b] of Q.cardRuns(xp, c, xKeys)) for (let i = a; i <= b; i++) used.add(i);
     let x = left;
-    xKeys.forEach((key, xi) => { const w = PAD * 2 + k[xi] * CW + (k[xi] - 1) * GAP; cols.push({ key, x, w, cells: k[xi] }); x += w; });
+    xKeys.forEach((key, xi) => {
+      const empty = !!open && used.size > 0 && !used.has(xi), folded = empty && !open.has(key);
+      const w = folded ? FOLD_W : PAD * 2 + k[xi] * CW + (k[xi] - 1) * GAP;
+      cols.push({ key, x, w, cells: k[xi], count: used.size ? visible.filter(c => Q.cardRuns(xp, c, xKeys).some(([a, b]) => xi >= a && xi <= b)).length : 0, ...(empty ? { empty, folded } : {}) }); x += w;
+    });
     let y = top;
-    yKeys.forEach((key, yi) => { const h = PAD * 2 + nRows[yi] * CH + (nRows[yi] - 1) * GAP + totalRoom; rows.push({ key, y, h, cells: nRows[yi] }); y += h; });
+    const openY = yp && folding.open?.(yp), usedY = new Set();
+    if (openY) for (const c of visible) for (const [a, b] of Q.cardRuns(yp, c, yKeys)) for (let i = a; i <= b; i++) usedY.add(i);
+    yKeys.forEach((key, yi) => {
+      const empty = !!openY && usedY.size > 0 && !usedY.has(yi) && !folding.keep?.(yp, key), folded = empty && !openY.has(key);
+      const h = folded ? FOLD_H : PAD * 2 + nRows[yi] * CH + (nRows[yi] - 1) * GAP + totalRoom;
+      rows.push({ key, y, h, cells: nRows[yi], ...(empty ? { empty, folded } : {}) }); y += h;
+    });
     // Cell positions on the board.
     const cellX = (xi, c) => cols[xi].x + PAD + c * SW;
     const cellY = (yi, r) => rows[yi].y + PAD + r * SH;
@@ -638,6 +654,6 @@ const BoardLayout = (() => {
 
   // The remembered-spot signature of a stretched card's range: its first and last box.
   const spanSig = (layout, sp) => boxKey(layout.xKeys[sp.x0], layout.yKeys[sp.y0]) + '|' + boxKey(layout.xKeys[sp.x1], layout.yKeys[sp.y1]);
-  return { G, PIC_ROOM, FONTS, fonts, cardShow, cardColor, valueLines, noteLines, NOTE_LINES, NOTE_ALL, LINES, LINE_STYLES, LINE_CONTRAST, gridLines, cardHeight, titleLines, shownLabels, titleShown, valueText, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
+  return { G, PIC_ROOM, FONTS, fonts, cardShow, cardColor, valueLines, noteLines, NOTE_LINES, NOTE_ALL, LINES, LINE_STYLES, LINE_CONTRAST, gridLines, cardHeight, titleLines, shownLabels, titleShown, valueText, folding, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
 })();
 if (typeof module !== 'undefined') module.exports = BoardLayout;

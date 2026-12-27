@@ -1,21 +1,21 @@
 "use strict";
 // Calm pass (docs/design/calm.md). Loaded after the main script; it wraps a few render functions and
 // changes no data model. Two parts:
-//  1. Properties show only what is set. Status, Scheduled and Due always show; unset Tags, Repeat and
-//     Plan as hide behind "+ Add property"; Backlinks hide when there are none.
+//  1. Properties show only what is set. Status, Scheduled, Due and Tags always show; an unset
+//     Repeat hides behind "+ Add property"; Backlinks hide when there are none.
 //  7. Rows slide to their new place after a move (FLIP), unless motion is off.
 (()=>{
 const motionOff=()=>document.documentElement.classList.contains('no-motion')||matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- 1. Properties ----
 const PROPERTIES=[
- {key:'tags',label:'Tags',hint:'#',box:()=>$('tagField')?.closest('.editorOptionBlock'),isSet:i=>(i.explicitTags||[]).length>0||!!$('inheritedTagInfo')?.textContent.trim()},
+ {key:'tags',label:'Tags',always:true,box:()=>$('tagField')?.closest('.editorOptionBlock'),isSet:i=>(i.explicitTags||[]).length>0||!!$('inheritedTagInfo')?.textContent.trim()},
  {key:'repeat',label:'Repeat',box:()=>$('recurrenceBox'),isSet:i=>!!i.recurrence?.frequency},
- {key:'plan',label:'Plan as Milestone or Target',box:()=>$('planBox'),isSet:()=>!!$('planKind')?.value},
 ];
 let revealedFor=null;const revealed=new Set();
 function applicable(box){return box&&!box.classList.contains('hidden')}
 function calmProperties(){
+ if(editorIsOpen()&&$('planInfo')){const open=itemById(db,editorDisplayedId||selected);if(open)paintPlanInfo(open)}
  const item=editorIsOpen()?itemById(db,editorDisplayedId||selected):null;if(!item||!$('todoMeta'))return;
  if(revealedFor!==item.id){revealedFor=item.id;revealed.clear();closeAddMenu()}
  const missing=[];
@@ -23,9 +23,11 @@ function calmProperties(){
    const box=p.box();if(!box)continue;
    box.classList.remove('calmUnset');
    if(!applicable(box))continue;
-   const shown=p.isSet(item)||revealed.has(p.key)||box.contains(document.activeElement);
+   const shown=p.always||p.isSet(item)||revealed.has(p.key)||box.contains(document.activeElement);
    box.classList.toggle('calmUnset',!shown);if(!shown)missing.push(p);
  }
+ // Scheduled and Due both empty: side by side on one line.
+ const dates=$('todoMeta').closest('.editorPropertyRow');dates.classList.toggle('datesEmpty',canHaveDueDate(item)&&!item.dueDate&&!(item.scheduledDates||[]).length);
  const back=$('backlinksBox');if(back)back.classList.toggle('calmUnset',($('backlinksCount')?.textContent.trim()||'0')==='0');
  renderAddProperty(missing);
 }

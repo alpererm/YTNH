@@ -1,4 +1,4 @@
-// Files pane right-click: Show in note, Open, Rename… (asking whether to rename in the note too), Remove from
+// Files pane right-click: Show in note, Open, Rename… (always asks: in the note too, or for a linked file, before changing its link), Remove from
 // Files list (the note is unchanged; "Show n hidden" brings it back) and Delete… / Remove link….
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const assert=require('node:assert/strict');
 (async()=>{
@@ -41,7 +41,13 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  // A link to a computer file: Rename changes only the link text; Remove link… removes the link.
  await card('Plan').locator('.fileLink').click({button:'right'});
  assert.equal(await menu().getByRole('menuitem',{name:'Remove link…'}).count(),1);
- await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill('Floor plan');await page.keyboard.press('Enter');await page.waitForTimeout(50);
+ await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill('Floor plan');await page.keyboard.press('Enter');
+ // It asks first, since the note changes; Cancel leaves the link as it was.
+ await page.locator('dialog[open]',{hasText:'The link in the note will read “Floor plan”'}).waitFor();
+ await choose('Cancel');await page.waitForTimeout(50);
+ assert.equal(await content(),'See and [Plan](file:///Users/me/Plan.pdf) here.');
+ await card('Plan').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill('Floor plan');await page.keyboard.press('Enter');
+ await choose('Rename in Note');await page.waitForTimeout(50);
  assert.equal(await content(),'See and [Floor plan](file:///Users/me/Plan.pdf) here.');
  await card('Floor plan').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Remove link…'}).click();await choose('Remove Link');
  assert.equal(await content(),'See and here.');

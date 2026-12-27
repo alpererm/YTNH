@@ -23,7 +23,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   late.precedes=[waits.id,sameDay.id];b1.precedes=[ex.id];b2.precedes=[ex.id];ex.precedes=[next.id];
   PlannerModel.session(db,ex,'2027-01-10',600,30);
   orderInvalidate();
-  const ch2=db.items.find(i=>i.title==='2 · Organise a project');for(const c of db.items.filter(i=>!i.parentId))c.collapsed=c.id!==ch2.id;
+  const ch2=db.items.find(i=>i.title==='2 · Organise your work');for(const c of db.items.filter(i=>!i.parentId))c.collapsed=c.id!==ch2.id;
   render();
   return {h:h.id,ch2:ch2.id,late:late.id,waits:waits.id,ex:ex.id,next:next.id,soon:soon.id,pastSched:pastSched.id,sameDay:sameDay.id,b1:b1.id};
  });
@@ -37,7 +37,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal((await when(ids.ex).innerText()).trim(),'10 Jan','the next Scheduled day');
  assert.equal(await row(ids.ex).locator('.whenPlanned[data-outline-navigation=clock]').count(),1,'a dot for the planned session, a button to the Daily Planner');
  const tip=await when(ids.ex).getAttribute('data-tip');
- for(const part of ['Planned: 10/01/2027 · 10:00–10:30','Scheduled: 10/01/2027, 11/01/2027, 14/01/2027','Due: 20/01/2027','Comes after: Before one, Before two','Then: Next'])assert.ok(tip.includes(part),'tooltip has '+part+': '+tip);
+ for(const part of ['Planned: 10/01/2027 · 10:00–10:30','Scheduled: 10/01/2027, 11/01/2027, 14/01/2027','Due: 20/01/2027','Before this: Before one, Before two','After this: Next'])assert.ok(tip.includes(part),'tooltip has '+part+': '+tip);
  // Late: a passed Due date wins and is red; a past Scheduled date is red too; Due tomorrow is amber.
  assert.equal((await when(ids.late).innerText()).trim(),'⚑ 12 Oct');
  assert.match(await when(ids.late).getAttribute('class'),/whenLate/);
@@ -56,8 +56,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await signs(ids.waits),['⚠']);
  assert.deepEqual(await signs(ids.sameDay),['⚠']);
  assert.match(await row(ids.sameDay).locator('.orderSign').getAttribute('data-tip'),/held up: Late one was due 12\/10\/2026/);
- // One item: a click selects it. Several: the list opens.
+ // A click opens the list, also for one item; choosing one selects it.
  await row(ids.waits).locator('.orderSign').click();
+ await page.locator('.orderMenu [data-order-pick]').click();
  assert.equal(await page.evaluate(()=>selected),ids.late);
  await row(ids.ex).locator('.orderSign.orderBefore').click();
  assert.deepEqual(await page.locator('.orderMenu [data-order-pick]').allInnerTexts().then(t=>t.map(s=>s.trim())),['Before one','Before two']);
@@ -78,10 +79,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const board=await page.evaluate(async h=>{selected=h;boardViewId=null;enterBoardView();calendarMode='board';showCalendar();setView('calendar');await new Promise(r=>setTimeout(r,400));
   return {id:boardViewId,text:document.getElementById('calendarBody').innerText.replace(/\s+/g,' ')}},ids.h);
  assert.equal(board.id,ids.h);
- assert.match(board.text,/Top › 2 · Organise a project › Delivery/);
+ assert.match(board.text,/Top › 2 · Organise your work › Delivery/);
  assert.ok(board.text.includes('Example')&&!board.text.includes('Click the arrow beside'),'only the Delivery section');
  // An empty heading opens its own (empty) board too.
- assert.equal(await page.evaluate(()=>{const p=db.items.find(i=>i.title==='2 · Organise a project'),e=createItem(db,'Note',p.id);e.heading=true;e.title='Empty';return boardHomeOf(e.id)===e.id}),true);
+ assert.equal(await page.evaluate(()=>{const p=db.items.find(i=>i.title==='2 · Organise your work'),e=createItem(db,'Note',p.id);e.heading=true;e.title='Empty';return boardHomeOf(e.id)===e.id}),true);
 
  // A Tour made before 11.18 had its items beside its headings: on load they move into the heading.
  const repaired=await page.evaluate(()=>{
@@ -92,7 +93,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const m=migrateDatabase(d),hh=m.items.find(i=>i.title==='Delivery');
   return m.items.filter(i=>i.parentId===hh.id).map(i=>i.title.slice(0,12));
  });
- assert.deepEqual(repaired,['Select a Tod','Open the sid']);
+ assert.deepEqual(repaired,['Select a Tas','Open the rig']);
  // The Tour itself builds its sections inside the headings.
  assert.equal(await page.evaluate(()=>{const d=createEmptyDatabase();YTNHTour.build(d);const p=d.items.find(i=>i.title==='Preparation');return d.items.filter(i=>i.parentId===p.id).length}),3);
 

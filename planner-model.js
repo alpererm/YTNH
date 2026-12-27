@@ -110,7 +110,7 @@ const PlannerModel = (() => {
   }
   function repeat(database,key) {
     const plan=state(database),s=plan.sessions[key],item=itemById(database,s.item);
-    if(!isRecurringTodo(item)||!s.occurrence)throw new Error('Choose a Todo occurrence first.');
+    if(!isRecurringTodo(item)||!s.occurrence)throw new Error('Choose a Task occurrence first.');
     const origin=s.occurrence;
     plan.rules[key]={item:item.id, versions:[], exceptions:{}};
     revise(plan.rules[key],origin,{recurrence:item.recurrence,start:s.start,duration:s.duration,offset:daysBetween(origin,s.date),enabled:true});

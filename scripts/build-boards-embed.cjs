@@ -86,42 +86,83 @@ ${code}
 { const o0 = openInPane; openInPane = function (id, opts = {}) { if (host.openCard && !opts.notes) { selected = new Set([id]); clearArrowSel(); renderSelection(); return host.openCard(id); } return o0(id, opts); }; }
 // The host hears which cards are selected.
 { const s0 = renderSelection; let last = ''; renderSelection = function (...a) { const r = s0.apply(this, a); const now = [...selected].join(' '); if (now !== last) { last = now; try { host.selected?.([...selected]); } catch (e) { console.error(e); } } return r; }; }
-// The side panel with the host's tabs (host.panel): Board (the view's settings), Card (the host's own card editor
-// for one card, Boards' for several) and Arrows (arrow types in this view, or the selected arrows). Selecting
-// a card shows Card, an arrow Arrows; otherwise the tab stays as it was left. Parts the host leaves out:
-// host.panel.omit (Totals, Tidy, lines, calculations).
-let hostTab = null, hostLastSel = '';
+// The side panel is about what is selected (host.panel): the host's tabs and content for one card, Boards' editor
+// for several cards, and the arrow editor for selected arrows. How the view looks (Layout, Cards, Text, Arrows) is
+// under Display, a menu beside the view's name; it stays open until a press outside or Esc. Parts the host leaves
+// out: host.panel.omit (Totals, Tidy, lines, calculations).
 { const p0 = renderPane; renderPane = function () { return host.panel ? hostPane() : p0(); }; }
 function hostPane() {
   const P = host.panel, sel = [...selected].map(id => M.card(doc, id)).filter(Boolean), arrows = selectedArrows();
-  const now = arrows.length ? 'a:' + arrows.map(k => k.id).sort().join(',') : sel.map(c => c.id).sort().join(',');
-  if (now !== hostLastSel) { if (arrows.length) hostTab = 'arrows'; else if (sel.length) hostTab = 'card'; hostLastSel = now; }
-  const tab = hostTab || P.tab?.() || 'card';
-  const pick = k => { hostTab = k; P.setTab?.(k); renderPane(); };
   const tabs = $('paneTabs'), keep = [...tabs.querySelectorAll('[data-tab=notes],[data-tab=files],[data-tab=selected]')];
-  const btn = (k, label, count) => h('button', { role: 'tab', 'data-host-tab': k, class: tab === k ? 'on' : '', 'aria-selected': String(tab === k), onclick: () => pick(k) },
-    h('span', { class: 'tablabel' }, label), count > 1 ? h('span', { class: 'badge' }, String(count)) : null);
-  tabs.replaceChildren(btn('board', 'Board'), btn('card', sel.length > 1 ? 'Cards' : 'Card', sel.length), btn('arrows', 'Arrows', arrows.length),
-    ...(P.close ? [h('button', { class: 'host-close', 'aria-label': 'Close the side panel', title: 'Close', onclick: () => { togglePane(); P.closed?.(); } }, '✕')] : []), ...keep);
+  const title = arrows.length > 1 ? arrows.length + ' arrows' : arrows.length ? 'Arrow' : sel.length > 1 ? sel.length + ' cards' : '';
+  const tab = P.tab();
+  tabs.replaceChildren(...(title ? [h('span', { class: 'host-title' }, title)] : P.tabs().map(t => h('button', { role: 'tab', 'data-host-tab': t.key, class: tab === t.key ? 'on' : '', 'aria-selected': String(tab === t.key), onclick: () => P.setTab(t.key) },
+    h('span', { class: 'tablabel' }, t.label)))), ...keep);
   renderViewButton();
-  const omit = P.omit || [];
-  let content;
-  if (tab === 'board') content = settings({ segments: ['layout', 'cards', 'text'], omit }).board;
-  else if (tab === 'arrows') content = arrows.length > 1 ? arrowsEditor(arrows) : arrows.length ? arrowEditor(arrows[0])
-    : [h('div', { class: 'segbody', 'data-seg': 'arrows' }, h('div', { class: 'subhead' }, h('span', {}, 'In this view')), ...arrowsSection(view(), { omit }),
-      h('p', { class: 'small muted hint' }, 'Select an arrow to change its type, text or sides.'))];
-  else content = sel.length > 1 || !P.card ? cardEditor(sel) : [P.card(sel[0]?.id || null)];
+  const content = arrows.length > 1 ? arrowsEditor(arrows) : arrows.length ? arrowEditor(arrows[0]) : sel.length > 1 ? cardEditor(sel) : [P.card(sel[0]?.id || null)];
   $('paneBody').replaceChildren(...[traceNotice(), ...content].filter(Boolean));
   for (const ta of $('paneBody').querySelectorAll('.titlebox')) fitHeight(ta);
   fitLabels(); updateSearchCount(); renderFilterButton();
+  if (displayPop && !displayPop.hidden) drawDisplay();
 }
-// Board settings in a host: only what belongs to the board (properties and arrow types).
-if (host.panel) settingsDialog = function (page = 'props') {
-  settingsPage = page === 'arrows' ? 'arrows' : 'props';
-  sideDialog({ cls: 'settings', title: 'Board settings', page: settingsPage,
-    groups: [{ label: 'Board', items: [{ key: 'props', label: 'Properties' }, { key: 'arrows', label: 'Arrow types' }] }],
-    draw: (key, main, redraw) => { settingsPage = key; if (key === 'arrows') { main.append(...sdTitle('Arrow types')); arrowsPage(main, redraw); } else { main.append(...sdTitle('Properties')); propsPage(main, redraw); } } });
-};
+let displayBtn = null, displayPop = null;
+function drawDisplay() {
+  const y = displayPop.scrollTop, at = document.activeElement, key = displayPop.contains(at) ? [...displayPop.querySelectorAll('button,select,input')].indexOf(at) : -1;
+  displayPop.replaceChildren(...settings({ omit: host.panel.omit || [] }).board);
+  displayPop.scrollTop = y;
+  if (key >= 0) displayPop.querySelectorAll('button,select,input')[key]?.focus({ preventScroll: true });
+}
+function placeDisplay() {
+  const r = displayBtn.getBoundingClientRect(), edge = $('pane').getBoundingClientRect(), right = edge.width ? edge.left : innerWidth;
+  displayPop.style.top = px(r.bottom + 6);
+  displayPop.style.left = px(Math.max(8, Math.min(r.left, right - displayPop.offsetWidth - 8)));
+  displayPop.style.maxHeight = px(innerHeight - r.bottom - 22);
+}
+function openDisplay() { displayPop.hidden = false; drawDisplay(); placeDisplay(); displayBtn.setAttribute('aria-expanded', 'true'); displayPop.focus({ preventScroll: true }); }
+function closeDisplay(back) { if (!displayPop || displayPop.hidden) return false; displayPop.hidden = true; displayBtn.setAttribute('aria-expanded', 'false'); if (back) displayBtn.focus({ preventScroll: true }); return true; }
+// Empty columns and rows fold to a strip; the ones you open stay open (per property, in this browser) until you
+// fold them. The rows of this week and the next (or today and tomorrow, …) never fold.
+if (host.panel) {
+  readableZoom = 1;
+  const kept = () => { try { return JSON.parse(localStorage.getItem('board.openColumns')) || {}; } catch { return {}; } };
+  let openCols = kept();
+  L.folding.open = prop => new Set(openCols[prop.id] || []);
+  L.folding.keep = (prop, key) => {
+    if (prop.type !== 'date') return false;
+    const now = Q.todayKey(prop); if (!now) return false;
+    const bin = Q.binOf(prop), next = Q.shiftDate(bin || 'day', bin ? Q.binStart(bin, now) : now, 1);
+    return key === now || key === (bin ? Q.binKey(bin, next) : next);
+  };
+  const HINT = 'board.dragHintDone';
+  dragHintDone = localStorage.getItem(HINT) === '1';
+  cardMoved = () => { if (dragHintDone) return; dragHintDone = true; localStorage.setItem(HINT, '1'); if (view().inBox === 'manual') $('hint').textContent = ''; };
+  canvas.addEventListener('click', e => {
+    const b = e.target.closest('[data-act=fold],[data-act=unfold]'); if (!b) return;
+    const down = b.dataset.axis === 'y', id = (down ? layout.yp : layout.xp).id, list = new Set(openCols[id] || []);
+    if (b.dataset.act === 'fold') list.delete(b.dataset.key); else list.add(b.dataset.key);
+    openCols = { ...openCols, [id]: [...list] };
+    localStorage.setItem('board.openColumns', JSON.stringify(openCols));
+    renderBoard();
+    canvas.querySelector((b.dataset.act === 'fold' ? '.foldcol' : '.foldbtn') + (down ? '[data-axis=y]' : ':not([data-axis=y])') + '[data-key="' + CSS.escape(b.dataset.key) + '"]')?.focus({ preventScroll: true });
+  });
+}
+if (host.panel) {
+  displayBtn = h('button', { id: 'bx-displayBtn', class: 'viewbtn', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: 'How this view looks: layout, cards, text sizes and arrows', onclick: () => displayPop.hidden ? openDisplay() : closeDisplay() }, h('span', { class: 'vname' }, 'Display'));
+  displayBtn.append($('viewBtn').querySelector('.chev').cloneNode(true));
+  $('viewBtn').after(displayBtn);
+  displayPop = h('div', { id: 'bx-displayPop', class: 'filterpop displaypop', role: 'dialog', tabindex: '-1', 'aria-label': 'Display', hidden: true });
+  $('filterPop').after(displayPop);
+  // A press outside closes it (not one in a list, a menu or a dialog opened from it).
+  document.addEventListener('pointerdown', e => { if (!displayPop.hidden && !e.target.closest?.('#bx-displayPop, #bx-displayBtn, .menu, dialog, #activeSelectOptions')) closeDisplay(); }, true);
+  displayPop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDisplay(true); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && closeDisplay(true)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  displayBtn.addEventListener('keydown', e => { if (e.key === 'Escape' && closeDisplay(true)) { e.preventDefault(); e.stopPropagation(); } });
+  addEventListener('resize', () => { if (!displayPop.hidden) placeDisplay(); });
+  // Fields and arrow types: the host's settings.
+  settingsDialog = function (page = 'props') { closeDisplay(); host.panel.openSettings(page === 'arrows' ? 'arrows' : 'props'); };
+}
+// One of the two pages, for the host's settings; redraw() after a change.
+function hostSettingsPage(page, main, redraw) { (page === 'arrows' ? arrowsPage : propsPage)(main, redraw); }
 // The host's own copy of the board, drawn again in place: no Undo step, nothing saved, selection and zoom kept.
 function hostRefresh(next) {
   const was = doc.board;
@@ -129,10 +170,10 @@ function hostRefresh(next) {
   for (const id of [...selected]) if (!M.card(doc, id)) selected.delete(id);
   if (selectedArrow && !doc.connections.some(k => k.id === selectedArrow)) clearArrowSel();
   renderBoard(); renderPane(); renderToolbar(); notesDot();
-  if (doc.board !== was) requestAnimationFrame(zoomFit);
+  if (doc.board !== was) requestAnimationFrame(() => { fitWhole = false; zoomFit(); scroller.scrollLeft = scroller.scrollTop = 0; });
 }
 function hostSelect(ids) { selected = new Set(ids.filter(id => M.card(doc, id))); clearArrowSel(); renderSelection(); renderPane(); }
-return { get fitting() { return fitting; }, get zoom() { return zoom; }, get doc() { return doc; }, get layout() { return layout; }, get selected() { return selected; }, showBoard, replaceDoc, renderBoard, renderPane, zoomFit, undo, redo, refresh: hostRefresh, select: hostSelect, goToBoard, togglePane, get paneTab() { return hostTab; } };
+return { get fitting() { return fitting; }, get zoom() { return zoom; }, get doc() { return doc; }, get layout() { return layout; }, get selected() { return selected; }, showBoard, replaceDoc, renderBoard, renderPane, zoomFit, undo, redo, refresh: hostRefresh, select: hostSelect, goToBoard, togglePane, settingsPage: hostSettingsPage, closeDisplay };
 }
 BoardsEmbed.ids = ${JSON.stringify(ids)};
 BoardsEmbed.markup = ${JSON.stringify(markup)};

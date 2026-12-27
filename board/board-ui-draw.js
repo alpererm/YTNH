@@ -82,9 +82,18 @@
       }
       const today = Q.todayKey(xp);
       for (const col of layout.cols) {
+        if (col.folded) {
+          const name = Q.label(xp, col.key), strip = h('button', { class: 'foldcol' + fx, 'data-act': 'unfold', 'data-key': col.key, title: name + ': no cards. Click to open it, or drop a card here.', 'aria-label': 'Open the empty column ' + name }, h('span', {}, name));
+          strip.style.paddingTop = hd.colHeadH + 10 + 'px'; // its name starts below the line under the heads
+          place(strip, { x: col.x, y: hd.colAxisH, w: col.w, h: layout.height - hd.colAxisH });
+          frag.append(strip);
+          continue;
+        }
         if (!hd.colHeadH || !(fz.x ? seenX(col) : seen({ x: col.x, y: 0, w: col.w, h: 1 }))) continue;
         const el = h('div', { class: 'colhead' + fx + ((xp.type === 'text' || xp.type === 'tags') && col.key !== Q.EMPTY ? ' draggable' : '') + (col.key === Q.EMPTY ? ' empty-key' : '') + (col.key === today ? ' today' : '') + (rot.xValues === 'v' ? ' vert' : ''), 'data-axis': 'x', 'data-key': col.key },
           h('span', { class: 'lbl', title: Q.label(xp, col.key) }, Q.label(xp, col.key)),
+          L.folding.open && col.count ? h('span', { class: 'colcount' }, '· ' + col.count) : null,
+          col.empty ? h('button', { class: 'foldbtn', 'data-act': 'fold', 'data-key': col.key, title: 'Fold this empty column', 'aria-label': 'Fold the empty column ' + Q.label(xp, col.key) }, '›‹') : null,
           totals && totals.cols[col.key] !== undefined ? h('span', { class: 'total', title: totalName(v) }, fmt(totals.cols[col.key])) : null,
           limitBadge(v, xp, col.key));
         place(el, { x: col.x, y: hd.colAxisH, w: col.w, h: hd.colHeadH });
@@ -101,10 +110,17 @@
       }
       const today = Q.todayKey(yp);
       for (const row of layout.rows) {
+        if (row.folded) {
+          const name = Q.label(yp, row.key), strip = h('button', { class: 'foldcol foldrow', 'data-act': 'unfold', 'data-axis': 'y', 'data-key': row.key, title: name + ': no cards. Click to open it, or drop a card here.', 'aria-label': 'Open the empty row ' + name }, h('span', {}, name));
+          place(strip, { x: hd.rowAxisW, y: row.y, w: layout.width - hd.rowAxisW, h: row.h });
+          frag.append(strip);
+          continue;
+        }
         if (!hd.rowHeadW || !(fz.y ? seenY(row) : seen({ x: 0, y: row.y, w: 1, h: row.h }))) continue;
         const el = h('div', { class: 'rowhead' + fy + ((yp.type === 'text' || yp.type === 'tags') && row.key !== Q.EMPTY ? ' draggable' : '') + (row.key === Q.EMPTY ? ' empty-key' : '') + (row.key === today ? ' today' : '') + (rot.yValues === 'v' ? ' vert' : ''), 'data-axis': 'y', 'data-key': row.key },
           h('span', { class: 'lbl', title: Q.label(yp, row.key) }, Q.label(yp, row.key)),
-          totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null);
+          totals && totals.rows[row.key] !== undefined ? h('span', { class: 'total' }, fmt(totals.rows[row.key])) : null,
+          row.empty ? h('button', { class: 'foldbtn', 'data-act': 'fold', 'data-axis': 'y', 'data-key': row.key, title: 'Fold this empty row', 'aria-label': 'Fold the empty row ' + Q.label(yp, row.key) }, '›‹') : null);
         place(el, { x: hd.rowAxisW, y: row.y, w: hd.rowHeadW, h: row.h });
         frag.append(el);
       }
@@ -180,9 +196,9 @@
     };
     const todoMark = c => {
       if (!T.isTodo(c)) return null;
-      const st = T.statusOf(c), kind = c.values[T.ID.target] ? 'Target' : c.values[T.ID.milestone] ? 'Milestone' : 'Todo';
+      const st = T.statusOf(c), kind = c.values[T.ID.target] ? 'Target' : c.values[T.ID.milestone] ? 'Milestone' : 'Task';
       const el = h('span', { class: 'todo-mark', 'data-toggle': c.id, 'data-status': st, 'data-kind': kind, role: 'checkbox', 'aria-checked': String(st === 'Done'),
-        title: (kind === 'Todo' ? '' : kind + ' · ') + st + ' — click to mark ' + (st === 'Done' ? 'not done' : 'done') });
+        title: (kind === 'Todo' ? '' : (M.prop(doc, T.ID[kind.toLowerCase()])?.name || kind) + ' · ') + st + ' — click to mark ' + (st === 'Done' ? 'not done' : 'done') });
       el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + T.markerSVG(kind, st) + '</svg>';
       return el;
     };
@@ -205,7 +221,7 @@
       const r = inside.get(c.id);
       if (!r || !r.cards) return null;
       const pct = r.todos ? Math.round(100 * r.done / r.todos) : null;
-      return h('span', { class: 'kids', 'data-enter': c.id, title: r.cards + ' card' + (r.cards > 1 ? 's' : '') + ' inside' + (r.todos ? ' · ' + r.done + ' of ' + r.todos + ' todos done' : '') + ' — click to open (' + (isMac ? '⌘↓' : 'Ctrl+↓') + ')' },
+      return h('span', { class: 'kids', 'data-enter': c.id, title: r.cards + ' card' + (r.cards > 1 ? 's' : '') + ' inside' + (r.todos ? ' · ' + r.done + ' of ' + r.todos + ' tasks done' : '') + ' — click to open (' + (isMac ? '⌘↓' : 'Ctrl+↓') + ')' },
         r.todos ? h('span', { class: 'prog' }, r.done + '/' + r.todos) : null,
         h('span', { class: 'n' }, r.cards + ' ›'),
         pct !== null ? h('span', { class: 'bar' }, h('i', { style: 'width:' + pct + '%' })) : null);
@@ -643,7 +659,7 @@
   function renderStatus() {
     const v = view();
     const onThis = M.boardCards(doc).length;
-    const parts = [layout.visible.length === onThis ? onThis + ' cards' : layout.visible.length + ' of ' + onThis + ' cards shown'];
+    const parts = [layout.visible.length === onThis ? onThis + (onThis === 1 ? ' card' : ' cards') : layout.visible.length + ' of ' + onThis + ' cards shown'];
     if (selected.size) parts.push(selected.size + ' selected');
     if (doc.connections.length) parts.push(doc.connections.length + ' arrow' + (doc.connections.length > 1 ? 's' : '') + (arrowsLayer?.classList.contains('provisional') ? ' (routing…)' : ''));
     const reached = traced();
@@ -661,7 +677,7 @@
       parts.push(tp.name + ' of selection: ' + Q.formatNumber(sum));
     }
     $('status').textContent = parts.join(' · ');
-    $('hint').textContent = v.inBox === 'manual' ? 'Drag cards anywhere inside a box · double-click a box to add a card' : 'Cards are sorted by ' + (M.prop(doc, v.inBox)?.name || '') + ' inside boxes';
+    $('hint').textContent = v.inBox === 'manual' ? dragHintDone ? '' : 'Drag cards anywhere inside a box · double-click a box to add a card' : 'Cards are sorted by ' + (M.prop(doc, v.inBox)?.name || '') + ' inside boxes';
   }
   let boardMeta = { name: 'Board', tutorial: false, fileSavedAt: 0 }; // the open board's entry in the browser's list
   let kept = false; // the browser promised to keep this app's storage
@@ -703,7 +719,7 @@
   }
   function setZoom(z, anchor) {
     z = Math.min(3, Math.max(0.2, z));
-    fitting = false;
+    fitting = false; fitWhole = false;
     const rect = scroller.getBoundingClientRect();
     const ax = anchor ? anchor.x - rect.left : rect.width / 2, ay = anchor ? anchor.y - rect.top : rect.height / 2;
     const lx = (scroller.scrollLeft + ax - 24) / zoom, ly = (scroller.scrollTop + ay - 24) / zoom;
@@ -713,11 +729,16 @@
     scroller.scrollTop = ly * zoom + 24 - ay;
     if (culling()) paint();
   }
+  // A host can ask for boards that open at a readable size (YTNH: 100%) and scroll; the Fit button still shows all.
+  // dragHintDone hides the “Drag cards anywhere” hint; cardMoved is called after a card is dropped (both for YTNH).
+  let dragHintDone = false, cardMoved = null;
+  let readableZoom = 0.2, fitWhole = false;
+  function zoomWhole() { fitWhole = true; zoomFit(); }
   function zoomFit() {
     fitting = true;
     if (!layout) return;
     const w = scroller.clientWidth - 48, hgt = scroller.clientHeight - 48;
-    zoom = Math.min(1.25, Math.max(0.2, Math.min(w / layout.width, hgt / layout.height)));
+    zoom = Math.min(1.25, Math.max(fitWhole ? 0.2 : readableZoom, Math.min(w / layout.width, hgt / layout.height)));
     applyZoom();
     if (culling()) paint();
   }

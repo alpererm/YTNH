@@ -13,9 +13,9 @@ function itemFileEntries(content){
    const hits=[];
    for(const m of line.matchAll(/\[((?:\\.|[^\]\\])*)\]\(attachments\/([a-f0-9]{64})\.([a-z0-9]{1,10})\)/g))
      hits.push([m.index,{key:'attachment:'+m[2],kind:'attachment',hash:m[2],ext:m[3],text:m[1].replace(/\\(.)/g,'$1'),label:db?.fileAssets?.[m[2]]?.name||m[1].replace(/\\(.)/g,'$1')||'Attachment'}]);
-   for(const m of line.matchAll(/(!?)\[((?:\\.|[^\]\\])*)\]\(<?(file:[^)\s>]+)>?\)/gi))
+   for(const m of line.matchAll(/(!?)\[((?:\\.|[^\]\\])*)\]\(<?(file:(?:\((?:(?!%29)[^()\s>])*\)|[^()\s>])+|file:[^)\s>]+)>?\)/gi))
      hits.push([m.index,{key:'file:'+m[3],kind:'file',href:m[3],text:m[2].replace(/\\(.)/g,'$1'),label:m[2].replace(/\\(.)/g,'$1')||fileNameFromURL(m[3])}]);
-   for(const m of line.matchAll(/(?<![(\[<])\bfile:\/\/[^\s)\]>]+/gi))
+   for(const m of line.matchAll(/(?<![(\[<])\bfile:\/\/(?:\([^()\s\]>]*\)|[^\s)\]>])+/gi))
      hits.push([m.index,{key:'file:'+m[0],kind:'file',href:m[0],label:fileNameFromURL(m[0])}]);
    for(const [,entry] of hits.sort((a,b)=>a[0]-b[0]))if(!found.has(entry.key))found.set(entry.key,entry);
  }
@@ -75,6 +75,9 @@ function fileDate(info){if(validDate(info?.date))return info.date;const t=Date.p
 function fieldValue(info,id){return info?.extra?.[id]||''}
 // Notes and From were built-in fields before; any values move into ordinary library fields of those names.
 function migrateLegacyFileFields(database){
+ // A linked file with brackets in its name used to be listed under the part before ")": keep its fields.
+ for(const i of database.items)if(i.fileInfo&&Object.keys(i.fileInfo).some(k=>k.startsWith('file:')&&k.includes('(')))
+   for(const {key,kind} of itemFileEntries(i.content)){const old=kind==='file'&&key.split(')')[0];if(old&&old!==key&&i.fileInfo[old]&&!i.fileInfo[key]){i.fileInfo[key]=i.fileInfo[old];delete i.fileInfo[old]}}
  const legacy=[['notes','Notes'],['from','From']].filter(([key])=>database.items.some(i=>Object.values(i.fileInfo||{}).some(info=>typeof info[key]==='string'&&info[key])));
  const columns=Array.isArray(database.settings?.fileColumns)?database.settings.fileColumns:[];
  for(const [key,name] of legacy)if(!columns.some(c=>c.id===key))columns.push({id:key,name});
@@ -88,7 +91,7 @@ function renderFilesPanel(host,{force=false}={}){
  // Follow the editor as you type (a new file link, a changed link text), not only what's saved.
  // Cards taken off the list with "Remove from Files list" stay in the note and come back with "Show hidden".
  const all=itemFileEntries(currentEditorText(item)),hidden=all.filter(e=>item.fileInfo?.[e.key]?.hidden),entries=all.filter(e=>!item.fileInfo?.[e.key]?.hidden),columns=fileColumns();
- const signature=JSON.stringify([selected,entries.map(e=>[e.key,e.label]),item.fileInfo||null,columns,filesCurrentKey,readFileFolds()[item.id]||[]]);
+ const signature=JSON.stringify([host.id||'item-panel',selected,entries.map(e=>[e.key,e.label]),item.fileInfo||null,columns,filesCurrentKey,readFileFolds()[item.id]||[]]);
  if(!force&&signature===filesPanelSignature&&host.childElementCount)return;
  // Never redraw under a field that's being typed in.
  if(!force&&host.contains(document.activeElement)&&document.activeElement.matches('input'))return;
@@ -207,9 +210,10 @@ function askFileText(title,label,value,done,message=''){
  $('modalOK').onclick=ok;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok()}};
  $('modalCancel').onclick=closeModalShell;$('modalbg').classList.add('open');input.focus();input.select();
 }
-function refreshFilesPanel(){filesPanelSignature='';if(typeof sidebarState!=='undefined'&&sidebarState.tab==='files')renderFilesPanel($('sidebar-files'),{force:true})}
+function refreshFilesPanel(){filesPanelSignature='';if(typeof sidebarState!=='undefined'&&sidebarState.tab==='files')renderFilesPanel($('sidebar-files'),{force:true});if(typeof itemPanelTab!=='undefined'&&itemPanelTab==='files'&&!editorIsOpen())itemPanelRepaint()}
 // Single click: show it in the note (unfolding its section and flashing it).
 function revealFileInEditor(entry){
+ if(!editorIsOpen()){openSelectedInFullEditor(selected);requestAnimationFrame(()=>revealFileInEditor(entry));return}
  if(sourceMode()){toast('Switch from Source to Rich Text to show files in the note.');return}
  const root=$('richEditor');let target=null;
  if(entry.kind==='image')target=[...root.querySelectorAll('[data-mdblock=image]')].find(b=>managedImageLine(b.dataset.imageSource||'')?.hash===entry.hash);
@@ -332,6 +336,10 @@ async function renameItemFile(item,entry){
  if(stored){
    const choice=await askFileChoice('Rename “'+current+'”?','It is renamed to “'+next+'” in the Files list. Change the name shown in the note too?',[['both','Rename in Note Too'],['file','Only in the Files List',true]]);
    if(!choice)return;inNote=choice==='both';
+ }else{
+   // A linked file's name is the link's text in the note, so renaming it always changes the note: ask first.
+   const choice=await askFileChoice('Rename “'+current+'”?','The link in the note will read “'+next+'”. The file on the computer keeps its name.',[['rename','Rename in Note',true]]);
+   if(choice!=='rename')return;
  }
  checkpoint();
  if(stored)stored.name=next;
@@ -355,10 +363,15 @@ async function deleteItemFile(item,entry){
  checkpoint();
  const pattern=fileLinkPatterns(entry);
  editItemFileText(item,content=>content.split('\n').map(line=>{
-   const kept=line.replace(pattern,'');
-   if(kept===line)return line;
-   return kept.replace(/[ \t]{2,}/g,' ').replace(/[ \t]+$/,'');
- }).join('\n').replace(/\n{3,}/g,'\n\n'));
+   const marked=line.replace(pattern,'\0');if(marked===line)return line;
+   // Close the gap the link leaves; the rest of the line, its indentation and its list marker stay.
+   const kept=marked.replace(/([ \t]*)\0([ \t]*)/g,(all,before,after,at,whole)=>{
+     const head=whole.slice(0,at),tail=whole.slice(at+all.length);
+     if(/^[ \t]*(?:[-*+](?: \[[ xX]\])?|\d+[.)]|>|#{1,6})?$/.test(head))return before;
+     return !tail||!before&&!after||/^[.,;:!?)]/.test(tail)?'':' ';
+   });
+   return kept.trim()?kept:null; // nothing else on the line: it goes
+ }).filter(line=>line!==null).join('\n'));
  if(item.fileInfo?.[entry.key]){delete item.fileInfo[entry.key];if(!Object.keys(item.fileInfo).length)delete item.fileInfo}
  touch(db,item);finishFileChange(item);toast(stored?'Deleted from the note':'Link removed');
 }

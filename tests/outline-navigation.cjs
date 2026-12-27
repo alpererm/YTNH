@@ -17,7 +17,7 @@ const assert=require('node:assert/strict');const{webkit,chromium}=require(proces
  assert.deepEqual(await kinds('Todo'),['calendar','clock']);
  assert.deepEqual(await kinds('Recurring'),['repeat','clock'],'recurring: the next repeat, then the planned dot');
  const marker=await row('Recurring').locator('.itemMarker').evaluate(m=>({kind:m.dataset.markerKind,html:m.innerHTML}));
- assert.equal(marker.kind,'Recurring Todo');assert.match(marker.html,/<circle/);assert.doesNotMatch(marker.html,/m17 2/,'recurring Todo shows the regular Todo circle in the Outline');
+ assert.equal(marker.kind,'Recurring Todo');assert.match(marker.html,/<circle/);assert.doesNotMatch(marker.html,/m17 2/,'recurring Task shows the regular Task circle in the Outline');
 
  // Tooltips, sorted chronologically; recurring shows only the nearest occurrence
  const tip=(name,kind)=>nav(name,kind).getAttribute('data-tip');

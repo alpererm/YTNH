@@ -47,7 +47,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .build()?;
     let file = SubmenuBuilder::new(app, "File")
         .item(&item(app, "key:Mod+N", "New Note", Some("CmdOrCtrl+N"))?)
-        .item(&item(app, "key:Mod+T", "New Todo", Some("CmdOrCtrl+T"))?)
+        .item(&item(app, "key:Mod+T", "New Task", Some("CmdOrCtrl+T"))?)
         .separator()
         .item(&item(app, "click:newFile", "New Library…", None)?)
         .item(&item(app, "click:openFile", "Open Library…", Some("CmdOrCtrl+O"))?)
@@ -78,7 +78,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "key:Mod+1", "Outline", Some("CmdOrCtrl+1"))?)
         .item(&item(app, "key:Mod+2", "Editor", Some("CmdOrCtrl+2"))?)
         .item(&item(app, "key:Mod+3", "Calendar", Some("CmdOrCtrl+3"))?)
-        .item(&item(app, "key:Mod+4", "Targets", Some("CmdOrCtrl+4"))?)
+        .item(&item(app, "key:Mod+4", "Projects", Some("CmdOrCtrl+4"))?)
         .item(&item(app, "key:Mod+5", "Board", Some("CmdOrCtrl+5"))?)
         .separator()
         .item(&item(app, "key:Mod+Shift+D", "Daily Planner", Some("CmdOrCtrl+Shift+D"))?)

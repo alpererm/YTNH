@@ -79,3 +79,9 @@
 :root body #richEditor .mdref:not(.embedref):not(.brokenref) .itemMarker.todoLinkMarker{display:inline-flex;vertical-align:-2px;margin-right:4px}
 .markPreview.titlePreview{position:fixed;z-index:130;max-width:min(520px,calc(100vw - 16px));box-shadow:0 6px 18px #0002}
 .markPreview.titlePreview.hidden{display:none}
+
+/* "Scheduled: tomorrow ×": date words at the end of a new title */
+.quickOpenModal .qoDate{display:flex;align-items:center;gap:4px;align-self:flex-start;margin:10px 20px 0;padding:3px 4px 3px 11px;border-radius:14px;background:var(--qo-tile);font-size:13px;color:var(--ink)}
+.quickOpenModal .qoDate[hidden]{display:none}
+:root body .quickOpenModal .qoDateOff{display:grid;place-items:center;width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:11px;background:transparent;box-shadow:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer}
+:root body .quickOpenModal .qoDateOff:is(:hover,:focus-visible){background:var(--qo-hover);color:var(--ink)}

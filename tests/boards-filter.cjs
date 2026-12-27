@@ -49,7 +49,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal((await cards()).length,4,'clearing the filter brings them back');
  // Ready to start hides the Todo that waits for another.
  await ev(()=>{$('filterReady').checked=true;$('filterReady').dispatchEvent(new Event('change'))});await settle();
- assert.ok(!(await cards()).includes('Ship crates'),'a waiting Todo is hidden');
+ assert.ok(!(await cards()).includes('Ship crates'),'a waiting Task is hidden');
  assert.ok((await cards()).includes('Pack boxes'));
  assert.deepEqual(errors,[]);
  console.log('PASS The board follows YTNH’s filters (cards left off) and search (cards dimmed); hidden cards are kept');

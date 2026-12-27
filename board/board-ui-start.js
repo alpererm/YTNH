@@ -88,7 +88,7 @@
   $('redo').onclick = redo;
   $('zoomIn').onclick = () => setZoom(zoom * 1.2);
   $('zoomOut').onclick = () => setZoom(zoom / 1.2);
-  $('zoomFit').onclick = zoomFit;
+  $('zoomFit').onclick = zoomWhole;
   $('menuBtn').onclick = appMenu;
   $('reminderSave').onclick = () => saveFile(false);
   function setTheme(theme) { document.documentElement.dataset.theme = theme; localStorage.setItem('board.theme', theme); renderBoard(); renderPane(); } // #140: redraw arrows for the theme
@@ -146,10 +146,10 @@
     else if (mod && k === '\\') { e.preventDefault(); swapAxes(); }
     else if (mod && (k === '=' || k === '+')) { e.preventDefault(); setZoom(zoom * 1.2); }
     else if (mod && k === '-') { e.preventDefault(); setZoom(zoom / 1.2); }
-    else if (mod && k === '0') { e.preventDefault(); zoomFit(); }
+    else if (mod && k === '0') { e.preventDefault(); zoomWhole(); }
     // YTNH's keys: show or hide inactive cards, and repeating todos.
     else if (e.altKey && e.shiftKey && !mod && e.code === 'KeyD') { e.preventDefault(); toggleFilter('hideInactive'); toast(view().filter.hideInactive ? 'Hiding inactive cards' : 'Showing inactive cards'); }
-    else if (e.altKey && e.shiftKey && !mod && e.code === 'KeyR') { e.preventDefault(); toggleFilter('hideRepeating'); toast(view().filter.hideRepeating ? 'Hiding repeating todos' : 'Showing repeating todos'); }
+    else if (e.altKey && e.shiftKey && !mod && e.code === 'KeyR') { e.preventDefault(); toggleFilter('hideRepeating'); toast(view().filter.hideRepeating ? 'Hiding repeating tasks' : 'Showing repeating tasks'); }
     // Into the selected card's board, and back up (as in Finder).
     else if (mod && e.key === 'ArrowDown') { e.preventDefault(); openSelected(); }
     else if (mod && e.key === 'ArrowUp') { e.preventDefault(); goUp(); }

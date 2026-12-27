@@ -16,7 +16,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const mk=(t,x={})=>{const i=createItem(db,'Todo');i.title=t;Object.assign(i,x);return i};
   const a=mk('Book the hall',{scheduledDates:['2026-12-15'],explicitTags:['party']});
   const b=mk('Send invitations',{dueDate:'2026-12-18',milestone:{targetWeek:'2026-W51'}});
-  const c=mk('Plain Todo');
+  const c=mk('Plain Task');
   a.precedes=[b.id];
   window.ids={a:a.id,b:b.id,c:c.id};render();
  });

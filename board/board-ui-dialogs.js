@@ -80,11 +80,11 @@
     const row = (label, ...kids) => h('div', { class: 'sd-row' }, h('span', { class: 'sd-label' }, label), h('div', { class: 'sd-ctl' }, ...kids));
     const theme = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Theme' }, [['light', 'Light'], ['dark', 'Dark']].map(([k, n]) =>
       h('button', { type: 'button', role: 'radio', class: (dark ? 'dark' : 'light') === k ? 'on' : '', 'aria-checked': String((dark ? 'dark' : 'light') === k), onclick: () => { setTheme(k); redraw(); } }, n)));
-    const sound = h('input', { type: 'checkbox', class: 'switch', checked: doneSoundOn(), 'aria-label': 'Sound when a todo is done',
+    const sound = h('input', { type: 'checkbox', class: 'switch', checked: doneSoundOn(), 'aria-label': 'Sound when a task is done',
       onchange: e => setDoneSound(e.target.checked) });
     const rich = h('input', { type: 'checkbox', class: 'switch', checked: richNotesOn(), 'aria-label': 'Rich notes editor',
       onchange: e => { try { localStorage.setItem('board.richNotes', e.target.checked ? 'on' : 'off'); } catch { /* private mode */ } renderPane(); } });
-    const kind = newCardKind(), kindSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'New cards are' }, [['note', 'Note'], ['todo', 'Todo']].map(([k, n]) =>
+    const kind = newCardKind(), kindSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'New cards are' }, [['note', 'Note'], ['todo', 'Task']].map(([k, n]) =>
       h('button', { type: 'button', role: 'radio', class: kind === k ? 'on' : '', 'aria-checked': String(kind === k), onclick: () => { try { localStorage.setItem('board.newCardKind', k); } catch { /* private mode */ } redraw(); } }, n)));
     const name = h('input', { value: S.deviceName(), 'aria-label': 'Name of this computer', onchange: e => { const n = e.target.value.trim(); if (n) S.deviceName(n); else e.target.value = S.deviceName(); } });
     // Your name and its other spellings (kept as one list: the first is your name).
@@ -95,7 +95,7 @@
     main.append(...sdTitle('General', 'For this app on this computer: every board uses these.'),
       row('Theme', theme),
       row('New cards are', kindSeg, h('span', { class: 'muted small' }, 'What a card you make is (+, ' + modKey('I') + ', a double-click, pasted lines, + New card in notes). Each card can be changed in its Card tab.')),
-      row('Sound when a todo is done', sound, h('span', { class: 'muted small' }, 'A short, quiet chime')),
+      row('Sound when a task is done', sound, h('span', { class: 'muted small' }, 'A short, quiet chime')),
       row('Rich notes editor', rich, h('span', { class: 'muted small' }, 'Edit notes as they look: links as chips, lists numbered by indent. The text is kept as Markdown; M↓ above the notes shows it. Off: notes are edited as plain Markdown text.')),
       row('Name of this computer', name, h('span', { class: 'muted small' }, 'Shown to others while you edit a file')),
       row('Your name', yourName, h('span', { class: 'muted small' }, 'As it is written in Assigned and Project Leader, so Tasks can find what is yours')),
@@ -125,9 +125,9 @@ Click the notes to edit them; ${modKey('Enter')} or a click outside keeps them.`
 - **Link to a file on this computer** (or Alt while dropping) leaves the file where it is; only this browser can open it. **Copy into the board’s folder** (in that menu) shares it.
 - The **Files** tab lists a card’s pictures and files (or the board’s, with no card selected), one card each, as in YTNH: its Date (the day it was added unless you set one) and the board file’s fields (**+ Add field** on the card you clicked; × removes one). The chevron folds a card. Files dropped on the tab or on a card are added to the list without going into the notes.
 - Settings → Files → **Unused files…** moves files nothing uses any more to a “Removed” folder.` },
-    { title: 'To-do lines become todo cards', text: `A to-do line ([ ] …) can become a todo card:
-- **→ todo** at the end of the line, or ${isMac ? '⇧⌘' : 'Ctrl+Shift+'}Enter while editing it: that line.
-- **→ Todos (N)** above the notes, or right-click the card → Make todos from notes…: all open lines.
+    { title: 'To-do lines become task cards', text: `A to-do line ([ ] …) can become a task card:
+- **→ task** at the end of the line, or ${isMac ? '⇧⌘' : 'Ctrl+Shift+'}Enter while editing it: that line.
+- **→ Tasks (N)** above the notes, or right-click the card → Make tasks from notes…: all open lines.
 A dialog asks where the cards go: inside this card (the default), next to it, or another card.
 On the line, **@Name** assigns it, **due 20/12** sets the due date and **sch 18/12** the scheduled date (also today, tomorrow, a weekday or 20 Dec). After due or sch, wait a moment for a calendar.
 The line then links to the card: ticking one ticks the other, and the card's Contents shows where it came from ("Linked from").` }
@@ -136,7 +136,7 @@ The line then links to the card: ticking one ticks the other, and the card's Con
     return [
       { label: '', items: [{ key: 'start', label: 'Getting started', icon: 'start' }] },
       { label: 'Using Board', items: helpChapters().map(c => ({ ...c, icon: 'chapter' })) },
-      { label: 'Notes and todos', items: [{ key: 'notes', label: 'Writing notes', icon: 'notes', sections: NOTES_HELP() }] },
+      { label: 'Notes and tasks', items: [{ key: 'notes', label: 'Writing notes', icon: 'notes', sections: NOTES_HELP() }] },
       { label: 'Reference', items: [{ key: 'keys', label: 'Keyboard shortcuts', icon: 'keys' }, { key: 'editor', label: 'Editor shortcuts', icon: 'editor' }] }
     ];
   }

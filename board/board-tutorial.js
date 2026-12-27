@@ -8,7 +8,7 @@ const BoardTutorial = (() => {
   // #190: lessons updated for the changes up to #189 (Markdown notes, hiding, templates, files…).
 
   const CHAPTERS = ['1 Cards', '2 Moving', '3 Stretching', '4 Layout', '5 Colour', '6 Search & filter', '7 Views',
-    '8 Properties', '9 Arrows', '10 Calculate', '11 Files', '12 Todos & cards inside'];
+    '8 Properties', '9 Arrows', '10 Calculate', '11 Files', '12 Tasks & cards inside'];
 
   // [chapter index, title, minutes, steps]
   const LESSONS = [
@@ -162,18 +162,18 @@ Each connected card shows a badge: the longest chain of minutes that leads to it
     [10, 'Templates', 2, `A template is a board you can copy in again and again, for example a project with its tasks. ≡ → Settings… → Templates:
 1. Choose the Templates folder once (for example Boards/Templates in OneDrive).
 2. **Save this board as a template…** or **Add from a file…**.
-3. **Insert…** copies it into a new card, a card or this board. Write {{name}} in titles or notes and you are asked for it; dates can move to a new start, and todos start fresh.
+3. **Insert…** copies it into a new card, a card or this board. Write {{name}} in titles or notes and you are asked for it; dates can move to a new start, and tasks start fresh.
 Right-click a card → Insert template…, or an empty spot in a box → Insert template here….
 Edit opens the template itself; a bar leads back to your board.`],
     [10, 'Import and export', 1, `≡ → Import → CSV. ≡ → Export → CSV, a picture (SVG or PNG) of the current view, or Print or save as PDF.`],
     [10, 'Dark theme and shortcuts', 1, `≡ → Settings… → General switches to the dark theme. ≡ → Help (or press ?) → Keyboard shortcuts lists every shortcut.
 ${K('.')} hides or shows the side panel; ${K('0')} fits the board to the window.`],
-    [11, 'Make a card a todo', 1, `Right-click a card → Make it a todo (or, in the side panel, Kind: Todo).
-- A todo gets a circle before its title: click it to mark the todo done; click again to undo.
-- In the side panel a todo has Todo status (Todo, Waiting for, On hold, Done, Cancelled), Scheduled, Due, Assigned, Milestone and Target. These are shared by every todo in the file.
-- Due works as a deadline: the card shows Late when the date has passed and the todo is not Done or Cancelled.
+    [11, 'Make a card a task', 1, `Right-click a card → Make it a task (or, in the side panel, Kind: Task).
+- A task gets a circle before its title: click it to mark the task done; click again to undo.
+- In the side panel a task has Task status (Todo, Waiting for, On hold, Done, Cancelled), Scheduled, Due, Assigned, Milestone and Target. These are shared by every task in the file.
+- Due works as a deadline: the card shows Late when the date has passed and the task is not Done or Cancelled.
 - A Milestone date shows a diamond, a Target a ringed circle.`],
-    [11, 'A repeating todo', 1, `Select a todo; in the side panel, Repeat: Weekly (or Daily, Weekdays, Monthly), every 1 week, from a date.
+    [11, 'A repeating task', 1, `Select a task; in the side panel, Repeat: Weekly (or Daily, Weekdays, Monthly), every 1 week, from a date.
 - It stays one card, marked ↻. Its Scheduled date is the next time it is due.
 - Ticking it done records that date and moves it on to the next one.`],
     [11, 'Cards inside cards', 2, `Any card can hold cards: a project can hold its tasks, a portfolio its projects.
@@ -182,8 +182,8 @@ ${K('.')} hides or shows the side panel; ${K('0')} fits the board to the window.
 3. The path at the top shows where you are. Click a part of it, or press ${K('↑')}, to go back up.
 Right-click a card → Move to, Copy to or Link into does the same from a list. **+ New card…** at the top of that list makes a new card (you name it) and puts the card inside it; long lists have a Find field.`],
     [11, 'Linked cards', 1, `Hold **Alt+Shift** while dragging a card onto another one (or right-click → Link into): the same card shows in both places, marked ⇄. Its original shows a filled ⇄; hovering it says where it is linked. Editing one edits it everywhere.`],
-    [11, 'Progress of a card', 1, `A card holding todos shows how many are done, like "3/5", with a thin bar under its badge.
-- It counts the todos at every level inside it (linked ones too); Cancelled and repeating ones are left out.
+    [11, 'Progress of a card', 1, `A card holding tasks shows how many are done, like "3/5", with a thin bar under its badge.
+- It counts the tasks at every level inside it (linked ones too); Cancelled and repeating ones are left out.
 - To take a card out, drag it onto a part of the path at the top.
 - Each board inside has its own views: a project can be a timeline while the main board is by status.`],
     [11, 'You are done!', 1, `That is the whole app. ≡ → Recent files takes you back to your own boards; ≡ → Help → Getting started → Start the tutorial over gives you a fresh copy of this one.`]

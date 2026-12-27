@@ -231,8 +231,12 @@ const BoardQuery = (() => {
     return spanValue(prop, keys, null, a + n, b + n);
   }
 
+  // names.of(prop, key): a host's own words for a value (YTNH: “No date”, “This week”), or nothing.
+  const names = { of: null };
   function label(prop, key) {
     if (!prop) return '';
+    const own = names.of?.(prop, key);
+    if (own) return own;
     if (prop.type === 'checkbox') return key === 'true' ? 'Yes' : 'No';
     if (prop.type === 'level') return key === EMPTY ? 'No arrows' : 'Step ' + key;
     if (key === EMPTY) return '(empty)';
@@ -615,6 +619,6 @@ const BoardQuery = (() => {
   }
 
   return { contrast, shownKeys, inShown, EMPTY, OPS, RELATIVE, NO_VALUE, period, ARROW_AXIS, axisProp, arrowAxis, reach, propagate, keyOf, axisKeyOf, cardKey, endKeys, cardSpan, cardKeys, cardRuns, retag, display, keyToValue, spanValue, shiftValue,
-    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, axisKeys, colorOf, testTerm, matches, visibleCards, inactive, graceIds, withoutHidden, compareBy, totals, formatNumber, lateBy, dateConflicts, deadlines, usedKeys, perProp, periodKeys, periodAmounts, legibleColor, DATE_SHOWS, dateText };
+    binOf, binKey, binStart, binEnd, shiftDate, todayKey, label, names, axisKeys, colorOf, testTerm, matches, visibleCards, inactive, graceIds, withoutHidden, compareBy, totals, formatNumber, lateBy, dateConflicts, deadlines, usedKeys, perProp, periodKeys, periodAmounts, legibleColor, DATE_SHOWS, dateText };
 })();
 if (typeof module !== 'undefined') module.exports = BoardQuery;

@@ -22,7 +22,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
    const g=await p.evaluate(id=>{const r=document.querySelector(`#tree .row[data-id="${id}"]`),R=r.getBoundingClientRect(),T=r.querySelector('.outlineText').getBoundingClientRect(),t=r.querySelector('.title').getBoundingClientRect(),m=r.querySelector('.itemMarker svg').getBoundingClientRect();return {top:T.top-R.top,bottom:R.bottom-T.bottom,off:(m.top+m.height/2)-(t.top+t.height/2)}},id);
    assert(Math.abs(g.top-g.bottom)<1,'equal row margins '+JSON.stringify(g));assert(Math.abs(g.off)<1.5,'icon on title line '+JSON.stringify(g));
  }
- assert.equal(await p.evaluate(()=>{const c=s=>getComputedStyle(document.querySelector(s)).color;return c(`#tree [data-marker-id="${ids.n}"]`)===c(`#tree [data-marker-id="${ids.a}"]`)}),true,'Note icon uses the Todo colour');
+ assert.equal(await p.evaluate(()=>{const c=s=>getComputedStyle(document.querySelector(s)).color;return c(`#tree [data-marker-id="${ids.n}"]`)===c(`#tree [data-marker-id="${ids.a}"]`)}),true,'Note icon uses the Task colour');
 
  // Daily Planner: the icon is centred on the title line.
  await p.evaluate(()=>{const d=today();PlannerModel.session(db,itemById(db,ids.a),d,600,60);PlannerModel.session(db,itemById(db,ids.n),d,720,30);render();DailyPlanner.open(false)});
@@ -50,7 +50,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  const arrows=await p.evaluate(()=>{installDatabase(createEmptyDatabase());db.settings.hideWeekends=true;const parent=createItem(db,'Todo');parent.title='Parent';const kid=createItem(db,'Todo',parent.id);kid.title='Done child';kid.status='Done';const sat=createItem(db,'Todo');sat.title='Saturday only';sat.scheduledDates=['2026-11-21'];window.__sat=sat.id;const other=createItem(db,'Todo');other.title='Other parent';const visibleKid=createItem(db,'Note',other.id);visibleKid.title='Visible';render();
    const has=id=>!!document.querySelector(`#tree .row[data-id="${id}"] > .outlineChevron`);return [has(parent.id),has(other.id)]});
  assert.deepEqual(arrows,[false,true],'arrows only for children that are shown');
- assert.equal(await p.evaluate(()=>!!document.querySelector(`#tree .row[data-id="${__sat}"]`)),true,'a weekend-only Todo stays in the Outline');
+ assert.equal(await p.evaluate(()=>!!document.querySelector(`#tree .row[data-id="${__sat}"]`)),true,'a weekend-only Task stays in the Outline');
  // No caret in an unfocused editor.
  assert.equal(await p.evaluate(()=>{edit(db.items[0].id);document.activeElement?.blur();return getComputedStyle($('richEditor')).caretColor}),'rgba(0, 0, 0, 0)');
  // A planned item without a date shows the day and time of its next session.

@@ -91,7 +91,7 @@ function createDesktopLibraries(call) {
       return dest;
     }catch(error){
       if(error.name==='AbortError')throw error;
-      const reply=await question('Complete recovery export failed',error.message+'\nYou can still save the current notes and todos as emergency JSON. Keep the original archive files for recovery.',[['json','Export emergency JSON…'],['cancel','Cancel']]);
+      const reply=await question('Complete recovery export failed',error.message+'\nYou can still save the current notes and tasks as emergency JSON. Keep the original archive files for recovery.',[['json','Export emergency JSON…'],['cancel','Cancel']]);
       if(reply.choice!=='json')throw cancel();
       await window.notesDesktop.exportText('emergency-recovery.json',JSON.stringify(model,null,2));
     }
@@ -280,7 +280,7 @@ function createDesktopLibraries(call) {
     if(answer.choice==='clean'){await action('clean_images',{...args,confirm:summary.token});toast('Unused images cleaned')}
   }
   async function exportDocument(){
-    const handle=storage.handle,id=selected;if(!handle?.sqlite||!id)throw Error('Select a Note or Todo first.');
+    const handle=storage.handle,id=selected;if(!handle?.sqlite||!id)throw Error('Select a Note or Task first.');
     await flush();
     for(;;){
       try{
@@ -372,7 +372,7 @@ function createDesktopLibraries(call) {
     exportModel,cleanImages:()=>exclusive(cleanImages).catch(report),
     // #45: Back Up Library… saves a complete .ytnh copy that Open Library can open again.
     backupCopy:()=>exclusive(async()=>{const handle=storage.handle;if(!handle?.sqlite)return null;await flush();
-      const base=String(storage.name||'Library').replace(/\.ytnh$/i,'').replace(/[\\/]/g,'-'),name=`${base} backup ${new Date().toISOString().slice(0,10)}.ytnh`;
+      const base=String(storage.name||'Library').replace(/\.ytnh$/i,'').replace(/[\\/]/g,'-'),name=`${base} backup ${today()}.ytnh`;
       return action('backup_copy',{id:handle.id,model:db,name})}),
     // Earlier versions of one item from this library's automatic backups (read-only).
     itemHistory:item=>storage.handle?.sqlite?action('item_history',{id:storage.handle.id,item}):Promise.resolve([]),

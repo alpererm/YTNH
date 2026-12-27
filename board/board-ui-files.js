@@ -144,12 +144,12 @@
       { label: 'Move to', sc: '›', action: () => placeMenu(x, y, 'move') },
       { label: 'Copy to', sc: '›', action: () => placeMenu(x, y, 'copy') },
       { label: 'Link into', sc: '›', action: () => placeMenu(x, y, 'link') },
-      { label: 'Make todos from notes…', disabled: !one || !BA.openLines(M.card(doc, [...selected][0])?.notes).length, title: 'Make todo cards of the to-do lines in this card’s notes', action: () => makeTodosDialog([...selected][0]) },
+      { label: 'Make tasks from notes…', disabled: !one || !BA.openLines(M.card(doc, [...selected][0])?.notes).length, title: 'Make task cards of the to-do lines in this card’s notes', action: () => makeTodosDialog([...selected][0]) },
       ...(one && T.isProject(M.card(doc, [...selected][0])) ? [{ label: 'Open plan', title: 'Plan and workload for this project', action: () => openPlan([...selected][0]) }] : []),
       { label: 'Insert template…', disabled: !one, title: 'Copy a template into this card', action: () => templatesDialog({ target: [...selected][0] }) }, // #189
       [...selected].every(id => T.isTodo(M.card(doc, id)))
         ? { label: one ? 'Make it a note' : 'Make them notes', action: () => change(doc => T.setKind(doc, [...selected], 'note')) }
-        : { label: one ? 'Make it a todo' : 'Make them todos', action: () => change(doc => T.setKind(doc, [...selected], 'todo')) },
+        : { label: one ? 'Make it a task' : 'Make them tasks', action: () => change(doc => T.setKind(doc, [...selected], 'todo')) },
       [...selected].every(id => T.isProject(M.card(doc, id)))
         ? { label: one ? 'Make it a note' : 'Make them notes', action: () => change(doc => T.setKind(doc, [...selected], 'note')) }
         : { label: one ? 'Make it a project' : 'Make them projects', title: 'A project holds a project’s board and has project fields: code, stage, status, leader, budget and dates', action: () => change(doc => T.setKind(doc, [...selected], 'project')) },
@@ -206,7 +206,7 @@
       ...(S.canWrite ? [{ label: 'Recovery copies (this browser)', sc: '›', action: () => boardsMenu(r) }] : []),
       boardMeta.tutorial ? { label: 'Start the tutorial over', action: restartTutorial } : { label: 'Open the tutorial', action: openTutorial },
       { label: 'Dark theme', sc: dark ? '✓' : '', action: () => setTheme(dark ? 'light' : 'dark') },
-      { label: 'Sound when a todo is done', sc: doneSoundOn() ? '✓' : '', action: () => { setDoneSound(!doneSoundOn()); toast(doneSoundOn() ? 'A sound plays when a todo is marked done.' : 'No sound when a todo is marked done.'); } },
+      { label: 'Sound when a task is done', sc: doneSoundOn() ? '✓' : '', action: () => { setDoneSound(!doneSoundOn()); toast(doneSoundOn() ? 'A sound plays when a task is marked done.' : 'No sound when a task is marked done.'); } },
       { label: 'Name of this computer…', action: async () => { const n = await ask('Name of this computer (shown to others while you edit a file)', S.deviceName()); if (n) S.deviceName(n); } }
     ];
   }
@@ -645,13 +645,13 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       i && !readOnly ? h('span', { class: 'vhandle', title: 'Drag to reorder (cards show values in this order)', 'aria-label': 'Drag to reorder', onpointerdown: e => dragProp(e, i) }, '⋮⋮')
         : h('span', { class: 'vhandle off', title: i ? '' : 'The title stays first' }),
       h('button', { type: 'button', class: 'prop-row', title: 'Edit ' + p.name, onclick: () => propertyDialog(p.id, { back: again }) },
-        p.name, h('span', { class: 'ptype' }, (i ? '' : 'Title · ') + TYPE_NAMES[p.type] + (T.isProjectProp(p) ? ' · project' : p.builtin ? ' · todo' : ''))))));
+        p.name, h('span', { class: 'ptype' }, (i ? '' : 'Title · ') + TYPE_NAMES[p.type] + (T.isProjectProp(p) ? ' · project' : p.builtin ? ' · task' : ''))))));
     main.append(h('p', { class: 'muted small settings-note' }, 'Every card in this file has these properties. Drag ⋮⋮ to change their order: the side panel and the cards show values in this order.'),
       list,
       h('div', { class: 'inline' },
         h('button', { type: 'button', onclick: () => propertyDialog(null, { back: again }) }, 'New property…'),
         // Assigned: the built-in property todos use, for any card.
-        M.prop(doc, T.ID.assigned) ? null : h('button', { type: 'button', title: 'Add the Assigned property (people a card is assigned to); todos use it too', onclick: () => { change(doc => T.ensureProp(doc, 'assigned')); redraw(); } }, '+ Assigned')));
+        M.prop(doc, T.ID.assigned) ? null : h('button', { type: 'button', title: 'Add the Assigned property (people a card is assigned to); tasks use it too', onclick: () => { change(doc => T.ensureProp(doc, 'assigned')); redraw(); } }, '+ Assigned')));
   }
   // Each arrow type: colour, name, line, arrowheads, whether it means "before", and delete.
   function arrowsPage(main, redraw) {

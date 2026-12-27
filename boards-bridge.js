@@ -10,7 +10,7 @@
 //
 // What goes where:
 //   card ↔ item               title, Note/Todo (card.kind 'todo'), Status, Scheduled (several dates), Due,
-//                             Milestone (a week), Target (a month range), Tags (the ones not written in the
+//                             Milestone (a week), Project (a month range), Tags (the ones not written in the
 //                             text), repeat rules and occurrences, board fields (Boards properties with the
 //                             field's id), the card it sits in (parentId)
 //   ordered arrows ↔ links    an arrow of a type that orders (Before) is a "comes before" link: item.precedes,
@@ -43,7 +43,7 @@ const BoardsBridge=(()=>{
  function properties(items){
   const P=(n,t,e)=>M().createProperty(n,t,e),saved=store().props||{};
   const out=[P('Title','text',{id:'title'})];
-  for(const b of T().BUILTIN){if(b.key==='assigned')continue;const p=P(b.name,b.type,{...b.extra,id:b.id});p.builtin=b.key;out.push(p)}
+  for(const b of T().BUILTIN){if(b.key==='assigned')continue;const p=P(b.key==='target'?'Project':b.name,b.type,{...b.extra,id:b.id});p.builtin=b.key;out.push(p)}
   const tags=new Set();for(const it of items)for(const t of ownTags(it))tags.add(t);
   out.push(P('Tags','tags',{id:'tags',values:[...tags].sort((a,b)=>a.localeCompare(b))}));
   for(const f of boardFields())out.push(P(f.name,FIELD_TO_PROP[f.type]||'text',{id:f.id,values:f.type==='list'||f.type==='several'?f.values||[]:[],multi:f.type==='several',colors:f.colors||{}}));

@@ -55,8 +55,8 @@ for(const [N,A,B,P] of names)for(const [marks,links,parentRole] of combos)for(co
    hostLinks:(itemById(db,host).precedes||[]).length+db.items.filter(i=>(i.precedes||[]).includes(host)).length,
    links:db.items.flatMap(i=>(i.precedes||[]).map(to=>[i.id,to]))};
  },{N,A,B,P});
- assert.equal(r.made,1,label+': the Todo is made once');
- assert.deepEqual(r.spans,[N],label+': one inline Todo with the name only');
+ assert.equal(r.made,1,label+': the Task is made once');
+ assert.deepEqual(r.spans,[N],label+': one inline Task with the name only');
  assert.equal(r.text.trim(),N,label+': no braces, marks or stray text left: '+JSON.stringify(r.text));
  assert.equal(r.text.split('\n').filter(Boolean).length,1,label+': Enter adds no line');
  assert.equal(r.hostLinks,0,label+': the host gets no order link');
@@ -69,7 +69,7 @@ for(const [N,A,B,P] of names)for(const [marks,links,parentRole] of combos)for(co
  if(marks.includes('A'))assert.equal(r.counts.A,1,label+': one '+A);
  if(marks.includes('B'))assert.equal(r.counts.B,1,label+': one '+B);
  if(marks.includes('P'))assert.equal(r.counts.P,1,label+': one Note '+P);
- assert.equal(r.counts.X,1,label+': the existing Todo is not made again');
+ assert.equal(r.counts.X,1,label+': the existing Task is not made again');
  count++;
 }
 // Arithmetic stays text, with its braces; and so does a comparison.
@@ -77,7 +77,7 @@ for(const [typed,how] of [['3 + 4','brace'],['3 > 2','brace'],['3 + 4','enter']]
  await p.evaluate(()=>{installDatabase(createEmptyDatabase());const h=createItem(db,'Todo');h.title='Parent1';selected=h.id;renderTree();edit(h.id);focusBodyStart()});
  await p.keyboard.type('{'+typed);if(await p.evaluate(()=>!!caretPopover))await p.keyboard.press('Escape');
  if(how==='enter')await p.keyboard.press('Enter');else await p.keyboard.type('}');
- assert.equal(await p.evaluate(()=>db.items.length),1,typed+': no Todo');
+ assert.equal(await p.evaluate(()=>db.items.length),1,typed+': no Task');
  // Kept as typed with its braces (Enter, refused, is an ordinary line break).
  assert.match(await p.evaluate(()=>$('richEditor').innerText.replace(/\u200b/g,'').replace(/\n/g,'')),new RegExp('\\{'+typed.replace(/[+>]/g,'\\$&')+'\\}'),typed+': kept as typed, braces included');
 }
@@ -86,5 +86,5 @@ await p.evaluate(()=>{installDatabase(createEmptyDatabase());const h=createItem(
 await p.keyboard.type('w{2 >1');await p.keyboard.press('Enter');
 assert.equal(await p.evaluate(()=>db.items.find(i=>i.title==='2')?.status),'Waiting for');
 assert.deepEqual(errors,[]);await browser.close();
-console.log(`PASS inline Todo marks: ${count} cases (names × marks × ways to finish), arithmetic kept as text, status letters`);
+console.log(`PASS inline Task marks: ${count} cases (names × marks × ways to finish), arithmetic kept as text, status letters`);
 })().catch(e=>{console.error(e);process.exit(1)});

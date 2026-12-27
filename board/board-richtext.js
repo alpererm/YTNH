@@ -868,7 +868,7 @@ const BoardRich = (() => {
         btn(h('i', null, 'I'), 'Italic', () => command('i')),
         btn(h('s', null, 'S'), 'Strikethrough', () => command('s')),
         btn('🔗', 'Link: to the card with this title, or to a web address', linkSelection),
-        open.length && onMakeTodos ? btn('→ todo', 'Make todo cards of the selected to-do lines', () => { bar.hidden = true; onMakeTodos(open.map(indexOf)); }, 'rt-bar-todo') : '');
+        open.length && onMakeTodos ? btn('→ task', 'Make task cards of the selected to-do lines', () => { bar.hidden = true; onMakeTodos(open.map(indexOf)); }, 'rt-bar-todo') : '');
     }
     function onSel() {
       if (!root.isConnected) { if (seen) { document.removeEventListener('selectionchange', onSel); hideFloats(); } return; }

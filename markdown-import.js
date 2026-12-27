@@ -52,6 +52,15 @@ const MarkdownImport=(()=>{
    }
    return null;
  }
+ // Lists written with * or + use - here, like the lists made in the editor.
+ function dashBullets(text){
+   let fence='';
+   return text.split('\n').map(line=>{
+     const f=/^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+     if(f){if(!fence)fence=f;else if(f[0]===fence[0]&&f.length>=fence.length)fence='';return line}
+     return fence||/^\s*\*(?: *\*){2,}\s*$/.test(line)?line:line.replace(/^([ \t]*)[*+](?= )/,'$1-');
+   }).join('\n');
+ }
  // Apply a transform to Markdown text outside fenced and inline code.
  function outsideAnyCode(text,transform){
    const segments=[];let fence=null;
@@ -83,7 +92,7 @@ const MarkdownImport=(()=>{
    for(const f of files){
      const {data,body}=frontMatter(String(f.text).replace(/\r\n?/g,'\n'));
      const note=createItem(database,'Note',folderNote(dirOf(f.path)).id);
-     note.title=stripExt(baseOf(f.path));note.content=body;
+     note.title=stripExt(baseOf(f.path));note.content=dashBullets(body);
      const tags=frontTags(data);if(tags.length)note.explicitTags=tags;
      const created=frontDate(data)||f.created||null;if(created)note.createdAt=created;
      notes.set(f.path,note);

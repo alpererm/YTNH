@@ -1,4 +1,4 @@
-.mainpanel.plannerOpen{--plan-size:min(var(--planner-width,360px),55%);padding-inline-end:var(--plan-size)}
+.mainpanel.plannerOpen{--plan-size:min(var(--right-panel-width,300px),55%);padding-inline-end:var(--plan-size)}
 #dailyPlanner{position:absolute;inset:0 0 0 auto;width:var(--plan-size);background:var(--bg);color:var(--ink);border-inline-start:1px solid var(--workspace-grid);display:flex;flex-direction:column;z-index:15;min-width:0}
 #dailyPlanner[hidden]{display:none}
 #dailyPlanner header{display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:4px;min-height:var(--toolbar-height)}

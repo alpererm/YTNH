@@ -45,7 +45,7 @@ for(const [place,closings] of Object.entries(places).filter(([k])=>!process.env.
  else if(place==='quickOpen'){await p.evaluate(()=>QuickOpen.open());field=p.locator('#refSearch');await field.waitFor();await p.keyboard.type(N+(typed?' '+typed:''))}
  else if(place==='planner'){
   await p.evaluate(()=>showCalendar());if(!await p.locator('.planGrid').isVisible())await p.locator('#plannerToggle').click();
-  await p.locator('.planGrid').focus();await p.keyboard.press('Enter');await p.getByRole('menuitem',{name:'Create Todo',exact:true}).click();
+  await p.locator('.planGrid').focus();await p.keyboard.press('Enter');await p.getByRole('menuitem',{name:'Create Task',exact:true}).click();
   field=p.getByLabel('Title',{exact:true});await field.focus();await p.keyboard.type(N+(typed?' '+typed:''))}
  else if(place==='boardNew'){await p.waitForFunction(()=>document.querySelectorAll('#calendarBody .bx-root .card').length>=1);await p.locator('#calendarBody .bx-root .card',{hasText:'Existing One'}).click();await p.keyboard.press(MOD+'+t');field=p.locator('.inlineEdit');await field.waitFor();await p.keyboard.type(N+(typed?' '+typed:''))}
  else if(place==='boardRename'){
@@ -64,7 +64,7 @@ for(const [place,closings] of Object.entries(places).filter(([k])=>!process.env.
  else if(how==='tabEnter'){if(listOpen)await p.keyboard.press('Tab');await p.keyboard.press('Enter')}
  else if(how==='blur'){if(listOpen)await p.keyboard.press('Escape');await p.evaluate(()=>document.activeElement?.blur())}
  else if(how==='click'){if(listOpen)await p.keyboard.press('Escape');
-  if(place==='quickOpen')await p.locator('#refResults button',{hasText:'Create Todo'}).first().click();else await p.getByRole('button',{name:'Apply',exact:true}).click()}
+  if(place==='quickOpen')await p.locator('#refResults button',{hasText:'Create Task'}).first().click();else await p.getByRole('button',{name:'Apply',exact:true}).click()}
  await p.waitForTimeout(place.startsWith('board')?250:120);
  const r=await p.evaluate(({N,A,B,P,renaming})=>{
   const find=(t,type='Todo')=>db.items.filter(i=>i.title===t&&i.type===type&&!i.archived);
@@ -74,7 +74,7 @@ for(const [place,closings] of Object.entries(places).filter(([k])=>!process.env.
    counts:{A:find(A).length,B:find(B).length,P:find(P,'Note').length,X:find('Existing One').length,N:find(N).length},
    links:db.items.flatMap(i=>(i.precedes||[]).map(to=>[i.id,to])),stray:db.items.filter(i=>!i.title?.trim()).length};
  },{N,A,B,P,renaming});
- assert.equal(r.made,1,label+': the Todo is made once');
+ assert.equal(r.made,1,label+': the Task is made once');
  assert.equal(r.counts.N,1,label+': one item named '+N);
  assert.equal(r.title,N,label+': its title has no marks: '+JSON.stringify(r.title));
  if(underP)assert.deepEqual([r.parentTitle,r.parentType],[P,'Note'],label+': under a new Note '+P);
@@ -87,7 +87,7 @@ for(const [place,closings] of Object.entries(places).filter(([k])=>!process.env.
  if(marks.includes('A'))assert.equal(r.counts.A,1,label+': one '+A);
  if(marks.includes('B'))assert.equal(r.counts.B,1,label+': one '+B);
  if(underP)assert.equal(r.counts.P,1,label+': one Note '+P);
- assert.equal(r.counts.X,1,label+': the existing Todo is not made again');
+ assert.equal(r.counts.X,1,label+': the existing Task is not made again');
  assert.equal(r.stray,0,label+': no untitled item');
  count++;
 }

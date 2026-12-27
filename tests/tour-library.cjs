@@ -25,7 +25,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
      target:db.items.find(i=>i.target)?.target,milestone:db.items.find(i=>i.milestone)?.milestone,recurring:db.items.filter(i=>i.recurrence).length,
      selected:itemById(db,selected)?.title,editor:editorIsOpen(),visible,waiting:db.items.find(i=>i.status==='Waiting for')?.title};
  });
- assert.deepEqual(r.roots,['Start here','1 · Find your way around','2 · Organise a project','3 · Write in the editor','4 · Plan your time','5 · Think long-term','6 · Find things','7 · Your data and next steps']);
+ assert.deepEqual(r.roots,['Start here','1 · Find your way around','2 · Organise your work','3 · Write in the editor','4 · Plan your time','5 · Think long-term','6 · Find things','7 · Your data and next steps']);
  assert.equal(r.valid,true,'the tour is a valid library');
  assert.deepEqual(r.tags,[],'no accidental tags');
  assert(r.refs.length>=1&&r.refs.every(Boolean),'links point to tour items');
@@ -35,7 +35,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  assert.deepEqual(r.target,{startMonth:'2026-11',endMonth:'2027-03'});assert.deepEqual(r.milestone,{targetWeek:'2026-W47'});
  assert.equal(r.recurring,1);assert.ok(r.waiting);
  assert.equal(r.selected,'Start here');assert.equal(r.editor,true,'opens on Start here');
- for(const t of ['Find this Todo on today’s Calendar','Water the plants'])assert(r.visible.includes(t),t+' is visible on a weekend');
+ for(const t of ['Find this Task on today’s Calendar','Water the plants'])assert(r.visible.includes(t),t+' is visible on a weekend');
 
  // Late in the evening the planner example moves to tomorrow morning.
  const late=await p.evaluate(()=>{const m=createEmptyDatabase();YTNHTour.build(m,{date:'2026-11-23',minutes:22*60});return Object.values(m.planner.sessions).map(s=>[s.date,s.start])});

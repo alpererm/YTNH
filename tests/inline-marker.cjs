@@ -1,4 +1,4 @@
-// Outline marker for Todos written inside a note: which rows get it, its column, the Settings switch,
+// Outline marker for Todos written inside a note: which rows get it, the badge on the Todo's circle, the Settings switch,
 // and the jump to the Todo in the editor by click and Alt+I (with flash, cycling and no stale saves).
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const assert=require('node:assert/strict');
 (async()=>{
@@ -11,7 +11,7 @@ await p.evaluate(()=>{
   const project=createItem(db,'Note');project.title='Project X';
   const meeting=createItem(db,'Note');meeting.title='Weekly meeting';
   const todo=createItem(db,'Todo',project.id);todo.title='Call supplier';
-  const plain=createItem(db,'Todo',project.id);plain.title='Plain Todo';
+  const plain=createItem(db,'Todo',project.id);plain.title='Plain Task';
   // Enough text around the occurrence that showing it has to scroll.
   const filler=Array.from({length:60},(_,i)=>'Paragraph '+(i+1)+'.').join('\n\n');
   meeting.content=filler+'\n\nWe agreed to '+inlineTodoMarkup(todo.id,uuid(),'call the supplier')+' soon.\n\n'+filler;
@@ -25,13 +25,13 @@ const snapshot=()=>p.evaluate(()=>JSON.stringify(db.items.map(i=>[i.id,i.title,i
 assert.equal(await marker.count(),1);
 assert.equal(await marker.getAttribute('data-inline-host-todo'),await p.evaluate(()=>T));
 assert.match(await marker.getAttribute('aria-label'),/^Written in Weekly meeting, Notes 2 · Show it in the editor \(/);
-// It sits in its own column at the left edge: the same spot on every depth, right of the active-item line,
-// left of the chevrons; the rows make room for it.
-const geo=await p.evaluate(()=>{const m=document.querySelector('#tree .inlineTodoIndicator'),row=m.closest('.row'),r=row.getBoundingClientRect(),b=m.getBoundingClientRect(),first=row.querySelector('.outlineChevron,.chevronSpace,.itemMarker').getBoundingClientRect();return {left:Math.round(b.left-r.left),right:Math.round(b.right-r.left),next:Math.round(first.left-r.left),parent:m.parentElement===row,pad:getComputedStyle(row).paddingLeft}});
-assert.ok(geo.parent,'a child of the row, not of the title');
-assert.ok(geo.left>=4&&geo.right<=17,'between the active line (0–3 px) and the chevrons: '+JSON.stringify(geo));
-assert.ok(geo.next>=geo.right,'before the chevron');
-assert.equal(geo.pad,'45px','depth 1: 6 + the 14 px column + 25');
+// It is a badge on the top-right of the Todo's circle: no column of its own, and the row is laid out as without it.
+const geo=await p.evaluate(()=>{const m=document.querySelector('#tree .inlineTodoIndicator'),row=m.closest('.row'),b=m.getBoundingClientRect(),c=row.querySelector(':scope>.itemMarker').getBoundingClientRect(),t=row.querySelector('.outlineText').getBoundingClientRect(),plain=[...document.querySelectorAll('#tree .row')].find(r=>r!==row&&r.dataset.indent===row.dataset.indent&&r.querySelector(':scope>.itemMarker')&&!r.querySelector('.inlineTodoIndicator'));
+ return {parent:m.parentElement===row,afterMarker:m.previousElementSibling?.classList.contains('itemMarker'),onCircle:b.left<c.right&&b.right>c.left+c.width/2&&b.top<c.top+c.height/2&&b.bottom>c.top-6,textX:Math.round(t.left-row.getBoundingClientRect().left),plainX:plain?Math.round(plain.querySelector('.outlineText').getBoundingClientRect().left-plain.getBoundingClientRect().left):null,pad:getComputedStyle(row).paddingLeft}});
+assert.ok(geo.parent&&geo.afterMarker,'right after the Task marker, in the row: '+JSON.stringify(geo));
+assert.ok(geo.onCircle,'over the circle\'s top-right corner: '+JSON.stringify(geo));
+if(geo.plainX!==null)assert.equal(geo.textX,geo.plainX,'the title starts where it does on rows without the badge');
+assert.equal(geo.pad,'31px','depth 1: 6 + 25, no column for the marker');
 
 // Clicking it opens the first note, shows the Todo in view with the flash and flashes the note's Outline row.
 const before=await snapshot();
@@ -60,11 +60,11 @@ await p.evaluate(()=>{selected=S;edit(S);setView('editor');$('richEditor').focus
 await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>editorIsOpen()),false);
 await p.locator(`#tree .row[data-id="${await p.evaluate(()=>T)}"] .title`).click();
 await p.waitForFunction(()=>selected===T&&editorDisplayedId===S&&!editorIsOpen());
-assert.equal(await snapshot(),before,'selecting the Todo must not change any item');
+assert.equal(await snapshot(),before,'selecting the Task must not change any item');
 await p.keyboard.press('Alt+KeyI');
 assert.equal(await p.evaluate(()=>selected),await p.evaluate(()=>M));
 assert.equal(await p.locator('#richEditor .inlineTodo.inlineRevealFlash').count(),1);
-assert.equal(await snapshot(),before,'Alt+I must not write the closed editor into the selected Todo');
+assert.equal(await snapshot(),before,'Alt+I must not write the closed editor into the selected Task');
 // Pressing it again from the note it opened cycles to the next one.
 await p.keyboard.press('Alt+KeyI');
 assert.equal(await p.evaluate(()=>selected),await p.evaluate(()=>S));
@@ -76,7 +76,7 @@ await p.waitForFunction(()=>selected===P&&!editorIsOpen());
 await p.keyboard.press('Alt+KeyI');
 assert.equal(await p.evaluate(()=>selected),await p.evaluate(()=>P));
 assert.match(await p.locator('#toast').textContent(),/written inside a note/);
-assert.equal(await snapshot(),before,'Alt+I on a plain Todo must not change any item');
+assert.equal(await snapshot(),before,'Alt+I on a plain Task must not change any item');
 
 // Settings: one switch, on by default; Off removes the marker and its column, and the choice is kept on this device.
 await p.evaluate(()=>{closeRightEditor();$('settingsBtn').click()});
@@ -97,5 +97,5 @@ await p.evaluate(()=>{for(const id of [M,S]){const n=itemById(db,id);n.content=n
 assert.equal(await marker.count(),0);
 
 assert.deepEqual(errors,[]);await browser.close();
-console.log('PASS inline marker: rows, label, click and Alt+I jumps with flash, cycling, no stale editor saves, Settings on/off, its own column');
+console.log('PASS inline marker: rows, label, click and Alt+I jumps with flash, cycling, no stale editor saves, Settings on/off, a badge on the circle');
 })().catch(e=>{console.error(e);process.exit(1)});

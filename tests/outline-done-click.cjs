@@ -41,6 +41,6 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await marker(ids.b).click();
  assert.equal(await ev(()=>itemById(db,ids.b).status),'Done');
  assert.deepEqual(errors,[]);
- console.log('PASS outline done click: another Todo’s marker marks it done without selecting, opening or revealing it');
+ console.log('PASS outline done click: another Task’s marker marks it done without selecting, opening or revealing it');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -29,7 +29,7 @@ async fn pick_json(
         let picker = app
             .dialog()
             .file()
-            .add_filter("Notes and Todos JSON", &["json"]);
+            .add_filter("Notes and Tasks JSON", &["json"]);
         picker.set_title("Save JSON recovery copy").set_file_name(&name).blocking_save_file()
     })
     .await

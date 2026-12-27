@@ -46,6 +46,8 @@ fn main() {
         "boards-bridge.js",
         "board-view.js",
         "task-order.js",
+        "item-panel.js",
+        "date-moves.js",
         "ui-setup.js",
         "commands.js",
         "quick-open.js",

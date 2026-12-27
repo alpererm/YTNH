@@ -1,6 +1,6 @@
 // Board view: the children of an item as cards, drawn by the Boards app's own board (boards-embed.js, through
 // boards-host.js and boards-bridge.js, at the end of this file). Opened with the Board button next to Calendar and
-// Targets. This file keeps which board shows, Focus Mode, the side panel's Card tab, and the board fields that
+// Projects. This file keeps which board shows, Focus Mode, the fields of the item panel, and the board fields that
 // items keep (with their dialogs, used from the command palette and the item menu).
 //
 // Kept in the library (saved like everything else, one Undo step per change):
@@ -162,7 +162,7 @@ function renderBoardFieldsSection(item){
  if(!sec){sec=document.createElement('div');sec.id='boardFieldsBox';sec.className='boardFieldsBox';host.append(sec)}
  sec.innerHTML='';
  if(boardFields().length){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Board fields</div>');sec.append(boardValuesEditor(item))}
- if(arrows){sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Order</div>');sec.append(arrows)}
+ if(arrows){if(!arrows.classList.contains('orderNone'))sec.insertAdjacentHTML('beforeend','<div class="bvSectionHead">Order</div>');sec.append(arrows)}
 }
 
 
@@ -178,20 +178,22 @@ function boardViewFollowSelection(){
 function enterBoardView(){boardViewId=null}
 
 // ---- The side panel ----
-// The Boards board has its own side panel (tabs Board, Card and Arrows); the sidebar button (and Mod+\\) shows or
-// hides it on the board. Its Card tab is YTNH's (bxCardPane): title, status, dates, tags, board fields and order.
-// Each change is its own Undo step; it never goes through the editor, which isn't open while the board is shown.
-let boardPanelTab=(()=>{try{const t=localStorage.getItem('ytnh-board-panel-tab');return t==='board'||t==='arrows'?t:'card'}catch{return 'card'}})();
+// On the board the item panel (item-panel.js) is drawn inside the board's own panel: the selected card with the same
+// tabs as everywhere, or the selected arrow. How the board looks is under Display, beside the view's name; fields
+// and arrow types are in Settings → Board. Each change is its own Undo step.
 function boardPanelShown(){return calendarMode==='board'&&!$('calendarBody')?.classList.contains('hidden')&&!!BoardsHost.root&&!BoardsHost.root.classList.contains('no-pane')}
-function setBoardPanel(on){if(BoardsHost.app&&!!on!==boardPanelShown())BoardsHost.app.togglePane();boardPanelToggleLabel()}
-function boardPanelToggleLabel(){
- const t=$('plannerToggle');if(!t)return;
- if(calendarMode==='board'){const on=boardPanelShown();t.title=(on?'Hide':'Show')+' the card panel';t.setAttribute('aria-pressed',String(on))}
- else{const on=!$('dailyPlanner')?.hidden&&!!$('dailyPlanner');t.title=on?'Hide Daily Planner':'Show Daily Planner';t.setAttribute('aria-pressed',String(on))}
- t.setAttribute('aria-label',t.title);t.dataset.tip=t.title;t.removeAttribute('title'); // the toolbar's own tooltip shows it
+function setBoardPanel(on){
+ if(on&&window.dailyPlanner?.visible)window.dailyPlanner.open(false);
+ if(BoardsHost.app){bxSyncPane(!!window.dailyPlanner?.visible);if(!!on!==boardPanelShown()){BoardsHost.app.togglePane();if(on)BoardsHost.app.renderPane()}}
+ rightPanelLabels();
 }
-// Called when the view changes: away from the board the button is the Daily Planner's again.
-function renderBoardPanel(){boardPanelToggleLabel()}
+// While the Daily Planner is open the board's panel steps aside (it keeps whether it was open).
+function bxSyncPane(day){
+ const root=BoardsHost.root;if(!root)return;
+ const off=day||localStorage.getItem('ytnh-boards:board.pane')==='off';if(root.classList.contains('no-pane')===off)return;
+ root.classList.toggle('no-pane',off);if(!off&&BoardsHost.app?.doc)BoardsHost.app.renderPane();if(BoardsHost.app?.fitting&&root.isConnected)requestAnimationFrame(()=>BoardsHost.app.zoomFit());
+}
+function renderBoardPanel(){if(typeof rightPanelLabels==='function')rightPanelLabels()}
 function boardPanelChange(item,fn){
  if(editorIsOpen())syncModelFromRich();
  checkpoint();fn(item);touch(db,item);render();
@@ -199,12 +201,19 @@ function boardPanelChange(item,fn){
 // The selected card's properties (the Card tab), each change its own Undo step. Built like the editor's Properties:
 // labels above full-width fields, the editor's date fields ("Add date" and a calendar) with the dates as chips
 // below, the tags inside one field, Board fields and Order under bold headings, and actions as plain links.
+function itemPanelTitle(pane,item){
+ const kids=childrenOf(db,item.id).length,onBoard=calendarMode==='board'&&!editorIsOpen()&&kids&&item.id!==boardViewId;
+ pane.insertAdjacentHTML('beforeend',`<section class="bpSection bpHead"><div class="bpTitleRow">${itemMarker(item)}<textarea rows="1" class="field bpTitle" data-bp="title" aria-label="Title" placeholder="Untitled">${boardEsc(item.title||'')}</textarea><button type="button" class="bpOpen" data-bp-open-editor title="Open in the editor">Open</button></div>${onBoard?`<div class="bpActions"><button type="button" data-board-open="${boardEsc(item.id)}">Open its board (${kids} inside) ›</button></div>`:''}</section>`);
+ const field=pane.querySelector('.bpTitle'),fit=()=>{field.style.height='auto';if(field.scrollHeight)field.style.height=field.scrollHeight+'px'};
+ field.addEventListener('input',()=>{if(/\n/.test(field.value))field.value=field.value.replace(/\s*\n\s*/g,' ');fit()});requestAnimationFrame(fit);
+}
 function boardCardSections(pane,item){
- const todo=item.type==='Todo',sec=(label,el,group=false)=>{const s=document.createElement('section');s.className='bpSection'+(group?' bpGroup':'');s.innerHTML=group?`<div class="bpHeading">${boardEsc(label)}</div>`:`<div class="bpLabel">${boardEsc(label)}</div>`;if(typeof el==='string')s.insertAdjacentHTML('beforeend',el);else if(el)s.append(el);pane.append(s);return s};
- const title=sec('Title',`<div class="bpTitleRow">${itemMarker(item)}<input class="field bpTitle" data-bp="title" aria-label="Title" value="${boardEsc(item.title||'')}" placeholder="Untitled"></div>`);
- const kids=childrenOf(db,item.id).length;
- title.insertAdjacentHTML('beforeend',`<div class="bpActions"><button type="button" data-bp-open-editor>Open in editor</button>${kids&&item.id!==boardViewId?`<button type="button" data-board-open="${boardEsc(item.id)}">Open its board (${kids} inside) ›</button>`:''}</div>`);
- if(todo)sec('Status',`<select class="field" data-bp="status" aria-label="Status">${TODO_STATUSES.map(s=>`<option${(item.status||'Todo')===s?' selected':''}>${boardEsc(s)}</option>`).join('')}</select>`);
+ const todo=item.type==='Todo',sec=(label,el,group=false)=>{const s=document.createElement('section');s.className='bpSection'+(group?' bpGroup':'');s.innerHTML=!label?'':group?`<div class="bpHeading">${boardEsc(label)}</div>`:`<div class="bpLabel">${boardEsc(label)}</div>`;if(typeof el==='string')s.insertAdjacentHTML('beforeend',el);else if(el)s.append(el);pane.append(s);return s};
+ if(todo){
+   const kind=planKindOf(item),field=(key,label,value,hint)=>`<label>${label}<input class="field" data-bp="${key}" type="text" autocomplete="off" placeholder="${hint}" value="${boardEsc(value)}"></label>`;
+   sec('Plan as',planSegHTML(kind)+(kind==='milestone'?`<div class="planFields">${field('planWeek','Week',weekLabel(item.milestone.targetWeek),'W48 2026')}</div>`:kind==='target'?`<div class="planFields">${field('planStart','Start month',monthText(item.target.startMonth),'MM/YYYY')}${field('planEnd','End month',monthText(item.target.endMonth),'MM/YYYY')}</div>`:'')+'<div class="targetError" role="alert"></div>'+planInfoHTML(item)).classList.add('bpPlan');
+ }
+ if(todo)sec('Status',`<select class="field" data-bp="status" aria-label="Status">${TODO_STATUSES.map(s=>`<option value="${boardEsc(s)}"${(item.status||'Todo')===s?' selected':''}>${boardEsc(s)}</option>`).join('')}</select>`);
  // The editor's date field: type DD/MM/YYYY or pick from the calendar.
  const dateField=(key,label,value)=>{const s=sec(label,`<input type="date" class="field" data-bp="${key}" aria-label="${label}" min="1900-01-01" max="2150-12-31">`);s.classList.add('bpDateBox');const input=s.querySelector('input');input.value=value||'';dayFirstField(input,{popup:true});const t=s.querySelector('.dayFirstText');if(t)t.placeholder='Add date';return s};
  if(isRecurringTodo(item))sec('Scheduled','<p class="bpNote">Repeats. Change its dates in the editor.</p>');
@@ -215,19 +224,27 @@ function boardCardSections(pane,item){
  }
  if(canHaveDueDate(item)){
    const due=validDate(item.dueDate)?item.dueDate:'';
-   dateField('due','Due',due).classList.toggle('late',!!due&&!['Done','Cancelled'].includes(item.status)&&due<today());
+   const dueBox=dateField('due','Due',due);dueBox.classList.toggle('late',!!due&&!['Done','Cancelled'].includes(item.status)&&due<today());
+   // Both empty: side by side on one line.
+   const when=dueBox.previousElementSibling;if(!due&&when?.classList.contains('bpDateBox')&&!when.querySelector('.dates')){const pair=document.createElement('div');pair.className='bpDatePair';when.before(pair);pair.append(when,dueBox)}
  }
  const own=normalizeTagList(item.explicitTags||[]),inline=ownTags(item).filter(t=>!own.includes(t));
  sec('Tags',`<div class="field tagField">${own.map(t=>`<span class="tagChip">#${boardEsc(t)}<button type="button" data-bp-untag="${boardEsc(t)}" aria-label="Remove tag ${boardEsc(t)}">×</button></span>`).join('')}${inline.map(t=>`<span class="tagChip inTextTag" title="Written in the text">#${boardEsc(t)}</span>`).join('')}<input class="bpTagInput" data-bp="tag" aria-label="Add tag" placeholder="Add tag" autocomplete="off" spellcheck="false"></div>`);
  if(boardFields().length)sec('Board fields',boardValuesEditor(item),true);
- const order=orderPropertiesEditor(item);if(order)sec('Order',order,true);
+ // Repeating has fields of its own in the editor: this opens it there.
+ if(todo&&!item.recurrence?.frequency&&!item.archived)pane.insertAdjacentHTML('beforeend','<button type="button" class="bpAddProperty" data-bp-add aria-haspopup="menu">+ Add property</button>');
+ const order=orderPropertiesEditor(item);if(order)sec(order.classList.contains('orderNone')?'':'Order',order,true);
 }
 function boardPanelEvents(p){
  const item=()=>selected&&itemById(db,selected);
+ // On Enter and on leaving the field, as in the editor.
+ const addTags=(it,field)=>{const own=normalizeTagList(it.explicitTags||[]),next=[...new Set([...own,...normalizeTagList(field.value.split(','))])];if(next.length!==own.length)boardPanelChange(it,x=>{x.explicitTags=next})};
  p.addEventListener('click',e=>{
    const it=item(),b=e.target.closest('button');if(!b)return;
    if(!it)return;
    if(b.matches('[data-bp-open-editor]')){openSelectedInFullEditor(it.id);return}
+   if(b.matches('[data-bp-add]')){const at=b.getBoundingClientRect(),open=key=>()=>{openSelectedInFullEditor(it.id);selectSidebarTab('properties');revealProperty(key)};DailyPlanner.popup(at.left,at.bottom+4,[['Repeat…',open('repeat')]],b);return}
+   if('plan' in b.dataset){const kind=b.dataset.plan,month=monthText(today().slice(0,7));if(kind!==planKindOf(it)){if(editorIsOpen())syncModelFromRich();setItemPlan(it,kind,weekLabel(isoWeekKey(today())),month,month);queueMicrotask(()=>p.querySelector(`[data-plan="${kind}"]`)?.focus({preventScroll:true}))}return}
    if(b.matches('[data-board-open]')){openBoardOf(b.dataset.boardOpen);return}
    if(b.dataset.bpJump){const d=b.dataset.bpJump;$('weekMode')?.click();jumpToDate(d);return} // as in the editor: that day in the Calendar
    if(b.dataset.bpUnschedule){const d=b.dataset.bpUnschedule;boardPanelChange(it,x=>{x.scheduledDates=(x.scheduledDates||[]).filter(y=>y!==d)});return}
@@ -236,8 +253,10 @@ function boardPanelEvents(p){
  });
  p.addEventListener('change',e=>{
    const it=item();if(!it)return;const k=e.target.dataset.bp;
-   if(k==='schedule'){const d=e.target.value;if(validDate(d)&&!(it.scheduledDates||[]).includes(d))boardPanelChange(it,x=>{x.scheduledDates=[...(x.scheduledDates||[]),d].sort()});else e.target.value='';return}
+   if(k==='schedule'){const d=e.target.value;if(validDate(d)&&!(it.scheduledDates||[]).includes(d)){const ask=orderDateWatch([it.id]);boardPanelChange(it,x=>{x.scheduledDates=[...(x.scheduledDates||[]),d].sort()});ask()}else e.target.value='';return}
    if(k==='due'){const d=e.target.value;if(!d||validDate(d))setDueDates([it.id],d||null,{quiet:true});return}
+   if(k?.startsWith('plan')){const v=n=>p.querySelector(`[data-bp="${n}"]`)?.value||'';p.querySelector('.bpPlan .targetError').textContent=setItemPlan(it,planKindOf(it),v('planWeek'),v('planStart'),v('planEnd'));return}
+   if(k==='tag'){addTags(it,e.target);return}
    if(k==='title'){const v=e.target.value.trim();if(v!==(it.title||''))boardPanelChange(it,x=>{x.title=v})}
    else if(k==='status'&&e.target.value!==(it.status||'Todo')){const v=e.target.value;if(editorIsOpen())syncModelFromRich();checkpoint();setItemCompletionStatus(it,v);touch(db,it);cancelCompletionGrace(it.id);render()}
  });
@@ -247,26 +266,20 @@ function boardPanelEvents(p){
    if(e.target.dataset.bp==='title'&&e.key==='Enter'){e.preventDefault();e.target.blur()}
    if(e.target.dataset.bp==='title'&&e.key==='Escape'){e.preventDefault();e.stopPropagation();e.target.value=it.title||'';e.target.blur()}
    if(e.target.dataset.bp==='tag'&&e.key==='Enter'){
-     e.preventDefault();const add=normalizeTagList(e.target.value.split(',')),own=normalizeTagList(it.explicitTags||[]);
-     const next=[...new Set([...own,...add])];if(next.length!==own.length)boardPanelChange(it,x=>{x.explicitTags=next});
+     e.preventDefault();addTags(it,e.target);
      queueMicrotask(()=>p.querySelector('[data-bp="tag"]')?.focus());
    }
  });
 }
 // Tooltips in the board's panel that carry data-tip (the date formats' examples), and in YTNH's own list of options.
 document.addEventListener('mouseover',e=>{
- const el=e.target.closest?.('#bx-paneBody [data-tip],#activeSelectOptions [data-tip]');if(!el||el.contains(e.relatedTarget))return;
+ const el=e.target.closest?.(':is(#bx-paneBody,#bx-displayPop) [data-tip],#activeSelectOptions [data-tip]');if(!el||el.contains(e.relatedTarget))return;
  showFormatTooltip(el,500);
 });
-document.addEventListener('mouseout',e=>{const el=e.target.closest?.('#bx-paneBody [data-tip],#activeSelectOptions [data-tip]');if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
-// On the board the sidebar button opens this panel instead of the Daily Planner.
-document.addEventListener('click',e=>{
- if(!e.target.closest?.('#plannerToggle')||calendarMode!=='board'||$('calendarBody')?.classList.contains('hidden'))return;
- e.preventDefault();e.stopImmediatePropagation();setBoardPanel(!boardPanelShown());
-},true);
+document.addEventListener('mouseout',e=>{const el=e.target.closest?.(':is(#bx-paneBody,#bx-displayPop) [data-tip],#activeSelectOptions [data-tip]');if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
 document.addEventListener('keydown',e=>{
  if(e.code!=='Backslash'||e.shiftKey||e.altKey||!(IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)||!boardPanelReachable()||isTextEntry(e.target))return;
- e.preventDefault();e.stopImmediatePropagation();setBoardPanel(!boardPanelShown());
+ e.preventDefault();e.stopImmediatePropagation();toggleItemPanel();
 },true);
 function boardPanelReachable(){return calendarMode==='board'&&!$('calendarBody')?.classList.contains('hidden')&&!$('modalbg')?.classList.contains('open')}
 
@@ -317,9 +330,9 @@ function bxIo(){return {
  // start, Hide recurring) leave cards off the board; search (text, #tags, status:) and branch zoom dim the rest.
  cardFilter:()=>bxFilterTest(),
  decorate:()=>bxPaintSearch(),
- // The side panel: YTNH's tabs (remembered) and YTNH's Card tab; Totals, Tidy, grid lines and calculations along
- // arrows are left out.
- panel:{tab:()=>boardPanelTab,setTab:t=>{boardPanelTab=t;try{localStorage.setItem('ytnh-board-panel-tab',t)}catch{}},card:bxCardPane,omit:['totals','tidy','lines','calc'],closed:boardPanelToggleLabel}
+ // The side panel: YTNH's tabs and content for the selected card. In Display, Totals, Tidy, grid lines and
+ // calculations along arrows are left out. Fields and arrow types open in YTNH's Settings.
+ panel:{tabs:()=>itemPanelTabButtons(),tab:()=>itemPanelTab,setTab:setItemPanelTab,card:bxCardPane,omit:['totals','tidy','lines','calc'],openSettings:openBoardSettings}
 }}
 function bxFilterTest(){
  const state=calendarSharedFilterState();
@@ -334,15 +347,59 @@ function bxPaintSearch(){
 // What the board's cards depend on in YTNH besides the library: when it changes, the board is drawn again.
 function bxFilterKey(){return JSON.stringify([calendarSharedFilterState(),showDoneItems(),orderReadyFilter(),branchZoomRoot,!!db?.settings?.hideRecurring,selectedItemTypes()])}
 let bxLastFilterKey='';
-// YTNH's Card tab inside the board's panel: one element, filled again for the selected card.
+// The item panel's content inside the board's panel: one element, filled again for the selected card (with no card
+// selected, for the item selected in the Outline).
 let bxCardBox=null;
 function bxCardPane(id){
  if(!bxCardBox){bxCardBox=document.createElement('div');bxCardBox.className='bxCard';boardPanelEvents(bxCardBox)}
- const item=id&&itemById(db,id)&&!itemById(db,id).archived?itemById(db,id):null;
- bxCardBox.innerHTML='';
- if(!item)bxCardBox.innerHTML='<p class="bpEmpty">Select a card to see its properties here.</p>';
- else boardCardSections(bxCardBox,item);
+ const own=id||selected||'',item=own&&itemById(db,own)&&!itemById(db,own).archived?itemById(db,own):null;
+ fillItemPanel(bxCardBox,item);
  return bxCardBox;
+}
+// ---- Settings → Board: fields and arrow types ----
+// The Boards app's own pages, working on the library, so they need its interface: when the Board hasn't been shown
+// yet (or is not on screen) it is kept out of sight meanwhile.
+let bxSettingsRedraw=null;
+function bxEnsureApp(){
+ bxHost=bxHost||Object.assign(document.createElement('div'),{className:'bxHost'});
+ if(!bxHost.isConnected){let park=$('bxPark');if(!park){park=document.createElement('div');park.id='bxPark';document.body.append(park)}park.append(bxHost)}
+ const next=BoardsBridge.build(boardViewId||'');
+ if(!BoardsHost.app){bxPrev=next;bxLastFilterKey=bxFilterKey();bxMount();return}
+ if(!BoardsHost.root.isConnected)bxHost.append(BoardsHost.root);
+ if(!bxSame(next,bxPrev)){bxPrev=next;bxQuiet=true;try{BoardsHost.app.refresh(JSON.parse(JSON.stringify(next)))}finally{bxQuiet=false}}
+}
+function boardSettingsPanel(){
+ const host=document.createElement('div');host.className='boardSettings';bxSettingsRedraw=null;
+ if(!db){host.innerHTML='<p class="muted">Open a library to set its board fields and arrow types.</p>';return host}
+ host.innerHTML='<p class="muted">Saved in this library, for every board.</p><h3>Properties</h3><div class="bx-root bx-ytnh boardSettingsPage" data-page="props"></div><h3>Arrow types</h3><div class="bx-root bx-ytnh boardSettingsPage" data-page="arrows"></div>';
+ const draw=()=>{
+   if(!host.isConnected)return;if(!BoardsHost.app||BoardsHost.app.doc===bxFirstDoc){requestAnimationFrame(draw);return}
+   const y=host.parentElement.scrollTop;
+   for(const p of host.querySelectorAll('.boardSettingsPage')){p.dataset.theme=document.body.dataset.theme==='dark'?'dark':'light';p.replaceChildren();BoardsHost.app.settingsPage(p.dataset.page,p,draw)}
+   host.parentElement.scrollTop=y;
+ };
+ bxSettingsRedraw=draw;requestAnimationFrame(()=>{if(host.isConnected){bxEnsureApp();draw()}});
+ return host;
+}
+function openBoardSettings(page){
+ if(!$('settingsPanel-board')?.isConnected||!$('modalbg').classList.contains('open'))openSettings();
+ else bxSettingsRedraw?.();
+ $('settingsTab-board')?.click();
+ if(page==='arrows')requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelector('.boardSettings [data-page=arrows]')?.previousElementSibling.scrollIntoView({block:'start'})));
+}
+// It starts with an empty board of its own and loads YTNH's a moment later.
+let bxFirstDoc=null;
+// The board's headings in YTNH's words: Notes have no status, and the weeks around now have names.
+BoardQuery.names.of=(prop,key)=>{
+ if(key===BoardQuery.EMPTY)return prop.id==='todo-status'?'Notes':prop.type==='date'?'No date':null;
+ if(prop.type!=='date'||BoardQuery.binOf(prop)!=='week')return null;
+ const now=today(),next=new Date(now+'T12:00:00');next.setDate(next.getDate()+7);
+ return key===BoardQuery.binKey('week',now)?'This week':key===BoardQuery.binKey('week',iso(next))?'Next week':null;
+};
+function bxMount(){
+ BoardsHost.mount(bxHost,bxIo());bxFirstDoc=BoardsHost.app.doc;if(typeof setRightPanelWidth==='function')setRightPanelWidth(rightPanelWidth,{save:false});bxApplyTheme();bxTrackPane();bxSyncPane(!!window.dailyPlanner?.visible);
+ // It fits the board to its size once laid out, and again when YTNH's panes change its size (while fitting).
+ new ResizeObserver(()=>requestAnimationFrame(()=>{if(BoardsHost.app?.fitting&&bxHost.isConnected&&bxHost.clientWidth)BoardsHost.app.zoomFit()})).observe(bxHost);
 }
 function renderBoardsEmbed(w){
  boardSyncToSelection();
@@ -353,9 +410,7 @@ function renderBoardsEmbed(w){
  }
  BoardsHost.setActive(true);
  if(!BoardsHost.app){
-  bxPrev=next;bxLastFilterKey=bxFilterKey();BoardsHost.mount(bxHost,bxIo());bxApplyTheme();bxTrackPane();
-  // It fits the board to its size once laid out, and again when YTNH's panes change its size (while fitting).
-  new ResizeObserver(()=>requestAnimationFrame(()=>{if(BoardsHost.app?.fitting&&bxHost.isConnected&&bxHost.clientWidth)BoardsHost.app.zoomFit()})).observe(bxHost);
+  bxPrev=next;bxLastFilterKey=bxFilterKey();bxMount();
   return;
  }
  if(!BoardsHost.root.isConnected||BoardsHost.root.parentElement!==bxHost)bxHost.append(BoardsHost.root);
@@ -372,6 +427,8 @@ function bxTrackPane(){
  const pane=BoardsHost.root?.querySelector('#bx-pane'),main=$('calendarBody')?.parentElement;if(!pane||!main||bxPaneObserver)return;
  bxPaneObserver=new ResizeObserver(()=>{const w=Math.round(pane.getBoundingClientRect().width);if(w)main.style.setProperty('--bx-pane-w',w+'px')});
  bxPaneObserver.observe(pane);
+ // Resizing it with its own handle resizes the other panels at the right too.
+ BoardsHost.root.querySelector('#bx-paneResize')?.addEventListener('lostpointercapture',()=>setRightPanelWidth(parseFloat(localStorage.getItem('ytnh-boards:board.paneWidth'))));
 }
 // The board follows YTNH's light or dark theme.
 function bxApplyTheme(){if(BoardsHost.root)BoardsHost.root.dataset.theme=document.body.dataset.theme==='dark'?'dark':'light'}

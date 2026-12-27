@@ -14,7 +14,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  await setup();let {a,b}=await ids();
  await row(a).locator('.itemMarker').click();
  assert.equal(await p.evaluate(id=>itemById(db,id).status,a),'Done');
- assert.equal(await row(a).count(),1,'the completed Todo stays visible during the grace period');
+ assert.equal(await row(a).count(),1,'the completed Task stays visible during the grace period');
  await p.waitForTimeout(2600);
  assert.equal(await row(a).count(),0,'it leaves after the grace period');
  assert.equal(await p.evaluate(()=>selected),b,'selection moves to the next item');
@@ -24,7 +24,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  await row(a).locator('.itemMarker').click();
  assert.equal(await p.evaluate(id=>itemById(db,id).status,a),'Todo','a second click within the grace period undoes it');
  await p.waitForTimeout(2600);
- assert.equal(await row(a).count(),1,'an undone Todo stays');
+ assert.equal(await row(a).count(),1,'an undone Task stays');
 
  await setup();({a,b}=await ids());
  await p.keyboard.press('Space');

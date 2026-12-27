@@ -1,4 +1,4 @@
-// Editor links get the Files pane's commands (and Show in Finder / File Explorer); Alt+1-4 pick the side panel
+// Editor links get the Files pane's commands (and Show in Finder / File Explorer); Alt+1-3 pick the side panel
 // tab; Mod+N / Mod+T at the same level and Mod+Alt+N / Mod+Alt+T for a child (no more N / T); Mod+Enter marks
 // the open Todo done; "/Clear formatting"; Sort section on headings; Quick Open's Create Todo first in
 // Calendar-first, with the date, tag and >> pickers; collapsed headings open to reveal an item; new top-level
@@ -37,9 +37,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await page.locator('#richEditor a[href^="https:"]').click({button:'right'});
  assert.deepEqual(await menuLabels(),['Open link','Copy link address','Edit link…']);await closeMenu();
 
- // Alt+1-4 pick the side panel tab, also while typing.
+ // Alt+1-3 pick the side panel tab, also while typing.
  await page.locator('#richEditor').click();
- for(const [key,tab] of [['3','files'],['4','details'],['1','properties'],['2','headings']]){await page.keyboard.press('Alt+Digit'+key);assert.equal(await evalp(()=>sidebarState.tab),tab,'Alt+'+key)}
+ for(const [key,tab] of [['3','files'],['1','properties'],['2','headings']]){await page.keyboard.press('Alt+Digit'+key);assert.equal(await evalp(()=>sidebarState.tab),tab,'Alt+'+key)}
  assert.equal(await evalp(()=>itemById(db,nid).content.includes('¡')),false);
 
  // Mod+Enter in the editor marks the open Todo done, and back.
@@ -97,7 +97,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await evalp(()=>{const g=createItem(db,'Note');g.title='Groceries';const s=createItem(db,'Note');s.title='Shop list #shopping';window.gid=g.id;render()});
  await page.keyboard.press(M+'+KeyK');await page.locator('#refSearch').focus();
  await page.keyboard.type('Buy milk');
- assert.match(await page.locator('#refResults [data-create-reference]').first().textContent(),/^Create Todo/);
+ assert.match(await page.locator('#refResults [data-create-reference]').first().textContent(),/^Create Task/);
  await page.keyboard.type(' @tom');assert.equal(await page.locator('#dateSuggestions').isVisible(),true);
  await page.keyboard.press('Enter');
  const tomorrow=await evalp(()=>{const d=new Date();d.setDate(d.getDate()+1);return iso(d)});
@@ -111,7 +111,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.equal(rows[0],'Groceries');assert.ok(rows.indexOf('Create Note: “Groc”')>rows.lastIndexOf('Groceries'),rows.join(' | '));
  await page.keyboard.press('Enter');assert.equal(await page.locator('#modalbg').evaluate(e=>e.classList.contains('open')),true,'Enter on an item keeps Quick Open open');
  assert.match(await page.locator('#refSearch').inputValue(),/\^Groceries $/);
- await page.locator('#refResults button',{hasText:'Create Todo'}).click();
+ await page.locator('#refResults button',{hasText:'Create Task'}).click();
  const made=await evalp(()=>{const i=activeItems(db).find(i=>i.title==='Buy milk');return i&&{type:i.type,parent:i.parentId===gid,dates:i.scheduledDates,tags:i.explicitTags,title:i.title}});
  assert.deepEqual(made,{type:'Todo',parent:true,dates:[tomorrow],tags:['shopping'],title:'Buy milk'});
  // Editor first keeps Create Note first.

@@ -30,7 +30,7 @@ function numericCodeRoot(code){return String(code||'').match(/^(\d{3}\.\d{3})(?:
 // `code` (as the Tour's notes do) still holds the old ones; it is rewritten once, when a library is first opened.
 function convertOldTitleMarks(db){
  // The Tour's note on inline Todos, sentence by sentence.
- const TOUR=[["Type the task between angle brackets, anywhere in a sentence:", "Type the task between braces, anywhere in a sentence:"],["> After the meeting I need to `<send the summary to the team>`.", "> After the meeting I need to `{send the summary to the team}`."],["When you type the closing `>`, the words become a **Todo**", "When you type the closing `}` (or press Enter), the words become a **Todo**"],["Inside the brackets, before typing `>`:", "Inside the braces, before typing `}`, a line below the text shows the Todo as it will be:"],["- **A date:** type `@` followed by a day: `<send the summary @tomorrow>`.", "- **A date:** type `@` followed by a day: `{send the summary @tomorrow}`."],["- **A due date:** type `!` followed by a day the same way: `<send the summary !friday>`.", "- **A due date:** type `!` followed by a day the same way: `{send the summary !friday}`."],["- **Another parent:** type `[` to choose where the Todo should live, for example under a project instead of this note. A small label below the text shows the chosen parent; click it to change it, or × to go back to this note.", "- **Another parent:** type `^` to choose where the Todo should live, for example under a project instead of this note.\n- **Order:** type `<` to pick what it comes after (it waits for that) or `>` for what comes after it. When nothing matches, the list offers to create a Todo, Milestone or Target."],["- **A status or kind:** put a letter right before `<`:", "- **A status or kind:** put a letter right before `{`:"],["  - `d<…>` Done, `w<…>` Waiting for, `h<…>` On hold, `c<…>` Cancelled", "  - `d{…}` Done, `w{…}` Waiting for, `h{…}` On hold, `c{…}` Cancelled"],["  - `t<…>` a Target for this month, `m<…>` a Milestone for this week", "  - `t{…}` a Target for this month, `m{…}` a Milestone for this week"],["Type `!<` to pick an existing Todo. It's shown in the sentence the same way, and it stays one Todo: completing it anywhere updates every place that mentions it.", "Type `[[` to pick an existing Todo, as for any link. The link shows its status box: click the box to mark it done. It stays one Todo: completing it anywhere updates every place that mentions it."],["Try: `<buy stamps @tomorrow>`, then right-click the result to mark it done.", "Try: `{buy stamps @tomorrow}`, then right-click the result to mark it done."]];
+ const TOUR=[["Type the task between angle brackets, anywhere in a sentence:", "Type the task between braces, anywhere in a sentence:"],["> After the meeting I need to `<send the summary to the team>`.", "> After the meeting I need to `{send the summary to the team}`."],["When you type the closing `>`, the words become a **Todo**", "When you type the closing `}` (or press Enter), the words become a **Todo**"],["Inside the brackets, before typing `>`:", "Inside the braces, before typing `}`, a line below the text shows the Todo as it will be:"],["- **A date:** type `@` followed by a day: `<send the summary @tomorrow>`.", "- **A date:** type `@` followed by a day: `{send the summary @tomorrow}`."],["- **A due date:** type `!` followed by a day the same way: `<send the summary !friday>`.", "- **A due date:** type `!` followed by a day the same way: `{send the summary !friday}`."],["- **Another parent:** type `[` to choose where the Todo should live, for example under a project instead of this note. A small label below the text shows the chosen parent; click it to change it, or × to go back to this note.", "- **Another parent:** type `^` to choose where the Todo should live, for example under a project instead of this note.\n- **Order:** type `<` to pick what it comes after (it waits for that) or `>` for what comes after it. When nothing matches, the list offers to create a Todo, Milestone or Project."],["- **A status or kind:** put a letter right before `<`:", "- **A status or kind:** put a letter right before `{`:"],["  - `d<…>` Done, `w<…>` Waiting for, `h<…>` On hold, `c<…>` Cancelled", "  - `d{…}` Done, `w{…}` Waiting for, `h{…}` On hold, `c{…}` Cancelled"],["  - `t<…>` a Target for this month, `m<…>` a Milestone for this week", "  - `t{…}` a Project for this month, `m{…}` a Milestone for this week"],["Type `!<` to pick an existing Todo. It's shown in the sentence the same way, and it stays one Todo: completing it anywhere updates every place that mentions it.", "Type `[[` to pick an existing Todo, as for any link. The link shows its status box: click the box to mark it done. It stays one Todo: completing it anywhere updates every place that mentions it."],["Try: `<buy stamps @tomorrow>`, then right-click the result to mark it done.", "Try: `{buy stamps @tomorrow}`, then right-click the result to mark it done."]];
  for(const it of db.items||[])if(typeof it.content==='string'&&it.content.includes('between angle brackets'))for(const [a,b] of TOUR)it.content=it.content.split(a).join(b);
  const fix=code=>code.replace(/^([dwhctm]?)<([^<>`\n]+)>$/,'$1{$2}').replace(/(^|\s)>>(?=\S)/g,'$1^').replace(/!</g,'[[')
   // The old parent mark [: alone (`[`) or before a name with no closing ] (`{buy milk [Groceries}`), not [x] or [[.
@@ -41,17 +41,18 @@ function migrateDatabase(input){
  if(!input||input.format!=='local-notes-todos')throw new Error('This file is not a YTNH library.');
  if(![9,10,11].includes(input.schemaVersion))throw new Error('Unsupported library format. Open a YTNH library that uses data format 9, 10 or 11.');
  const next=JSON.parse(JSON.stringify(input));
- // An item is a Milestone or a Target, not both: keep the Target (the larger plan); saved with the next save.
+ // An item is a Milestone or a Project, not both: keep the Project (the larger plan); saved with the next save.
  for(const item of next.items||[])if(item&&item.target&&item.milestone)item.milestone=null;
  // The Files pane's old built-in Notes and From become ordinary library fields (only when they hold values).
  if(Array.isArray(next.items)&&typeof migrateLegacyFileFields==='function')migrateLegacyFileFields(next);
+ repairArchivedParents(next);
  validateDatabase(next);reconcileAllocator(next);
  // Headings became parents (12/2026): once per library, each heading takes the items below it. Saved with the next save.
  if(!next.settings?.headingParents){next.settings=next.settings||{};nestHeadingSections(next);next.settings.headingParents=true;reconcileAllocator(next);validateDatabase(next)}
  // Items left beside a heading (Tours made before 11.18 built them so) join it, so a heading holds what shows under it.
  else if(nestHeadingSections(next)){reconcileAllocator(next);validateDatabase(next)}
  if(!next.settings.titleMarks){convertOldTitleMarks(next);next.settings.titleMarks=true}
- // Schema 9 already uses current RootIDs; only the optional Targets field differs.
+ // Schema 9 already uses current RootIDs; only the optional Projects field differs.
  if(next.schemaVersion===9){
    for(const item of next.items)item.target=null;
    next.schemaVersion=10;validateDatabase(next);
@@ -62,6 +63,8 @@ function migrateDatabase(input){
 
 const TODO_STATUSES=["Todo","Done","Cancelled","Waiting for","On hold"];
 const now=()=>new Date().toISOString();
+// The calendar day of a stored time where you are (times are stored in UTC, so its first 10 characters can be the day before).
+function stampDay(stamp){const t=Date.parse(stamp||'');return Number.isFinite(t)?iso(new Date(t)):''}
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"id-"+Date.now()+"-"+Math.random().toString(36).slice(2);
 
 function createEmptyDatabase(){
@@ -92,10 +95,16 @@ function nearestPlanningAncestor(item,predicate){
  const seen=new Set();let parent=item?.parentId;
  while(parent&&!seen.has(parent)){seen.add(parent);const p=itemById(db,parent);if(!p||p.archived)return null;if(predicate(p))return p;parent=p.parentId}return null;
 }
-function milestoneCounter(target){
+function projectMilestones(target){
  const g=db.locations?locationsForRead(db):null;
  const items=g?activeItems(db).filter(i=>isMilestone(i)&&g.byItem.get(i.id).some(p=>g.chain(p).slice(0,-1).reverse().find(a=>a.item.target)?.item.id===target.id)):activeItems(db).filter(i=>isMilestone(i)&&nearestPlanningAncestor(i,p=>p.type==='Todo'&&!!p.target)?.id===target.id);
- return items.length?`${items.filter(i=>i.status==='Done').length}/${items.length}`:'';
+ return items;
+}
+function milestoneCounter(target){const items=projectMilestones(target);return items.length?`${items.filter(i=>i.status==='Done').length}/${items.length}`:''}
+// One way to count a Project everywhere: the Todos directly in it (cancelled ones don't count), and its milestones.
+function projectProgress(item){
+ const g=db.locations?locationsForRead(db):null,kids=g?g.siblings(g.primary(item)?.id).map(p=>p.item):childrenOf(db,item.id),[done,total]=outlineTargetProgress(kids.filter(i=>!i.archived));
+ return {done,total,milestones:projectMilestones(item).sort((a,b)=>a.milestone.targetWeek.localeCompare(b.milestone.targetWeek))};
 }
 let milestoneSelection=null,milestoneDraggedId=null;
 function paintMilestoneSelection(){
@@ -163,6 +172,8 @@ function validateHierarchy(items,allowExternal=false){
  }
 
 }
+// What an item's type is called: a Todo is a Task (the stored type stays 'Todo'; Todo is also the name of a status).
+function typeLabel(type){return type==='Todo'?'Task':type}
 function validateItem(i){
  if(!["Note","Todo"].includes(i.type)||typeof i.title!=="string"||typeof i.content!=="string")throw new Error("Invalid item fields.");
  if(!Number.isSafeInteger(i.order)||i.order<1)throw new Error("Invalid sibling order.");
@@ -176,8 +187,8 @@ function validateItem(i){
  if(!TODO_STATUSES.includes(i.status)||typeof i.archived!=="boolean")throw new Error("Invalid item status.");
  if(!Number.isFinite(Date.parse(i.createdAt))||!Number.isFinite(Date.parse(i.updatedAt)))throw new Error("Invalid timestamps.");
  if(typeof validateFileInfo==='function')validateFileInfo(i.fileInfo);
- if(i.target!==undefined&&(!validTarget(i.target)||(i.type!=="Todo"&&i.target!==null)))throw new Error("Invalid target window: Todos only, with start month no later than end month.");
- if(i.milestone!==undefined&&(!validMilestone(i.milestone)||(i.type!=="Todo"&&i.milestone!==null)))throw new Error("Invalid milestone: Todos only, with a valid ISO Target Week (YYYY-Www).");
+ if(i.target!==undefined&&(!validTarget(i.target)||(i.type!=="Todo"&&i.target!==null)))throw new Error("Invalid project months: Tasks only, with start month no later than end month.");
+ if(i.milestone!==undefined&&(!validMilestone(i.milestone)||(i.type!=="Todo"&&i.milestone!==null)))throw new Error("Invalid milestone: Tasks only, with a valid ISO Target Week (YYYY-Www).");
  const r=i.recurrence;
  if(r&&(!["daily","weekdays","weekly","monthly"].includes(r.frequency)||!Number.isSafeInteger(r.interval)||r.interval<1||!validDate(r.startDate)))throw new Error("Invalid recurrence.");
  if(r?.weekDays!==undefined&&(!Array.isArray(r.weekDays)||!r.weekDays.length||r.weekDays.some(d=>!Number.isInteger(d)||d<0||d>6)||new Set(r.weekDays).size!==r.weekDays.length))throw new Error("Select at least one valid weekday.");
@@ -278,7 +289,7 @@ function checkLabel(text){return String(text??'').replace(/[*_`~#<>\[\]]/g,'').r
 // Shared drawings, so the same idea looks the same everywhere (markers, Outline indicators, Daily Planner).
 // One way to write weeks in text: "W49 2026" (the Calendar's week column shows just the number).
 function weekLabel(isoWeek){const m=/^(\d{4})-W(\d{2})$/.exec(String(isoWeek||''));return m?`W${Number(m[2])} ${m[1]}`:String(isoWeek||'')}
-// The nearest Todo (Target, Milestone) above an item, when it is finished: Done, Cancelled or On hold.
+// The nearest Todo (Project, Milestone) above an item, when it is finished: Done, Cancelled or On hold.
 // Notes have no status of their own, so they follow it.
 function inactiveTodoAbove(item){
  const seen=new Set();
@@ -310,17 +321,17 @@ const ITEM_ICON_PATHS={
 };
 function itemMarker(item,{status=null,date=null,passive=false,code=false,planner=false,outline=false,nested=false}={}){
  const state=status||(date&&isRecurringTodo(item)?occurrenceStatus(item,date):item.status)||'Todo';
- const kind=item.target?'Target':isMilestone(item)?'Milestone':isRecurringTodo(item)?'Recurring Todo':item.type;
+ const kind=item.target?'Project':isMilestone(item)?'Milestone':isRecurringTodo(item)?'Recurring Todo':item.type;
  // In the Outline a recurring Todo uses the plain Todo circle; the repeat icon moves to the right-hand indicators.
  const plainRecurring=outline&&kind==='Recurring Todo',special=!plainRecurring&&!['Note','Todo'].includes(kind);
- // Drawn to one optical size: a Note page is as tall as a Todo circle; Target and Milestone are only a touch larger.
- let shape=kind==='Target'?'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/>':kind==='Milestone'?'<path d="m12 3.5 8.5 8.5-8.5 8.5L3.5 12z"/>':kind==='Recurring Todo'&&!plainRecurring?ITEM_ICON_PATHS.repeat:item.type==='Note'?ITEM_ICON_PATHS.note:'<circle cx="12" cy="12" r="8"'+(state==='Done'?' fill="currentColor"':'')+'/>'+(state==='Done'?'<path d="m8.6 12.3 2.5 2.5 4.4-4.9" stroke="var(--bg)" stroke-width="2"/>':''); // Done: a filled circle with a check, as in the app icon
+ // Drawn to one optical size: a Note page is as tall as a Todo circle; Project and Milestone are only a touch larger.
+ let shape=kind==='Project'?'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/>':kind==='Milestone'?'<path d="m12 3.5 8.5 8.5-8.5 8.5L3.5 12z"/>':kind==='Recurring Todo'&&!plainRecurring?ITEM_ICON_PATHS.repeat:item.type==='Note'?ITEM_ICON_PATHS.note:'<circle cx="12" cy="12" r="8"'+(state==='Done'?' fill="currentColor"':'')+'/>'+(state==='Done'?'<path d="m8.6 12.3 2.5 2.5 4.4-4.9" stroke="var(--bg)" stroke-width="2"/>':''); // Done: a filled circle with a check, as in the app icon
  if(item.type==='Todo'&&special&&['Done','Cancelled','On hold'].includes(state))shape+='<circle cx="19" cy="19" r="5" fill="var(--bg)" stroke="none"/>'+(state==='Done'?'<circle cx="19" cy="19" r="3" fill="currentColor" stroke="none"/>':state==='Cancelled'?'<path d="m16.5 16.5 5 5m0-5-5 5"/>':'<path d="M16 19h6"/>');
  else if(item.type==='Todo'&&state==='Cancelled')shape+='<path d="m8 8 8 8m0-8-8 8"/>';
  else if(item.type==='Todo'&&state==='On hold')shape+='<path d="M7 12h10"/>';
  else if(item.type==='Todo'&&state==='Waiting for'&&!special)shape+='<path d="M12 8.5V12l2.5 1.5"/>'; // a shape cue, not colour alone
  const waits=!date&&typeof orderWaitsFor==='function'?orderWaitsFor(item):[];
- const label=kind+(item.type==='Todo'?' · '+state:'')+(waits.length?' · ⧗ waits for '+waits.map(x=>x.title||'(untitled)').join(', '):'')+(!passive&&item.type==='Todo'?' · '+(state==='Done'?'Mark Todo':'Mark done'):'');
+ const label=kind.replace('Todo','Task')+(item.type==='Todo'?' · '+state:'')+(waits.length?' · ⧗ waits for '+waits.map(x=>x.title||'(untitled)').join(', '):'')+(!passive&&item.type==='Todo'?' · '+(state==='Done'?'Mark Todo':'Mark done'):'');
  return '<span class="itemMarker'+(code?' code':'')+'" data-marker-id="'+esc(item.id||'')+'" data-marker-type="'+esc(item.type)+'" data-marker-kind="'+kind+'" data-marker-status="'+esc(state)+'"'+(waits.length?' data-marker-waits="true"':'')+(date?' data-marker-date="'+esc(date)+'"':'')+(code?' data-code="'+esc(item.id)+'"':'')+(planner?' data-marker-planner="true"':'')+(plainRecurring?' data-marker-plain="true"':'')+(passive?' data-marker-passive="true" aria-label="'+esc(label)+'"':nested?' aria-hidden="true"':' role="button" tabindex="'+(outline?'-1':'0')+'" aria-label="'+esc(label)+'"')+' title="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shape+'</svg></span>';
 }
 function copyItemCode(item,location=null){
@@ -334,6 +345,8 @@ function setMarkerStatus(marker,status){
 function applyTodoStatus(item,status,{date=null,row=null}={}){
  if(!item||item.type!=='Todo')return false;
  if(editorIsOpen())syncModelFromRich();
+ // Choosing the status it already has changes nothing (no Undo step). Done on a repeating Task still means its next day.
+ if(date&&isRecurringTodo(item)?occurrenceStatus(item,date)===status:item.status===status&&!(status==='Done'&&isRecurringTodo(item)))return true;
  if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,status);renderTree()}
  else if(row){selected=item.id;selectedLocation=row.dataset.location;setOutlineCompletion(item,status)}
  else {checkpoint();setItemCompletionStatus(item,status);if(status==='Done'&&!showDoneItems()&&!isRecurringTodo(item))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
@@ -373,7 +386,7 @@ function createItem(db,type,parentId=null,parentLocation=null){
    while(parent){if(++depth>256)throw new Error("Hierarchy exceeds the supported depth of 256.");parent=parent.parentId?itemById(db,parent.parentId):null}
  }
  const siblings=db.items.filter(x=>x.parentId===parentId&&!x.archived);
- const i={id:uuid(),type,parentId,order:siblings.reduce((max,x)=>Math.max(max,x.order),0)+1,rootId:parentId?null:allocateRootId(db,type),title:type==="Note"?"Untitled Note":"Untitled Todo",content:"",status:"Todo",target:null,milestone:null,scheduledDates:[],explicitTags:[],recurrenceId:null,recurrence:null,occurrenceStates:{},codeAliases:[],createdAt:now(),updatedAt:now(),archived:false,collapsed:false};
+ const i={id:uuid(),type,parentId,order:siblings.reduce((max,x)=>Math.max(max,x.order),0)+1,rootId:parentId?null:allocateRootId(db,type),title:type==="Note"?"Untitled Note":"Untitled Task",content:"",status:"Todo",target:null,milestone:null,scheduledDates:[],explicitTags:[],recurrenceId:null,recurrence:null,occurrenceStates:{},codeAliases:[],createdAt:now(),updatedAt:now(),archived:false,collapsed:false};
  if(db.locations){const g=new OutlineLocations(db),parent=parentId?(g.nodes.get(parentLocation)||((selected===parentId&&g.selected(itemById(db,parentId)))||g.primary(itemById(db,parentId)))):null;
    if(parent&&!parent.primary)i.locationParent=parent.id;i.order=g.appendOrder(parent?.id||null)}
  db.items.push(i);db.updatedAt=now();markDirty();return i;
@@ -408,13 +421,17 @@ function mergeConflictingCopy(db,other,changedIds,source){
  const clones=new Map();
  for(const o of picked){
    const copy=createItem(db,o.type,clones.get(o.parentId)?.id||root.id);
-   for(const key of ['title','content','status','explicitTags','tagExclusions','scheduledDates','heading'])if(o[key]!==undefined)copy[key]=structuredClone(o[key]);
+   // Everything but its place, its codes and its links to other items (order links between copied items follow below).
+   for(const key of Object.keys(o))if(!CONFLICT_COPY_SKIPS.has(key)&&o[key]!==undefined)copy[key]=structuredClone(o[key]);
    if(local.has(o.id))copy.title=(o.title||'(untitled)')+' (other computer)';
    clones.set(o.id,copy);
    for(const [hash,asset] of Object.entries(other.imageAssets||{}))if(String(o.content||'').includes(hash)){db.imageAssets??={};db.imageAssets[hash]??=structuredClone(asset)}
  }
+ for(const o of picked){const links=[...new Set((o.precedes||[]).map(id=>clones.get(id)?.id).filter(Boolean))];if(links.length)clones.get(o.id).precedes=links}
+ if(typeof orderInvalidate==='function')orderInvalidate();
  return picked.length;
 }
+const CONFLICT_COPY_SKIPS=new Set(['id','type','parentId','order','rootId','codeAliases','recurrenceId','createdAt','updatedAt','collapsed','archived','trashedAt','trashedLinks','locationId','locationParent','precedes','arrowLabels','arrowMeta']);
 function isDescendant(db,candidateId,ancestorId){return descendants(db,ancestorId,true).some(x=>x.id===candidateId)}
 function moveItem(db,id,newParentId,newIndex=null,visibleOrders=null){
  if(db.locations){const g=new OutlineLocations(db),item=itemById(db,id),p=id===selected?g.selected(item):g.primary(item);
@@ -476,7 +493,25 @@ function inheritedTags(db,item){
 function archiveSubtree(db,id,value=true){
  if(db.locations){const g=new OutlineLocations(db),affected=[itemById(db,id),...descendants(db,id,true)].filter(Boolean);
  if(affected.some(i=>g.byItem.get(i.id).length>1||i.locationParent||g.siblings(g.primary(i).id).some(p=>!p.primary))){toast('Remove linked locations from this branch before archiving it.');return false}}
- stabilizeReferences(db);const previous=codeMapForDatabase(db);const i=itemById(db,id);if(!i)return;[i,...descendants(db,id,true)].forEach(x=>{x.archived=value;touch(db,x)});recalcOrders(db,i.parentId);recordChangedCodes(db,previous)}
+ stabilizeReferences(db);const previous=codeMapForDatabase(db);const i=itemById(db,id);if(!i)return;[i,...descendants(db,id,true)].forEach(x=>{x.archived=value;touch(db,x)});
+ // An active item can't stay below an archived one (such a library would not open again): it moves up to the
+ // nearest active parent, or to the top level.
+ if(!value&&itemById(db,i.parentId)?.archived)moveItem(db,id,activeAncestorId(db,i),0);
+ recalcOrders(db,i.parentId);recordChangedCodes(db,previous)}
+function activeAncestorId(db,item){let p=itemById(db,item.parentId);while(p?.archived)p=itemById(db,p.parentId);return p?.id??null}
+// The same for a library saved before 12/2026, where restoring such an item left it below its archived parent.
+function repairArchivedParents(database){
+ const byId=new Map((Array.isArray(database.items)?database.items:[]).map(i=>[i?.id,i])),stray=[...byId.values()].filter(i=>i&&!i.archived&&i.parentId&&byId.get(i.parentId)?.archived);
+ if(!stray.length)return 0;
+ for(const i of stray){
+   const seen=new Set();let p=byId.get(i.parentId);while(p?.archived&&!seen.has(p.id)){seen.add(p.id);p=byId.get(p.parentId)}
+   if(p?.archived)p=null;
+   i.parentId=p?.id||null;delete i.locationParent;
+   i.order=[...byId.values()].reduce((max,x)=>x!==i&&(x.parentId||null)===i.parentId?Math.max(max,x.order||0):max,0)+1;
+   i.rootId=i.parentId?null:rootIdFromOrdinal(takeRootOrdinal(database));
+ }
+ return stray.length;
+}
 function deleteSubtree(db,id){stabilizeReferences(db);const previous=codeMapForDatabase(db);const i=itemById(db,id);if(!i)return;const ids=new Set([id,...descendants(db,id,true).map(x=>x.id)]),p=i.parentId;forgetPins(db,ids);db.items=db.items.filter(x=>!ids.has(x.id));recalcOrders(db,p);recordChangedCodes(db,previous);db.updatedAt=now();markDirty()}
 
 
@@ -508,7 +543,7 @@ function filterItems(db,{text="",texts=[],status=[],tag="",tags=[],createdFrom="
      // #53: #data also finds #git/hub/data (any level of a nested tag) and the tags below it.
      if(requiredTags.some(t=>!inherited.some(x=>x===t||x.startsWith(t+"/")||("/"+x+"/").includes("/"+t+"/"))))return false;
    }
-   const c=(i.createdAt||"").slice(0,10);if(createdFrom&&c<createdFrom)return false;if(createdTo&&c>createdTo)return false;
+   const c=stampDay(i.createdAt);if(createdFrom&&c<createdFrom)return false;if(createdTo&&c>createdTo)return false;
    if(scheduledFrom||scheduledTo){const ds=scheduledDatesForItem(i);if(!ds.some(d=>(!scheduledFrom||d>=scheduledFrom)&&(!scheduledTo||d<=scheduledTo)))return false}
    return true;
  });
@@ -548,7 +583,7 @@ function checkpoint(){
  if(!db||historyLock)return false;
  const snap=snapshot();
  if(undoStack[undoStack.length-1]===snap)return false;
- undoStack.push(snap);trimHistory(undoStack);
+ undoStack.push(snap);trimHistory(undoStack);if(typeof dropActionToast==='function')dropActionToast();
  redoStack=[];return true
 }
 // Undo keeps up to 80 full snapshots, but large libraries stop at a memory budget (R1):
@@ -645,11 +680,22 @@ function localFilePath(url){
 }
 function openEditorLink(href){
  if(!safeEditorURL(href))return;
- if(window.notesDesktop){window.notesDesktop.openLink(href).catch(error=>toast(error.message));return}
+ if(window.notesDesktop?.openLink){window.notesDesktop.openLink(href).catch(error=>toast(error.message));return}
  const url=new URL(href);
  const browserFile=/\.(?:pdf|txt|html?|xhtml|svg|png|jpe?g|gif|webp|avif|bmp|ico|mp3|wav|ogg|mp4|webm)$/i.test(url.pathname);
  if(url.protocol!=='file:'||browserFile){window.open(href,'_blank','noopener,noreferrer');return}
  const path=localFilePath(url),windowsPath=/^(?:[a-z]:\\|\\\\)/i.test(path);
+ // The browser can't start the file's app, and handing it the link only downloads a copy. Copy the path and say
+ // how to open the original instead; the window with the path is the fallback when copying isn't allowed.
+ const name=path.split(/[\\/]/).pop()||path;
+ copyTextQuietly(path).then(()=>toast(windowsPath?'Path copied. Press Win+R, then Ctrl+V and Enter to open “'+name+'”.':IS_MAC?'Path copied. In Finder press ⌘⇧G, paste it and press Return to find “'+name+'”.':'Path copied. Open “'+name+'” from your file manager.',7000),()=>showLocalFileDialog(href,path,windowsPath));
+}
+function copyTextQuietly(text){
+ if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(text);
+ const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch{}t.remove();
+ return ok?Promise.resolve():Promise.reject(new Error('Copy failed'));
+}
+function showLocalFileDialog(href,path,windowsPath){
  resetModalShell();
  $('modalTitle').textContent='Open Local File';
  $('modalText').textContent=windowsPath
@@ -671,19 +717,22 @@ function attachmentChipHTML(label,hash,ext,md){
 function mdInlineToEditor(s){
   let x=esc(String(s||""));const stash=[];let tokenPrefix="%%REF";while(x.includes(tokenPrefix))tokenPrefix+="_";
   // Attachments become file chips before anything else reads the brackets.
+  // What a token stands for as the note's own Markdown (still HTML-escaped): addresses and link data need that,
+  // not the formatting. plain: an escaped character without its backslash.
+  const source=[],unstash=(s,plain=false)=>{for(let i=stash.length;i--;){const key=`${tokenPrefix}${i}%%`;if(s.includes(key))s=s.split(key).join(plain&&/^\\/.test(source[i]||'')?stash[i]:source[i]??'')}return s};
   x=x.replace(/\[((?:\\.|[^\]\\])*)\]\(attachments\/([a-f0-9]{64})\.([a-z0-9]{1,10})\)/g,(all,label,hash,ext)=>{const d=document.createElement('textarea');d.innerHTML=all;const md=d.value;d.innerHTML=label;const key=`${tokenPrefix}${stash.length}%%`;stash.push(attachmentChipHTML(d.value.replace(/\\(.)/g,'$1'),hash,ext,md));return key});
-  x=x.replace(/(?<!\\)`([^`]+)`|&lt;span data-inline-todo=&quot;([\w-]+)&quot; data-occurrence=&quot;([\w-]+)&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g,(all,code,id,occurrence,body)=>{const key=`${tokenPrefix}${stash.length}%%`;if(code!==undefined)stash.push(`<code>${code}</code>`);else{const decoder=document.createElement('textarea');decoder.innerHTML=body;decoder.innerHTML=decoder.value;stash.push(makeInlineTodo(id,occurrence,decoder.value).outerHTML)}return key});
+  x=x.replace(/(?<!\\)`([^`]+)`|&lt;span data-inline-todo=&quot;([\w-]+)&quot; data-occurrence=&quot;([\w-]+)&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g,(all,code,id,occurrence,body)=>{const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=all;if(code!==undefined)stash.push(`<code>${code}</code>`);else{const decoder=document.createElement('textarea');decoder.innerHTML=body;decoder.innerHTML=decoder.value;stash.push(makeInlineTodo(id,occurrence,decoder.value).outerHTML)}return key});
   // #66: backslash escapes keep Markdown characters literal.
-  x=x.replace(/\\(&lt;|&gt;|[\\`*_{}\[\]()#+\-.!~=|])/g,(all,ch)=>{const key=`${tokenPrefix}${stash.length}%%`;stash.push(ch);return key});
+  x=x.replace(/\\(&lt;|&gt;|[\\`*_{}\[\]()#+\-.!~=|])/g,(all,ch)=>{const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=all;stash.push(ch);return key});
   let sizeDepth=0;
   x=x.replace(/&lt;span data-text-size=&quot;(\d{1,2})&quot;&gt;|&lt;\/span&gt;/g,(tag,size)=>{
-    const n=Number(size);if(size&&n>=8&&n<=96){sizeDepth++;const key=`${tokenPrefix}${stash.length}%%`;stash.push(`<span data-text-size="${n}">`);return key}
-    if(!size&&sizeDepth){sizeDepth--;const key=`${tokenPrefix}${stash.length}%%`;stash.push('</span>');return key}return tag;
+    const n=Number(size);if(size&&n>=8&&n<=96){sizeDepth++;const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=tag;stash.push(`<span data-text-size="${n}">`);return key}
+    if(!size&&sizeDepth){sizeDepth--;const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=tag;stash.push('</span>');return key}return tag;
   });
   // A link may carry its own text: [[@{id}|text]] shows "text" in place of the item's title.
-  x=x.replace(/(!?)\[\[(@\{[^}]+\}|(?:[NT]-[A-Z0-9.]+|[0-9]{3}\.[0-9]{3}(?:\.[1-9][0-9]*)*))(?:\|([^\]\n]*))?\]\]/gi,(m,bang,raw,label)=>{
+  x=x.replace(/(!?)\[\[(@\{[^}]+\}|(?:[NT]-[A-Z0-9.]+|[0-9]{3}\.[0-9]{3}(?:\.[1-9][0-9]*)*))(?:\|([^\]\n]*))?\]\]/gi,(whole,bang,raw,label)=>{
+    const dec=document.createElement('textarea');dec.innerHTML=unstash(label||'',true);const text=cleanLinkText(dec.value);dec.innerHTML=unstash(whole);const m=dec.value;
     const t=resolveReference(raw),cold=t?null:coldArchiveReference(raw),display=t?itemCode(db,t):(cold?.code||displayReferenceToken(raw));
-    const dec=document.createElement('textarea');dec.innerHTML=label||'';const text=cleanLinkText(dec.value);
     const md=t?referenceMarkdown(t.id,!!bang,text):cold?referenceMarkdown(cold.id,!!bang,text):m,key=`${tokenPrefix}${stash.length}%%`;
     if(cold){
       const cls=`mdref ${bang?"embedref ":""}coldref`;
@@ -696,17 +745,43 @@ function mdInlineToEditor(s){
     }else stash.push(referenceLinkHTML(t,md,text));
     return key;
   });
-  x=x.replace(/\[([^\]]+)\]\(([^)]+)\)/g,(all,label,href)=>{const decoder=document.createElement('textarea');decoder.innerHTML=href;const url=decoder.value;if(!safeEditorURL(url))return all;const key=`${tokenPrefix}${stash.length}%%`;stash.push(`<a href="${esc(url)}" rel="noopener noreferrer">${label}</a>`);return key});
+  x=x.replace(/\[([^\]]+)\]\(((?:\((?:(?!%29)[^()\s])*\)|[^()])+|[^)]+)\)/g,(all,label,href)=>{const decoder=document.createElement('textarea');decoder.innerHTML=unstash(href,true);const url=decoder.value;if(!safeEditorURL(url))return all;const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=unstash(all);stash.push(`<a href="${esc(url)}" rel="noopener noreferrer">${inlineEmphasis(label)}</a>`);return key});
   x=x.replace(/(?:https?:\/\/|file:\/\/|www\.)[^\s<>]+/gi,raw=>{
-    const urlText=raw.replace(/[.,;:!?]+$/,'').replace(/&(?:lt|gt);.*$/,'');
-    const decoder=document.createElement('textarea');decoder.innerHTML=urlText;
+    // The address ends before a quotation mark, < or >, code, a chip, and punctuation at its end.
+    let urlText=raw.replace(/&(?:lt|gt|quot);.*$/,'');
+    for(let i=0;i<stash.length;i++){const at=urlText.indexOf(`${tokenPrefix}${i}%%`);if(at>=0&&!/^\\/.test(source[i]||''))urlText=urlText.slice(0,at)}
+    for(let last='';last!==urlText;){last=urlText;urlText=urlText.replace(/(?:&#39;|[.,:!?]|(?<!&[a-z]{2,6}|&#\d{1,4});)$/i,'');if(urlText.endsWith(')')&&!urlText.includes('('))urlText=urlText.slice(0,-1)}
+    const decoder=document.createElement('textarea');decoder.innerHTML=unstash(urlText,true);
     const href=/^www\./i.test(decoder.value)?'https://'+decoder.value:decoder.value;
     if(!safeEditorURL(href))return raw;
     const key=`${tokenPrefix}${stash.length}%%`;stash.push(`<a href="${esc(href)}" rel="noopener noreferrer">${urlText}</a>`);return key+raw.slice(urlText.length);
   });
-  x=x.replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/==([^=\n]+)==/g,'<mark>$1</mark>').replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g,'<u>$1</u>');
-  x=x.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/\*([^*]+)\*/g,"<em>$1</em>");
-  stash.forEach((v,i)=>x=x.replace(`${tokenPrefix}${i}%%`,v));return x;
+  x=inlineEmphasis(x);
+  // Last first: a link's text may hold tokens made before it.
+  for(let i=stash.length;i--;)x=x.split(`${tokenPrefix}${i}%%`).join(stash[i]);
+  return x;
+}
+function inlineEmphasis(x){
+  return starEmphasis(x.replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/==([^=\n]+)==/g,'<mark>$1</mark>').replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g,'<u>$1</u>'));
+}
+// *italic* and **bold**, also inside each other (**bold *both* bold**). Stars with a space on both sides stay
+// text (5 * 3 * 2). A mark closes the nearest open one of its own kind.
+function starEmphasis(x){
+  if(!x.includes('*'))return x;
+  const parts=x.split(/(\*+)/),runs=[],open=[];
+  for(let k=1;k<parts.length;k+=2){
+    const run={left:parts[k].length,close:'',start:'',spaceBefore:!parts[k-1]||/\s$/.test(parts[k-1]),spaceAfter:!parts[k+1]||/^\s/.test(parts[k+1])};runs[k]=run;
+    if(run.spaceBefore&&run.spaceAfter)continue;
+    for(let j=open.length-1;j>=0&&run.left;j--){
+      const o=open[j],n=run.left>=2&&o.left>=2?2:run.left%2&&o.left%2?1:0;
+      if(!n||o.spaceAfter&&run.spaceBefore)continue;
+      const tag=n===2?'strong':'em';o.left-=n;run.left-=n;o.start=`<${tag}>`+o.start;run.close+=`</${tag}>`;
+      open.length=o.left?j+1:j;if(o.left)j++;
+    }
+    if(run.left)open.push(run);
+  }
+  // Stars that found no partner stay text.
+  return parts.map((p,k)=>k%2?runs[k].close+'*'.repeat(runs[k].left)+runs[k].start:p).join('');
 }
 // The external file is addressed by its content hash. This codec accepts only
 // this library-relative form and never evaluates a source document as HTML.
@@ -803,7 +878,7 @@ function markdownToEditorHTML(text){
    const headerless=line.trim()==='<!-- table:no-header -->',tableIndex=headerless?index+1:index,first=pipeCells(lines[tableIndex]||''),separator=pipeCells(lines[tableIndex+1]||'');
    if(first&&separator&&first.length===separator.length&&separator.every(x=>/^:?-{3,}:?$/.test(x))){const rows=[first];index=tableIndex+1;while(index+1<lines.length){const cells=pipeCells(lines[index+1]);if(!cells)break;rows.push(Array.from({length:first.length},(_,i)=>cells[i]||''));index++}out.push(tableHTML(rows,!headerless));indents=[];continue}
    let type='p',body=line,extra='',attrs='',m;
-   if((m=line.match(/^([ \t]*)(- \[([ xX])\] |(\d+)([.)]) |- )(.*)$/))){
+   if((m=line.match(/^([ \t]*)([-*+] \[([ xX])\] |(\d+)([.)]) |(?!\* *\* *\*[* ]*$)[-*+] )(.*)$/))){
      const indent=m[1].replace(/\t/g,'    ').length;
      while(indents.length&&indents.at(-1)>indent)indents.pop();
      if(!indents.length||indents.at(-1)<indent)indents.push(indent);
@@ -821,7 +896,7 @@ function markdownToEditorHTML(text){
      const heading=line.match(/^(#{1,6}) (.*)$/);
      if(heading){type='h'+heading[1].length;body=heading[2]}
      else if(/^> /.test(line)){type='quote';body=line.slice(2)}
-     else if(/^(?:---|\*\*\*)\s*$/.test(line)){type='hr';body='';extra='<hr contenteditable="false">'}
+     else if(/^(?:---|\*\*\*|\* \* \*)\s*$/.test(line)){type='hr';body='';extra='<hr contenteditable="false">'}
    }
    out.push(`<div data-mdblock="${type}"${attrs}>${extra}${body?mdInlineToEditor(body):'<br>'}</div>`);
  }

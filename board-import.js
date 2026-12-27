@@ -86,14 +86,14 @@ const BoardImport=(()=>{
        else if(r.to==='scheduled')it.scheduledDates=[...new Set([...(it.scheduledDates||[]),...datesOf(v)])].sort();
        else if(r.to==='due'&&todo&&dateOf(v))it.dueDate=BoardModel.isRange(v)?v.to:dateOf(v);
        else if(r.to==='tags')tags.push(...(Array.isArray(v)?v:[v]).map(String));
-       // Board's Milestone is a week and its Target a month range, as YTNH's own.
+       // Board's Milestone is a week and its Project a month range, as YTNH's own.
        else if(r.to==='milestone'&&todo&&dateOf(v))it.milestone={targetWeek:BoardQuery.binKey('week',dateOf(v))};
        else if(r.to==='target'&&todo&&dateOf(v)){const a=dateOf(v),b=BoardModel.isRange(v)&&validDate(v.to)?v.to:a;it.target={startMonth:a.slice(0,7),endMonth:b.slice(0,7)}}
        else if(r.field){const x=fieldValue(r.field,v);if(x!==undefined)values[fieldIds.get(p.id)]=x}
      }
      if(tags.length)it.explicitTags=normalizeTagList(tags.map(t=>t.replace(/\s+/g,'-')));
      for(const [k,v] of Object.entries(values))setBoardValue(it,k,v);
-     if(it.type==='Todo'&&it.status==='Done')setItemCompletionStatus(it,'Done');
+     if(it.type==='Todo'&&it.status==='Done')setItemCompletionStatus(it,'Done',{quiet:true});
      touch(db,it);made.set(c.id,it);return it;
    };
    for(const c of doc.cards)place(c);

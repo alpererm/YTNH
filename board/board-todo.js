@@ -10,7 +10,7 @@ const BoardTodo = (() => {
   const COLORS = { Todo: '#9fd0f2', 'Waiting for': '#ffe27a', 'On hold': '#f2b48e', Done: '#a8e0a1', Cancelled: '#d3d7de' };
   // The built-in properties, created the first time a card becomes a todo.
   const BUILTIN = [
-    { key: 'status', id: 'todo-status', name: 'Status', alt: 'Todo status', type: 'text', extra: { values: STATUSES, colors: COLORS } },
+    { key: 'status', id: 'todo-status', name: 'Status', alt: 'Task status', type: 'text', extra: { values: STATUSES, colors: COLORS } },
     { key: 'scheduled', id: 'todo-scheduled', name: 'Scheduled', type: 'date', extra: { multi: true } }, // several dates, as in YTNH
     { key: 'due', id: 'todo-due', name: 'Due', type: 'date', extra: { deadline: { done: 'todo-status', value: 'Done' } } },
     { key: 'assigned', id: 'todo-assigned', name: 'Assigned', type: 'text', extra: { multi: true } },
@@ -86,7 +86,7 @@ const BoardTodo = (() => {
     return added;
   }
   function ensureProps(doc) {
-    const added = addBuiltins(doc, BUILTIN, 'Todo ');
+    const added = addBuiltins(doc, BUILTIN, 'Task ');
     // The deadline needs the Status property, which exists now.
     const due = M.prop(doc, ID.due);
     if (due && !due.deadline?.done) M.updateProperty(doc, ID.due, { deadline: { done: ID.status, value: 'Done' } });

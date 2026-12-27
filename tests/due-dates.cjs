@@ -40,7 +40,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.match(await flag(ids.tax).getAttribute('class'),/due-overdue/,'past due is red');
  assert.equal(await flag(ids.tax).getAttribute('data-tip'),'Due: 25/11/2026 · overdue');
  assert.equal((await when(ids.later).innerText()).trim(),'⚑ Fri');
- assert.equal(await when(ids.done).count(),0,'finished Todos show no due date');
+ assert.equal(await when(ids.done).count(),0,'finished Tasks show no due date');
  assert.equal(await when(ids.plain).count(),0);
  const color=id=>when(id).evaluate(b=>getComputedStyle(b).color);
  assert.notEqual(await color(ids.tax),await color(ids.report));
@@ -63,7 +63,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  const mark=await page.locator(`${week} .dueChip[data-due-item="${ids.invoice}"]`).evaluate(chip=>{const m=chip.querySelector('.dueMark'),r=m.getBoundingClientRect(),d=chip.closest('.day').getBoundingClientRect();return {flag:!!m.querySelector('svg path[d^="M6.5 20.5"]'),right:d.right-r.right<10,soon:m.classList.contains('due-soon')}});
  assert.deepEqual(mark,{flag:true,right:true,soon:true});
  assert.ok(await page.locator(`${week} .dueChip[data-due-item="${ids.report}"] .dueMark.due-later`).count()===1,'grey when later');
- assert.equal(await page.locator(`${week} .dueChip .itemMarker`).first().locator('svg circle').count()>0,true,'a Todo circle');
+ assert.equal(await page.locator(`${week} .dueChip .itemMarker`).first().locator('svg circle').count()>0,true,'a Task circle');
  assert.equal(await page.locator(`.dueChip[data-due-item="${ids.tax}"] .dueMark.due-overdue`).count(),1,'the overdue Tax form stays on its day, flagged red');
  assert.match(await page.locator(`.dueChip[data-due-item="${ids.tax}"]`).getAttribute('aria-label'),/Overdue · Due/);
  // Scheduled and due the same day: shown once, as due.
@@ -71,7 +71,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.equal(await page.locator(`${week} .day[data-date="2026-12-02"] [data-cal-drag-item="${ids.venue}"]`).count(),0);
  // Due Todos count towards the five a day; the week's +/− shows the rest.
  await evalp(()=>{for(let n=0;n<3;n++){const i=createItem(db,'Todo');i.title='Busy '+n;i.scheduledDates=['2026-12-04']}expandedWeeks.clear();renderCalendar()});
- assert.deepEqual(await dueTitles('2026-12-04'),['Draft report','Lease renewal','Insurance form','Visa photos'],'all four due Todos come before the scheduled ones');
+ assert.deepEqual(await dueTitles('2026-12-04'),['Draft report','Lease renewal','Insurance form','Visa photos'],'all four due Tasks come before the scheduled ones');
  assert.equal(await page.locator(`${week} .day[data-date="2026-12-04"] .chip`).count(),5);
  assert.equal(await page.locator(`${week} .day[data-date="2026-12-04"] .hiddenDayItems`).evaluate(e=>[e.tagName,e.textContent]).then(x=>x.join(' ')),'SPAN ···');
  assert.equal(await page.locator('#calendarBody button.hiddenDayItems').count(),0);
@@ -79,7 +79,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.equal(await page.locator(`${week} .day[data-date="2026-12-04"] .chip`).count(),7);
  await page.locator(`${week} [data-expand-week]`).click();
  assert.equal(await page.locator(`${week} .day[data-date="2026-12-04"] .chip`).count(),5);
- console.log('PASS due Todos in their days: order, flag, colours, once per day, limits and week +/−');
+ console.log('PASS due Tasks in their days: order, flag, colours, once per day, limits and week +/−');
 
  // Clicking a due item highlights its scheduled days, like a Milestone; clicking again clears it.
  const dueChip=(id,date)=>page.locator(`.dueChip[data-due-item="${id}"][data-due-date="${date}"]`);
@@ -106,7 +106,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.ok(await page.locator('#calendarBody .dueChip').count()>0);
  await evalp(()=>{setDueStripMode('auto')});
  assert.equal(await evalp(()=>db.settings.dueStrip),undefined);
- console.log('PASS due Todos setting');
+ console.log('PASS due Tasks setting');
 
  // Dragging: a due Todo dragged to another day moves its due date; Ctrl/Cmd+Shift-drop on a day sets one from anywhere.
  const transfer=await page.evaluateHandle(()=>new DataTransfer());
@@ -136,7 +136,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  // Undo restores the previous due date.
  await evalp(()=>undo());
  assert.equal(await evalp(id=>itemById(db,id).dueDate,ids.plain),'2026-12-03');
- console.log('PASS dragging a due Todo to another day, and Ctrl/Cmd+Shift-drop on a day');
+ console.log('PASS dragging a due Task to another day, and Ctrl/Cmd+Shift-drop on a day');
 
  // A Todo dropped on a week number becomes a Milestone in that week.
  await evalp(id=>{draggedItemId=id;draggedItemIds=[id]},ids.plain);
@@ -164,7 +164,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  // Group by due date: earliest first, then no due date, repeating Todos and Notes (the Done Todo is hidden).
  await evalp(()=>{setView('outline');db.settings.groupBy='due';render()});
  const heads=await page.locator('#tree .outlineGroupHead .groupHeadTitle').allTextContents();
- assert.deepEqual(heads,['25/11/2026','30/11/2026','02/12/2026','03/12/2026','04/12/2026','No due date','Repeating Todos','Notes']);
+ assert.deepEqual(heads,['25/11/2026','30/11/2026','02/12/2026','03/12/2026','04/12/2026','No due date','Repeating Tasks','Notes']);
  console.log('PASS Group by due date');
 
  // !date in a title sets the due date (@date still schedules).

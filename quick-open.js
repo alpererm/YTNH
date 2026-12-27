@@ -27,12 +27,12 @@ const QuickOpen=(()=>{
    finish(()=>{selected=item.id;showItemInCalendar(item)});
  }
  function toggleDone(item){
-   if(!isTodo(item)){toast('Only a Todo can be marked done.');return false}
+   if(!isTodo(item)){toast('Only a Task can be marked done.');return false}
    if(editorIsOpen())syncModelFromRich?.();
    const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);
    // No completion grace here: it moves focus to the Outline afterwards, away from the bar.
    cancelCompletionGrace(item.id);globalThis.render();if(editorIsOpen()&&selected===item.id)edit(item.id);
-   toast(isRecurringTodo(item)?'Marked this occurrence done':item.status==='Done'?'Marked done':'Marked '+item.status);
+   if(!isRecurringTodo(item)&&item.status!=='Done')toast('Marked '+item.status); // done has its own message, with Undo
    return true;
  }
  function runCommand(c){finish(()=>{if(typeof c.run==='function')c.run();else window.dispatchEvent(new CustomEvent('ytnh-menu',{detail:c.run}))})}
@@ -53,11 +53,11 @@ const QuickOpen=(()=>{
  }
  function currentView(){
    const view=$('layout').dataset.view;
-   return view==='calendar'?(calendarMode==='years'?'Targets':'Calendar'):view==='editor'?'Editor':'Outline';
+   return view==='calendar'?(calendarMode==='years'?'Projects':calendarMode==='board'?'Board':'Calendar'):view==='editor'?'Editor':'Outline';
  }
  function viewRows(section='Views'){
    const now=currentView();
-   const list=[['Outline',1,'Mod+1'],['Editor',2,'Mod+2'],['Calendar',3,'Mod+3'],['Targets',4,'Mod+4']].map(([name,n,keys])=>({kind:'view',section,icon:VIEW_ICON,title:name,
+   const list=[['Outline',1,'Mod+1'],['Editor',2,'Mod+2'],['Calendar',3,'Mod+3'],['Projects',4,'Mod+4'],['Board',5,'Mod+5']].map(([name,n,keys])=>({kind:'view',section,icon:VIEW_ICON,title:name,
      sub:name===now?'the view shown now':'view',check:name===now,keys:shortcutText(keys),run:()=>finish(()=>focusAppArea(n))}));
    if($('plannerToggle')){const open=!!document.querySelector('.plannerOpen');
      list.push({kind:'view',section,icon:PLANNER_ICON,title:'Daily Planner',sub:open?'shown beside the view':'beside the view',check:open,keys:shortcutText('Mod+Shift+D'),run:()=>finish(()=>$('plannerToggle')?.click())})}
@@ -66,7 +66,7 @@ const QuickOpen=(()=>{
  function commandByTitle(title){return quickOpenCommands().find(c=>c.title===title)}
  function homeActionRows(){
    const out=[];
-   for(const title of ['New Note','New Todo','Jump to Date…','Search the Outline','Settings…']){const c=commandByTitle(title);if(c)out.push({...commandRow(c,'Actions'),keys:c.keys||(title==='Settings…'?shortcutText('Mod+,'):'')})}
+   for(const title of ['New Note','New Task','Jump to Date…','Search the Outline','Settings…']){const c=commandByTitle(title);if(c)out.push({...commandRow(c,'Actions'),keys:c.keys||(title==='Settings…'?shortcutText('Mod+,'):'')})}
    out.push({kind:'action',section:'Actions',icon:'›',title:'Keyboard shortcuts',keys:'?',run:()=>finish(()=>openHelp())});
    return out;
  }
@@ -85,21 +85,43 @@ const QuickOpen=(()=>{
    return out;
  }
  function capturePick(){return capturePicksOf(input())}
+ // Date words at the end of a new title schedule it, like @ and a date; the chip below the bar says so, and its ×
+ // keeps the words as text. Words typed with a mark (^ < > @ !) are that mark's own.
+ let plainDateOff='';
+ function plainDate(typed){
+   const mark=typed.search(/(^|\s)[\^<>@!](?![\s<>^])/),head=mark<0?typed:typed.slice(0,mark),rest=mark<0?'':typed.slice(mark);
+   if(/(^|\s)@(?![\s<>^])/.test(rest))return null;
+   const tags=/(?:\s+#[^\s#]+)*\s*$/.exec(head)[0],found=titleEndDate(head.slice(0,head.length-tags.length));if(!found||found.words.toLowerCase()===plainDateOff)return null;
+   return {...found,text:found.title+(tags.trim()?' '+tags.trim():'')+' @'+found.date+rest.replace(/^(?=\S)/,' ')};
+ }
+ function captureText(typed){return plainDate(typed)?.text||typed}
+ function paintDateChip(){
+   const chip=$('qoDate');if(!chip)return;
+   const typed=input().value.trim(),found=levels.length===1&&!typed.startsWith('>')&&rows.some(r=>r.kind==='create')?plainDate(typed):null;
+   chip.hidden=!found;if(!found){chip.innerHTML='';return}
+   chip.innerHTML=`<span>Scheduled: ${esc(found.words)}</span><button type="button" class="qoDateOff" data-tip="Keep “${esc(found.words)}” as text in the title" aria-label="Don’t schedule: keep “${esc(found.words)}” as text in the title">×</button>`;
+   const off=chip.querySelector('.qoDateOff');
+   off.onclick=()=>{plainDateOff=found.words.toLowerCase();renderBar(false);input().focus()};
+   off.onmouseenter=()=>showFormatTooltip(off);off.onmouseleave=hideFormatTooltip;
+ }
  function searchRows(raw){
    if(raw.trimStart().startsWith('>'))return commandRows(raw.trimStart().slice(1));
    const q=raw.trim().toLowerCase();if(!q)return homeRows();
    const all=activeItems(db).filter(i=>!i.archived).sort((a,b)=>itemCode(db,a).localeCompare(itemCode(db,b)));
+   // A view's own name opens it with Enter; its first letters come before the Create rows.
+   const terms=termsOf(raw),name=fold(raw).trim(),titled=all.some(i=>String(i.title||'').trim().toLowerCase()===q);
+   const views=viewRows().filter(r=>matchesAll(terms,r.title+' view')),exact=views.filter(r=>!titled&&(fold(r.title)===name||fold(r.title+' view')===name)),near=views.filter(r=>!exact.includes(r)&&name.length>1&&fold(r.title).startsWith(name));
    const out=rankItems(all,q,{codes:i=>itemSearchCodes(db,i),body:i=>descriptionSearchText(i.content)}).slice(0,80).map(i=>itemRow(i,'Items'));
-   if(!all.some(i=>String(i.title||'').trim().toLowerCase()===q)){
-     const typed=raw.trim();
+   out.unshift(...exact);out.push(...near);
+   if(!titled){
+     const typed=captureText(raw.trim());
      for(const type of appearance.defaultView==='editor'?['Note','Todo']:['Todo','Note']){
        const {shown,summary}=pickerCreatePlan(type,typed,true,capturePick());
-       out.push({kind:'create',section:'Create',type,icon:'',title:`Create ${type}: “${shown}”`,sub:summary.join(' · '),
-         run:()=>createFromPickerQuery(type,input().value.trim(),{captureTokens:true,pick:capturePick(),onChoose:target=>{openSelectedInFullEditor(target.id);queueMicrotask(()=>focusBodyStart())}})});
+       out.push({kind:'create',section:'Create',type,icon:'',title:`Create ${typeLabel(type)}: “${shown}”`,sub:summary.join(' · '),
+         run:()=>createFromPickerQuery(type,captureText(input().value.trim()),{captureTokens:true,pick:capturePick(),onChoose:target=>{openSelectedInFullEditor(target.id);queueMicrotask(()=>focusBodyStart())}})});
      }
    }
-   const terms=termsOf(raw);
-   out.push(...viewRows().filter(r=>matchesAll(terms,r.title+' view')));
+   out.push(...views.filter(r=>!exact.includes(r)&&!near.includes(r)));
    out.push(...quickOpenCommands().filter(c=>matchesAll(terms,c.title)).slice(0,8).map(c=>commandRow(c,'Commands')));
    return out;
  }
@@ -177,7 +199,7 @@ const QuickOpen=(()=>{
    const crumb=$('qoCrumb');
    if(crumb){crumb.hidden=levels.length<2;crumb.innerHTML=levels.length<2?'':`<button type="button" class="qoBack" aria-label="Back">‹</button>`+levels.slice(1).map(l=>`<span>${esc(l.title)}</span>`).join('<span class="qoCrumbSep">›</span>');crumb.querySelector('.qoBack')?.addEventListener('click',back)}
    input().placeholder=levels.length<2?'Search items and views, or type > for commands':level.placeholder||'Filter…';
-   paintFooter();paint();
+   paintDateChip();paintFooter();paint();
  }
  function paint(){
    const buttons=[...$('refResults').querySelectorAll('[data-qo]')];
@@ -196,6 +218,8 @@ const QuickOpen=(()=>{
  // Keys ------------------------------------------------------------------------------------------
  function onKey(e){
    if(e.isComposing)return;
+   // The date chip's ×: Shift+Tab goes to it, Enter or Space presses it, anything else goes back to the field.
+   if(e.target.closest?.('.qoDateOff')){if(['Enter',' '].includes(e.key)){e.stopPropagation();return}if(['Tab','Escape'].includes(e.key)){e.preventDefault();e.stopPropagation();input().focus()}return}
    const field=input(),empty=!field.value,mod=IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey,r=rows[choice];
    const stop=()=>{e.preventDefault();e.stopPropagation()};
    if(e.key==='Escape'){stop();back();return}
@@ -203,7 +227,7 @@ const QuickOpen=(()=>{
      const item=r?.item;if(!item)return;stop();if(e.repeat)return;
      if(e.key==='ArrowLeft')showInOutline(item);else showInCalendar(item);return;
    }
-   if(e.key==='Tab'){stop();if(e.shiftKey){if(levels.length>1)back();return}if(r?.actions){levels.at(-1).choice=choice;r.actions()}return}
+   if(e.key==='Tab'){stop();if(e.shiftKey){if(levels.length>1)back();else $('modalExtra').querySelector('.qoDateOff')?.focus();return}if(r?.actions){levels.at(-1).choice=choice;r.actions()}return}
    if(e.key==='ArrowRight'&&!mod&&!e.altKey&&!e.shiftKey&&field.selectionStart===field.value.length&&r?.actions){stop();levels.at(-1).choice=choice;r.actions();return}
    if((e.key==='ArrowLeft'||e.key==='Backspace')&&empty&&levels.length>1&&!mod&&!e.altKey){stop();back();return}
    if(e.key==='Enter'){
@@ -234,10 +258,10 @@ const QuickOpen=(()=>{
    resetModalShell();modalAfterClose=()=>restoreEditorSelection(returnState);
    document.querySelector('.modal').classList.add('quickOpenModal');
    $('modalTitle').textContent='Quick Open';$('modalTitle').dataset.quickOpen='true';$('modalText').textContent='';
-   $('modalExtra').innerHTML='<div class="qo"><div class="qoSearch"><span class="qoGlass" aria-hidden="true">⌕</span><input id="refSearch" class="field" role="combobox" aria-controls="refResults" aria-label="Quick Open" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><kbd class="qoEsc">esc</kbd></div><div id="qoCrumb" class="qoCrumb" hidden></div><div id="refResults" class="qoResults" role="listbox"></div><div id="qoFooter" class="qoFooter" aria-hidden="true"></div></div>';
+   $('modalExtra').innerHTML='<div class="qo"><div class="qoSearch"><span class="qoGlass" aria-hidden="true">⌕</span><input id="refSearch" class="field" role="combobox" aria-controls="refResults" aria-label="Quick Open" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><kbd class="qoEsc">esc</kbd></div><div id="qoCrumb" class="qoCrumb" hidden></div><div id="qoDate" class="qoDate" aria-live="polite" hidden></div><div id="refResults" class="qoResults" role="listbox"></div><div id="qoFooter" class="qoFooter" aria-hidden="true"></div></div>';
    $('modalOK').textContent='Cancel';$('modalCancel').classList.add('hidden');
    $('modalOK').onclick=()=>closeModalShell();
-   levels=[{title:null,query:''}];
+   levels=[{title:null,query:''}];plainDateOff='';
    const field=input();field.dataset.captureText='1';bindTagAutocomplete(field);bindDateAutocomplete(field);
    field.oninput=()=>renderBar();
    $('modalExtra').onkeydown=onKey;

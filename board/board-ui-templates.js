@@ -187,7 +187,7 @@
             first ? h('label', { class: 'checkline' }, moveDates, h('span', {}, 'Move the dates: the earliest (' + Q.label({ type: 'date', bin: 'day' }, first) + ') becomes')) : null,
             first ? row('', start) : null,
             h('div', { class: 'subhead' }, h('span', {}, 'Start fresh')),
-            h('label', { class: 'checkline' }, reset, h('span', {}, 'Todos back to Todo, repeating todos from today, to-do boxes in notes unticked')),
+            h('label', { class: 'checkline' }, reset, h('span', {}, 'Tasks back to Todo, repeating tasks from today, to-do boxes in notes unticked')),
             TP.hasAssigned(tpl) ? h('label', { class: 'checkline' }, clearAssigned, h('span', {}, 'Clear who the cards are assigned to')) : null,
             h('p', { class: 'muted small' }, 'This inserts a copy: changing the template later does not change this board.'),
             h('div', { class: 'inline' }, h('button', { onclick: browse }, '← Templates'), h('span', { style: { flex: 1 } }), go)))]);

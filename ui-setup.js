@@ -5,7 +5,7 @@
 function updateOutlineToolbarState(){
  if(!$('outlineGroupButton'))return;
  const count=$('activeFilterChips').children.length,filter=$('filtersToggle'),group=$('outlineGroupButton'),select=$('groupBySelect');
- filter.dataset.active=String(count>0);filter.title=`Filters (${count} active) · Alt/Option+Shift+F`;filter.setAttribute('aria-label',`Filters: ${count} active`);
+ filter.dataset.active=String(count>0);filter.title=`Filters${count?` (${count} active)`:''} · Alt/Option+Shift+F`;filter.setAttribute('aria-label',count?`Filters: ${count} active`:'Filters');
  const label=select.selectedOptions[0]?.textContent||'None';group.dataset.active=String(!!select.value);group.disabled=select.disabled;
  group.title=`Group by: ${label} · Alt/Option+Shift+G`;group.setAttribute('aria-label',`Group by: ${label}`);
 }
@@ -182,19 +182,21 @@ function dayFirstField(input,options={}){
  if(toolbar){input.style.pointerEvents='none';icon.style.pointerEvents='auto';icon.setAttribute('role','button');icon.tabIndex=0;icon.setAttribute('aria-label','Choose date');icon.onclick=()=>toolbarDatePicker(input,text);icon.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();icon.click()}}}
  input.tabIndex=-1;input.lang='en-GB';
  const native=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
- function sync(){text.value=displayDay(native.get.call(input));text.setCustomValidity('')}
+ function sync(){text.value=displayDay(native.get.call(input));text.setCustomValidity('');text.removeAttribute('aria-invalid')}
  Object.defineProperty(input,'value',{configurable:true,get(){return native.get.call(input)},set(v){native.set.call(input,v);sync()}});
- function read(){const value=text.value.trim(),date=value.split('/').reverse().join('-');
+ // finished: Enter or leaving the field, when 5/1/27 and 05.01.2027 are dates too.
+ function read(finished=false){const value=text.value.trim(),short=finished&&/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(value);
+   const date=short?[short[3].padStart(4,'20'),short[2].padStart(2,'0'),short[1].padStart(2,'0')].join('-'):value.split('/').reverse().join('-');
    const ok=!value||(validDate(date)&&(!input.min||date>=input.min)&&(!input.max||date<=input.max));
-   text.setCustomValidity(ok?'':'Enter a valid date as DD/MM/YYYY.');native.set.call(input,ok?date:'');return ok;
+   text.setCustomValidity(ok?'':'Enter a valid date as DD/MM/YYYY.');if(ok||finished)text.toggleAttribute('aria-invalid',!ok);if(!ok&&finished)text.setAttribute('aria-invalid','true');native.set.call(input,ok?date:'');return ok;
  }
  sync();input.addEventListener('input',sync);input.addEventListener('change',sync,true);
  text.oninput=e=>{e.stopPropagation();if(read())input.dispatchEvent(new Event('input',{bubbles:true}))};
- text.onchange=e=>{e.stopPropagation();if(read())input.dispatchEvent(new Event('change',{bubbles:true}))};
+ text.onchange=e=>{e.stopPropagation();if(read(true))input.dispatchEvent(new Event('change',{bubbles:true}));else if(typeof toast==='function')toast('“'+text.value.trim()+'” isn’t a date, so it isn’t saved. Use DD/MM/YYYY.')};
  text.onfocus=()=>input.onfocus?.();text.onpaste=()=>input.onpaste?.();
  text.onkeydown=e=>{
    if(e.altKey&&e.key==='ArrowDown'){e.preventDefault();if(toolbar)toolbarDatePicker(input,text);else input.showPicker?.();return}
-   if(e.key==='Enter'&&!read()){e.preventDefault();e.stopPropagation();text.reportValidity();return}
+   if(e.key==='Enter'&&!read(true)){e.preventDefault();e.stopPropagation();text.reportValidity();return}
    input.onkeydown?.(e);
  };
  input.addEventListener('click',()=>{try{input.showPicker?.()}catch{}});

@@ -1,4 +1,4 @@
-// Calm pass (docs/design/calm.md): Properties show only what is set (Status, Scheduled and Due always), no
+// Calm pass (docs/design/calm.md): Properties show only what is set (Status, Scheduled, Due and Tags always), no
 // weekends chip, Calendar starts at last week, quiet toolbars, row motion and the control limits.
 const assert=require('node:assert/strict');const{webkit,chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{const browser=await(process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{});try{
@@ -38,26 +38,28 @@ const assert=require('node:assert/strict');const{webkit,chromium}=require(proces
  await p.mouse.move(1000,800);await p.waitForTimeout(250);
  {const c=await count();assert.ok(c.length<=8,'Outline + Calendar shows at most 8 full-strength controls: '+c.join(', '))}
 
- // 1. Properties: Status, Scheduled and Due for a plain Todo; the rest behind + Add property.
+ // 1. Properties: Plan as, Status, Scheduled and Due for a plain Todo; the rest behind + Add property.
  await p.evaluate(id=>edit(id),ids.Plain);await p.waitForTimeout(50);
  const unset=()=>p.evaluate(()=>[['tags','.editorOptionBlock:has(#tagField)'],['repeat','#recurrenceBox'],['plan','#planBox'],['backlinks','#backlinksBox']].filter(([,s])=>document.querySelector(s)?.classList.contains('calmUnset')).map(([k])=>k));
- assert.deepEqual(await unset(),['tags','repeat','plan','backlinks']);
+ assert.deepEqual(await unset(),['repeat','backlinks']);
  for(const id of ['status','dueDateBox'])assert.equal(await p.locator('#'+id).isVisible(),true,id+' always shows');
  await p.mouse.move(700,800);await p.waitForTimeout(250);
- {const c=await count();assert.ok(c.length<=24,'a Todo open shows at most 24 full-strength controls: '+c.join(', '))}
+ // 26 since Plan as (three choices) always shows below the title and + New… under the Outline.
+ {const c=await count();assert.ok(c.length<=26,'a Task open shows at most 26 full-strength controls: '+c.join(', '))}
  await p.locator('#calmAddButton').click();
- assert.deepEqual(await p.locator('#calmAddMenu [data-calm-add]').evaluateAll(b=>b.map(x=>x.dataset.calmAdd)),['tags','repeat','plan']);
- assert.equal(await p.evaluate(()=>document.activeElement.dataset.calmAdd),'tags','the menu takes focus');
+ assert.deepEqual(await p.locator('#calmAddMenu [data-calm-add]').evaluateAll(b=>b.map(x=>x.dataset.calmAdd)),['repeat']);
+ assert.equal(await p.evaluate(()=>document.activeElement.dataset.calmAdd),'repeat','the menu takes focus');
  await p.keyboard.press('Enter');
- assert.equal(await p.evaluate(()=>document.activeElement.id),'tagInput','Tags is shown and focused');
+ assert.equal(await p.evaluate(()=>document.activeElement.id),'repeatFrequency','Repeat is shown and focused');
+ assert.deepEqual(await unset(),['backlinks']);await p.locator('#tagInput').click(); // Tags always shows
  await p.keyboard.type('garden');await p.keyboard.press('Enter');
  assert.deepEqual(await p.evaluate(id=>itemById(db,id).explicitTags,ids.Plain),['garden']);
- assert.deepEqual(await unset(),['repeat','plan','backlinks']);
+ await p.evaluate(id=>edit(id),ids.Later);await p.waitForTimeout(100);assert.deepEqual(await unset(),['repeat','backlinks']);
  await p.locator('#calmAddButton').click();await p.keyboard.press('Escape');
  assert.equal(await p.locator('#calmAddMenu').isHidden(),true);assert.equal(await p.evaluate(()=>document.activeElement.id),'calmAddButton');
  // Another item starts calm again; a set value shows without asking.
  await p.evaluate(id=>edit(id),ids.Tagged);await p.waitForTimeout(50);
- assert.deepEqual(await unset(),['repeat','plan','backlinks']);
+ assert.deepEqual(await unset(),['repeat','backlinks']);
  await p.evaluate(()=>revealProperty('repeat'));assert.equal(await p.evaluate(()=>document.activeElement.id),'repeatFrequency');
 
  // 7. Rows slide after a move; nothing moves with Reduce motion.

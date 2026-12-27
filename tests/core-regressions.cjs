@@ -5,7 +5,7 @@ const path=require('node:path');
 // (run once below) and the timing benchmark, which is informational.
 const fs=require('node:fs');
 const browserTests=fs.readdirSync(__dirname).filter(f=>f.endsWith('.cjs')).map(f=>f.slice(0,-4))
-  .filter(name=>!['core-regressions','planner-model','outline-benchmark'].includes(name)).sort();
+  .filter(name=>!['core-regressions','planner-model','outline-benchmark','ytnh-core-rust'].includes(name)).sort();
 const requested=process.argv.slice(2);
 if(requested.some(name=>!browserTests.includes(name)))throw Error('Unknown core test');
 const engines=process.env.BROWSER_ENGINE?[process.env.BROWSER_ENGINE]:['chromium','webkit'];
