@@ -71,7 +71,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const ok=(v,msg)=>assert.ok(v,msg+': '+JSON.stringify(r,null,1).slice(0,3000));
  assert.equal(r.board,r.board);ok(r.board,'opens the project’s board');
  assert.equal(r.headingCard,false,'headings are not cards');assert.equal(r.archivedCard,false,'archived items are not cards');
- ok(r.a.parent&&r.a.kind==='todo'&&r.a.status==='Todo','the Todo sits on the project (its heading steps aside)');
+ ok(r.a.parent&&r.a.kind==='todo'&&r.a.status==='Todo','the Task sits on the project (its heading steps aside)');
  assert.deepEqual(r.a.sched,['2026-12-21','2026-12-22']);assert.equal(r.a.due,'2026-12-30');
  assert.deepEqual([...r.a.tags].sort(),['site','urgent']);assert.equal(r.a.prio,'High');
  assert.equal(r.c.kind,null,'a Note is a note card');

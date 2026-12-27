@@ -7,11 +7,11 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const page=await browser.newPage({viewport:{width:1400,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
- await page.evaluate(()=>{autosaveEnabled=false;installDatabase(createEmptyDatabase());const n=createItem(db,'Note');n.title='Paste test';n.content='First line\n\nSecond line\n\nLast line';window.noteId=n.id;render();openSelectedInFullEditor(n.id);selectSidebarTab('details')});
+ await page.evaluate(()=>{autosaveEnabled=false;installDatabase(createEmptyDatabase());const n=createItem(db,'Note');n.title='Paste test';n.content='First line\n\nSecond line\n\nLast line';window.noteId=n.id;render();openSelectedInFullEditor(n.id);selectSidebarTab('properties')});
  const paste=text=>page.evaluate(text=>{const dt=new DataTransfer();dt.setData('text/plain',text);document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},text);
  const lines=()=>page.evaluate(()=>[...$('richEditor').children].map(b=>b.textContent).filter(Boolean));
- // The steps from the report: Copy link in Details, then click below the text and paste.
- await page.locator('[data-copy-ref="link"]').click();
+ // The steps from the report: copy a link, then click below the text and paste.
+ await page.locator('#sidebarTab-files').click();
  const last=await page.locator('#richEditor > *').last().boundingBox();
  await page.mouse.click(last.x+200,last.y+last.height+12);
  await paste('PASTED');
@@ -38,7 +38,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  }
  // #61: pasted Copy link / Copy embed text becomes a link or an embed straight away, keeping text around it.
  for(const [kind,make] of [['link',id=>`[[@{${id}}]]`],['embed',id=>`![[@{${id}}]]`]]){
-   const result=await page.evaluate(([kind,src])=>{const t=createItem(db,'Todo');t.title='Linked todo';const n=itemById(db,noteId);n.content='See: ';syncRichFromModel(n);
+   const result=await page.evaluate(([kind,src])=>{const t=createItem(db,'Todo');t.title='Linked task';const n=itemById(db,noteId);n.content='See: ';syncRichFromModel(n);
      const blk=$('richEditor').children[0],r=document.createRange();r.selectNodeContents(blk);r.collapse(false);getSelection().removeAllRanges();getSelection().addRange(r);$('richEditor').focus();
      const text=new Function('id','return '+src)(t.id)+' and more';
      const dt=new DataTransfer();dt.setData('text/plain',text);$('richEditor').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));

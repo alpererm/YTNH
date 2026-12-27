@@ -1,4 +1,4 @@
-// "Open its board (N inside)" in the board's Card tab opens the card's own board. Once that board is shown, the Card tab still
+// "Open its board (N inside)" in the board's Card tab opens the card's own board. Once that board is shown, the panel still
 // shows the same item (it stays selected), so the button is left out there: it would open the board already shown.
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -18,7 +18,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await btn.click();
  await page.waitForFunction(()=>boardViewItem()?.title==='Find your way');
  assert.deepEqual(await page.locator('#calendarBody .bx-root .card').evaluateAll(c=>c.map(x=>x.textContent.trim()).sort()),['One','Three','Two']);
- assert.equal(await page.locator('#bx-pane .bpTitle').inputValue(),'Find your way','the Card tab still shows the item');
+ assert.equal(await page.locator('#bx-pane .bpTitle').inputValue(),'Find your way','the panel still shows the item');
  assert.equal(await btn.count(),0,'no button for the board already shown');
  assert.equal(await page.locator('#bx-pane [data-bp-open-editor]').count(),1,'Open in editor stays');
  assert.deepEqual(errors,[]);

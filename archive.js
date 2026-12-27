@@ -30,7 +30,7 @@ async function coldArchiveRoots(rootIds){
  if(db.locations&&items.some(i=>i.locationParent||Object.values(db.locations).some(p=>p.item===i.id||p.parent===(i.locationId||i.id)))){toast('Remove linked locations before cold archiving this branch.');return false}
  if(items.some(i=>!i.archived)){toast("Cold archive only moves fully archived branches.");return false}
  const codes={};for(const i of items)codes[i.id]=itemCode(db,i);
- const archiveId=uuid(),stamp=new Date().toISOString(),suggestedName=`cold-archive-${stamp.slice(0,10)}-${archiveId.slice(0,8)}.json`;
+ const archiveId=uuid(),stamp=new Date().toISOString(),suggestedName=`cold-archive-${stampDay(stamp)}-${archiveId.slice(0,8)}.json`;
  const payload={format:"local-notes-todos-cold-archive",schemaVersion:1,archiveId,createdAt:stamp,sourceDatabaseCreatedAt:db.createdAt||null,sourceSchemaVersion:10,itemCount:items.length,codes,items:items.map(i=>({...JSON.parse(JSON.stringify(i)),content:canonicalizeForDatabase(db,i.content)}))};
  let archiveFile;
  archiveOperationBusy=true;
@@ -175,6 +175,11 @@ function restoreTrashed(db,id){
  const i=itemById(db,id);if(!i)return false;
  if(archiveSubtree(db,id,false)===false)return false;
  delete i.trashedAt;relinkRestored(db,i);touch(db,i);return true;
+}
+// Where a restored item is now. One whose parent is still archived moved up to the nearest active parent.
+function restoredPlace(item,before){
+ const parent=itemById(db,item?.parentId),place=parent?'under “'+(parent.title||'(untitled)')+'”':'at the top level';
+ return 'Restored '+place+(before?.archived&&before.id!==parent?.id?'; its parent is still archived':'');
 }
 function trashExpiry(i){return new Date(new Date(i.trashedAt).getTime()+TRASH_DAYS*86400000)}
 function purgeExpiredTrash(db,nowMs=Date.now()){

@@ -18,12 +18,6 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.locator('#tagChips .inTextTag [data-remove-tag]').count(),0,'a tag in the text has no remove button');
  assert.match(await page.locator('#inheritedTagInfo').innerText(),/#project/);
  assert.doesNotMatch(await page.locator('#inheritedTagInfo').innerText(),/#idea/);
- // #51 Details: Tags include it; "Inherited tags" lists only the parent's tag.
- await ev(()=>selectSidebarTab('details'));
- const details=await page.locator('#sidebar-details').innerText();
- assert.match(details,/Tags\s*#work\s*#idea|Tags\s*#idea\s*#work/);
- assert.match(details,/Inherited tags\s*#project/);
- assert.doesNotMatch(details,/Including from parents/);
  // #53 suggestions: "data" offers #database first, then #git/hub/data.
  await ev(()=>selectSidebarTab('properties'));
  await page.evaluate(()=>revealProperty('tags'));await page.locator('#tagInput').click();await page.keyboard.type('data');

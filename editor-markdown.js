@@ -10,8 +10,15 @@ function escapeMarkdownText(s){
 // A plain paragraph whose text starts like a heading, list, quote, rule or fence keeps that text literal.
 function escapeMarkdownBlockStart(s){
   if(/^\d+[.)] /.test(s))return s.replace(/^(\d+)([.)])/,'$1\\$2');
+  // A list marker counts after spaces too.
+  const inset=/^([ \t]+)(?:(\d+)([.)] )|([-+] ))/.exec(s);
+  if(inset)return inset[2]?s.replace(/^([ \t]+\d+)([.)])/,'$1\\$2'):inset[1]+'\\'+s.slice(inset[1].length);
   return /^(#{1,6} |[-+] |> |---\s*$|- \[[ xX]?\])/.test(s)?'\\'+s:s;
 }
+// Formatting can't span lines in Markdown, and marks around nothing would show as text: each line with text gets its own.
+function wrapLines(inner,wrap){return inner.split('\n').map(line=>line.replace(/\u200b/g,'').trim()?wrap(line):line).join('\n')}
+// An address in a link: brackets in pairs, as in "Report (1).pdf", can stay; others would end the link early.
+function linkTarget(href){return /^(?:[^()]|\((?:(?!%29)[^()\s])*\))*$/.test(href)?href:href.replace(/\)/g,'%29')}
 function serializeInline(node){
   if(node.nodeType===Node.TEXT_NODE){const value=caretAnchors.has(node)?(node.nodeValue||"").replace("\u200b",""):(node.nodeValue||"");return node.parentElement?.closest('code,pre')?value:escapeMarkdownText(value)}
   if(node.nodeType!==Node.ELEMENT_NODE)return "";
@@ -20,14 +27,14 @@ function serializeInline(node){
   const tag=node.tagName,inner=[...node.childNodes].map(serializeInline).join("");
   if(tag==='SPAN'&&Number(node.dataset.textSize)>=8&&Number(node.dataset.textSize)<=96)return `<span data-text-size="${Number(node.dataset.textSize)}">${inner}</span>`;
   // Emphasis markers must touch the text, so spaces at the edges of a formatted run go outside them.
-  const wrap=mark=>{const m=/^([ \t\u00a0]*)([\s\S]*?)([ \t\u00a0]*)$/.exec(inner);return m[2]?m[1]+mark+m[2]+mark+m[3]:inner};
+  const wrap=mark=>wrapLines(inner,line=>{const m=/^([ \t\u00a0]*)([\s\S]*?)([ \t\u00a0]*)$/.exec(line);return m[1]+mark+m[2]+mark+m[3]});
   if(tag==="STRONG"||tag==="B")return wrap("**");
   if(tag==="EM"||tag==="I")return wrap("*");
-  if(tag==='U'||node.style?.textDecorationLine?.includes('underline'))return `<u>${inner}</u>`;
+  if(tag==='U'||node.style?.textDecorationLine?.includes('underline'))return wrapLines(inner,line=>`<u>${line}</u>`);
   if(['S','STRIKE','DEL'].includes(tag)||node.style?.textDecorationLine?.includes('line-through'))return wrap("~~");
   if(tag==='MARK')return wrap("==");
-  if(tag==='A'&&safeEditorURL(node.getAttribute('href')))return `[${inner}](${node.getAttribute('href').replace(/\)/g,'%29')})`;
-  if(tag==="CODE")return `\`${inner}\``;
+  if(tag==='A'&&safeEditorURL(node.getAttribute('href')))return wrapLines(inner,line=>`[${line}](${linkTarget(node.getAttribute('href'))})`);
+  if(tag==="CODE")return wrapLines(inner,line=>`\`${line}\``);
   if(tag==="BR")return "\n";
   return inner;
 }
@@ -71,12 +78,17 @@ function serializeEditorBlock(n,parts){
     if(n.dataset?.autoLine!==undefined&&!n.textContent.replace(/\u200b/g,'').trim())return;
     const block=n.dataset?.mdblock||"p";
     if(block==="image" && managedImageLine(n.dataset.imageSource||'')){const image=managedImageLine(n.dataset.imageSource),caption=n.querySelector("figcaption"),width=parseFloat(n.querySelector("figure")?.style.width)||image.width;parts.push(width!==image.width||caption&&caption.textContent!==image.caption?imageSource({...image,width,caption:caption?.textContent??image.caption}):n.dataset.imageSource);return}
-    if(block==="code"){parts.push(n.textContent.replace(/\u200b/g,""));return}
-    if(block==="table"){parts.push(tableMarkdown(n));return}
+    if(block==="code"){parts.push(codeBlockMarkdown(n));return}
+    if(block==="table"){if(n.previousElementSibling?.dataset.mdblock==="table")parts.push("");parts.push(tableMarkdown(n));return} // a blank line keeps two tables apart
     // Directly under a line of text, "---" would turn that line into a heading in other Markdown readers.
-    if(block==="hr"){const prev=n.previousElementSibling;parts.push(prev&&(prev.dataset.mdblock||"p")==="p"&&prev.textContent.replace(/\u200b/g,"").trim()?"***":"---");return}
+    if(block==="hr"){const prev=n.previousElementSibling;parts.push(prev&&(prev.dataset.mdblock||"p")==="p"&&prev.textContent.replace(/\u200b/g,"").trim()?"***":"---");
+      // Text that ended up on a divider is kept as a line below it.
+      const text=[...n.childNodes].filter(x=>x.nodeName!=="HR").map(serializeInline).join("").replace(/\u200b/g,"").trim();if(text)parts.push(escapeMarkdownBlockStart(text));return}
     let children=[...n.childNodes].filter(x=>!(x.nodeType===Node.ELEMENT_NODE&&(x.classList?.contains("md-check")||x.classList?.contains("md-list-marker"))));
     let inner=children.map(serializeInline).join("").replace(/\n$/,"");
+    // After a line break inside the block, "- " or "# " is text too.
+    inner=inner.split("\n").map((line,k)=>k?escapeMarkdownBlockStart(line):line).join("\n");
+    if(block==="check"&&!n.dataset.checkHeading&&/^(#{1,6}|>) /.test(inner))inner="\\"+inner;
     let prefix="";
     if(/^h[1-6]$/.test(block))prefix="#".repeat(Number(block[1]))+" ";
     else if(block==="li"||block==="ul")prefix="- ";
@@ -98,7 +110,7 @@ function editEmbeddedSource(id){
  $("modalCancel").onclick=()=>{$("modalbg").classList.remove("open")};
  $("modalOK").onclick=()=>{
    checkpoint();target.title=$("embedTitle").value.trim()||target.title;target.content=canonicalizeReferences($("embedBody").value);touch(db,target);
-   $("modalbg").classList.remove("open");const parent=itemById(db,selected);if(parent)syncRichFromModel(parent);renderTree();toast("Embedded source updated");
+   $("modalbg").classList.remove("open");const parent=editorShownDocument();if(parent)syncRichFromModel(parent);renderTree();toast("Embedded source updated");
  };
 }
 function repairBrokenReference(el){
@@ -261,8 +273,10 @@ function caretOnFirstLine(block,range){
 }
 function protectTitleBodyBoundary(e){
  const sel=window.getSelection(),root=$("richEditor");
- if(!sel?.rangeCount||!sel.isCollapsed||e.ctrlKey||e.metaKey||e.altKey)return false;
+ if(!sel?.rangeCount||!sel.isCollapsed)return false;
  const r=sel.getRangeAt(0),block=bodyBlock(r.startContainer);
+ // Deleting a word or a line back must not run into a table, code block or picture either.
+ if((e.ctrlKey||e.metaKey||e.altKey)&&!(e.key==='Backspace'&&(block?.dataset.mdblock||'p')==='p'&&HOLDS_NO_LINE.includes(block?.previousElementSibling?.dataset.mdblock)))return false;
  // #66: Up anywhere on the first line goes to the title, not only from the start of the line.
  if(e.key==="ArrowUp"&&!e.shiftKey&&block&&block===root.firstElementChild&&block.dataset.mdblock!=="code"&&caretOnFirstLine(block,r)){
    e.preventDefault();focusDocumentTitle();return true;
@@ -279,6 +293,12 @@ function protectTitleBodyBoundary(e){
  else if(block.previousElementSibling?.dataset.mdblock==="hr"){
    // A divider holds no text: Backspace after it removes the divider instead of moving the paragraph into it.
    block.previousElementSibling.remove();placeCaretAtStart(block);
+ }
+ else if(HOLDS_NO_LINE.includes(block.previousElementSibling?.dataset.mdblock)){
+   // Nothing can join a table, code block or picture: the cursor moves to its end, and an empty line goes.
+   const prev=block.previousElementSibling,blank=!richBlockPlainText(block)&&!block.querySelector('img,.mdref,.inlineTodo');
+   if(prev.dataset.mdblock!=='image'){if(blank)block.remove();placeCaretAtBlockEnd(prev)}
+   else if(blank&&block.nextElementSibling){const next=block.nextElementSibling;block.remove();placeCaretAtBodyStart(next.querySelector('td,th')||next)}
  }
  else{
    const prev=block.previousElementSibling;
@@ -306,11 +326,75 @@ function focusBodyStart(){
  normalizeRichTitleLine();$("richEditor").focus();
  const first=$("richEditor").firstElementChild;placeCaretAtBodyStart(first);rememberRichSelection();
 }
+// The hidden lines around a code block's text: the first ends with a line break, the last starts with one.
+function codeFences(block){
+ const all=[...block.children].filter(n=>n.classList.contains('md-fence'));
+ return {open:all.find(f=>!f.textContent.startsWith('\n'))||null,close:all.findLast(f=>f.textContent.startsWith('\n'))||null};
+}
+function codeBlockMarkdown(block){
+ const {open,close}=codeFences(block),text=[...block.childNodes].filter(n=>n!==open&&n!==close).map(n=>n.textContent).join('').replace(/\u200b/g,'');
+ if(!open&&!close&&!text)return '';
+ const mark=/`{3,}|~{3,}/.exec((open||close)?.textContent||'')?.[0]||'```';
+ // A block that lost one of its fences gets it back, so it can't swallow the text below it.
+ return (open?open.textContent:mark+'\n')+text+(close?close.textContent:!open||block.nextElementSibling?'\n'+mark:'');
+}
+// Typing in a code block always lands between its hidden fences, and in a table in a cell.
+function constrainCodeCaret(){
+ const sel=getSelection();if(!sel?.rangeCount||!sel.isCollapsed)return;
+ const range=sel.getRangeAt(0),block=bodyBlock(range.startContainer);
+ // Beside a table's cells nothing can be typed either: the nearest cell takes it.
+ if(block?.dataset.mdblock==='table'&&!activeTableCell()){const first=block.querySelector('td,th');if(first&&atBodyBlockStart(block,range))placeCaretAtStart(first);else placeCaretAtBlockEnd(block);return}
+ if(block?.dataset.mdblock!=='code')return;
+ const {open,close}=codeFences(block),edge=document.createRange();
+ if(open){edge.setStartAfter(open);edge.collapse(true);if(range.compareBoundaryPoints(Range.START_TO_START,edge)<0){placeCaretAtBodyStart(block);return}}
+ if(close){edge.setStartBefore(close);edge.collapse(true);if(range.compareBoundaryPoints(Range.START_TO_START,edge)>0)placeCaretAtBlockEnd(block)}
+}
+// The end of a block's own text: a table's last cell, a code block's last line.
+function placeCaretAtBlockEnd(block){
+ if(block.dataset.mdblock==='table'){placeCaretAtEnd([...block.querySelectorAll('td,th')].at(-1)||block);return}
+ const close=block.dataset.mdblock==='code'?codeFences(block).close:null;if(!close){placeCaretAtEnd(block);return}
+ let text=close.previousSibling;
+ if(text?.nodeType!==3){text=document.createTextNode('\u200b');caretAnchors.add(text);close.before(text)}
+ const r=document.createRange(),s=getSelection();r.setStart(text,text.length);r.collapse(true);s.removeAllRanges();s.addRange(r);
+}
+// A divider holds no text: typing on it continues on a line below it.
+function leaveDivider(){
+ const sel=getSelection();if(!sel?.rangeCount||!sel.isCollapsed)return false;
+ const block=bodyBlock(sel.getRangeAt(0).startContainer);if(block?.dataset.mdblock!=='hr')return false;
+ forceRichHistoryCheckpoint();const line=document.createElement('div');line.dataset.mdblock='p';line.innerHTML='<br>';block.after(line);
+ placeCaretAtBodyStart(line);rememberRichSelection();return true;
+}
+const HOLDS_NO_LINE=['table','code','image','hr'];
+// Delete at the end of a line: joins the next line to it, and never merges into a table, code block or picture.
+function handleForwardDelete(e){
+ if(e.key!=='Delete')return false;
+ const sel=getSelection();if(!sel?.rangeCount||!sel.isCollapsed)return false;
+ const range=sel.getRangeAt(0),block=bodyBlock(range.startContainer),kind=block?.dataset.mdblock||'p';if(!block||kind==='table'||kind==='image')return false;
+ if(kind==='code'){if(codeBlockCaret(block,range).after)return false}
+ else if(kind!=='hr'){const tail=range.cloneRange();tail.setEnd(block,block.childNodes.length);const rest=tail.cloneContents();if(rest.textContent.replace(/\u200b/g,'')||rest.querySelector('img,.mdref,.inlineTodo')||rest.querySelectorAll('br').length>1)return false}
+ e.preventDefault();const next=block.nextElementSibling;
+ if(kind==='hr'){forceRichHistoryCheckpoint();const line=next||document.createElement('div');if(!next){line.dataset.mdblock='p';line.innerHTML='<br>';block.after(line)}block.remove();placeCaretAtBodyStart(line.querySelector('td,th')||line)}
+ else{
+   if(!next)return true;
+   const nextKind=next.dataset.mdblock||'p',blank=!richBlockPlainText(block)&&!block.querySelector('img,.mdref,.inlineTodo');
+   forceRichHistoryCheckpoint();
+   if(block.classList.contains('folded')){block.classList.remove('folded');applyEditorFolds();saveEditorFolds()}
+   if(kind==='code'){if(!richBlockPlainText(next)&&!HOLDS_NO_LINE.includes(nextKind)&&next.nextElementSibling)next.remove();else return true}
+   else if(nextKind==='hr')next.remove();
+   else if(HOLDS_NO_LINE.includes(nextKind)){if(!blank)return true;block.remove();placeCaretAtBodyStart(next.querySelector('td,th')||next)}
+   else{
+     while(block.lastChild&&(block.lastChild.nodeName==='BR'))block.lastChild.remove();
+     const at=document.createTextNode('\u200b');caretAnchors.add(at);block.append(at);
+     next.querySelectorAll(':scope > .md-list-marker,:scope > .md-check').forEach(n=>n.remove());block.append(...next.childNodes);next.remove();
+     const r=document.createRange();r.setStart(at,1);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
+   }
+ }
+ normalizeEditorLists();rememberRichSelection();syncModelFromRich();return true;
+}
 function codeFenceSpan(text){return `<span class="md-fence" contenteditable="false">${esc(text)}</span>`}
 // Caret position inside a code block's body (between the hidden fences).
 function codeBlockCaret(block,range){
- const fences=[...block.children].filter(n=>n.classList.contains('md-fence'));
- const open=fences[0]===block.firstChild?fences[0]:null,close=fences.at(-1)===block.lastChild&&fences.at(-1)!==open?fences.at(-1):null;
+ const {open,close}=codeFences(block);
  const before=document.createRange();if(open)before.setStartAfter(open);else before.setStart(block,0);before.setEnd(range.startContainer,range.startOffset);
  const after=document.createRange();after.setStart(range.endContainer,range.endOffset);if(close)after.setEndBefore(close);else after.setEnd(block,block.childNodes.length);
  return {before:before.toString().replace(/\u200b/g,''),after:after.toString().replace(/\u200b/g,''),open,close};
@@ -322,9 +406,9 @@ function handleCodeBlockKey(e){
    if(!block||block.dataset.mdblock!=='code')return false;
    e.preventDefault();e.stopPropagation();forceRichHistoryCheckpoint();
    // Work on one text node: merge the code's text, keeping the caret's place.
-   const open=block.querySelector(':scope > .md-fence');const head=document.createRange();if(open&&open===block.firstChild)head.setStartAfter(open);else head.setStart(block,0);head.setEnd(range.startContainer,range.startOffset);
+   const {open}=codeFences(block);const head=document.createRange();if(open)head.setStartAfter(open);else head.setStart(block,0);head.setEnd(range.startContainer,range.startOffset);
    const offset=head.toString().length;block.normalize();
-   let node=[...block.childNodes].find(n=>n.nodeType===3);if(!node){node=document.createTextNode('');if(open)open.after(node);else block.prepend(node)}
+   let node=[...block.childNodes].find(n=>n.nodeType===3&&(!open||open.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING));if(!node){node=document.createTextNode('');if(open)open.after(node);else block.prepend(node)}
    const at=Math.min(offset,node.length),lineStart=node.data.lastIndexOf('\n',at-1)+1;let caret=at;
    if(!e.shiftKey){node.insertData(at,'\t');caret=at+1}
    else{const m=/^(\t| {1,4})/.exec(node.data.slice(lineStart));if(m){node.deleteData(lineStart,m[0].length);caret=Math.max(lineStart,at-m[0].length)}} // Shift+Tab: one tab or up to four spaces
@@ -340,7 +424,7 @@ function handleCodeBlockKey(e){
    const next=document.createElement('div');next.dataset.mdblock='p';next.innerHTML='<br>';block.after(next);placeCaretAtBodyStart(next);
    rememberRichSelection();syncModelFromRich();return true;
  }
- if(!['Enter','Backspace'].includes(e.key)||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return false;
+ if(!['Enter','Backspace'].includes(e.key)||e.key==='Enter'&&(e.ctrlKey||e.metaKey||e.altKey)||e.isComposing)return false;
  const sel=window.getSelection();if(!sel?.rangeCount||!sel.isCollapsed)return false;
  const range=sel.getRangeAt(0),block=bodyBlock(range.startContainer);if(!block||block.dataset.mdblock!=='code'||!block.querySelector('.md-fence'))return false;
  const caret=codeBlockCaret(block,range);
@@ -426,7 +510,7 @@ function setBodyBlock(block,type,num=1,checked=false,delim='.'){
    delete block.dataset.mddepth;delete block.dataset.mdindent;
  }
 
- block.querySelectorAll(".md-check,.md-list-marker").forEach(n=>n.remove());
+ block.querySelectorAll(".md-check,.md-list-marker,:scope > hr").forEach(n=>n.remove());
  if(type==='check'&&/^(h[1-6]|quote)$/.test(block.dataset.mdblock))block.dataset.checkHeading=block.dataset.mdblock;
  if(type!=='check')delete block.dataset.checkHeading;
  block.dataset.mdblock=type;block.className=type==="check"?"md-check-block":"md-"+type;delete block.dataset.mdnum;delete block.dataset.mddelim;
@@ -441,7 +525,7 @@ function setBodyBlock(block,type,num=1,checked=false,delim='.'){
 }
 function placeCaretAtBodyStart(block){
  const r=document.createRange(),sel=window.getSelection();
- const marker=block.querySelector(':scope > .md-list-marker,:scope > .md-check');
+ const marker=block.dataset.mdblock==='code'?codeFences(block).open:block.querySelector(':scope > .md-list-marker,:scope > .md-check');
  let text=marker?marker.nextSibling:block.firstChild;
  // A real text position after the marker avoids browser caret affinity to a checkbox.
  if(!text||text.nodeType!==Node.TEXT_NODE){
@@ -453,14 +537,42 @@ function placeCaretAtBodyStart(block){
  r.collapse(true);sel.removeAllRanges();sel.addRange(r);
 }
 function deleteBodySelection(range){
- const block=bodyBlock(range.startContainer),endBlock=bodyBlock(range.endContainer),startNode=range.startContainer,startOffset=range.startOffset;
- range.deleteContents();
- if(block&&endBlock&&endBlock!==block&&endBlock.isConnected){
-   endBlock.querySelectorAll('.md-list-marker,.md-check').forEach(n=>n.remove());block.append(...endBlock.childNodes);endBlock.remove();
+ const root=$('richEditor'),kind=b=>b?.dataset.mdblock||'p',whole=b=>['table','image'].includes(kind(b));
+ if(range.startContainer===root&&root.children[range.startOffset])range.setStart(root.children[range.startOffset],0);
+ if(range.endContainer===root&&range.endOffset){const last=root.childNodes[range.endOffset-1];range.setEnd(last,last.childNodes.length)}
+ let block=bodyBlock(range.startContainer),endBlock=bodyBlock(range.endContainer);
+ // A table or picture only partly in the selection stays as it is.
+ while(block&&endBlock&&endBlock!==block&&whole(endBlock)&&!rangeAtBlockEnd(endBlock,(()=>{const r=range.cloneRange();r.collapse(false);return r})())){
+   endBlock=endBlock.previousElementSibling;range.setEnd(endBlock,endBlock.childNodes.length);
  }
- if(startNode.isConnected){range.setStart(startNode,Math.min(startOffset,startNode.nodeType===3?startNode.length:startNode.childNodes.length));range.collapse(true)}
+ if(block&&endBlock&&endBlock!==block&&whole(block)&&!atBodyBlockStart(block,range)){block=block.nextElementSibling;range.setStart(block,0)}
+ const startNode=range.startContainer,startOffset=range.startOffset,startKind=kind(block),endKind=kind(endBlock);
+ const caretFrom=target=>{placeCaretAtBodyStart(target);const at=getSelection().getRangeAt(0);range.setStart(at.startContainer,at.startOffset);range.collapse(true)};
+ range.deleteContents();
+ if(block&&endBlock&&endBlock!==block){
+   let rest=[];
+   if(endBlock.isConnected){
+     endBlock.querySelectorAll('.md-list-marker,.md-check,.md-fence,:scope > hr').forEach(n=>n.remove());
+     if(!whole(endBlock))rest=endKind==='code'?[document.createTextNode(endBlock.textContent)]:[...endBlock.childNodes];
+     endBlock.remove();
+   }
+   if(whole(block)||startKind==='hr'){
+     const line=document.createElement('div');line.dataset.mdblock='p';line.append(...rest);if(!line.childNodes.length)line.append(document.createElement('br'));
+     block.replaceWith(line);block=line;caretFrom(line);
+   }else if(startKind==='code'){
+     const {open,close}=codeFences(block),text=document.createTextNode(rest.map(n=>n.textContent).join(''));
+     if(close)close.before(text);else{block.append(text);if(open){const end=document.createElement('span');end.className='md-fence';end.contentEditable='false';end.textContent='\n'+(/^(`{3,}|~{3,})/.exec(open.textContent)?.[1]||'```');block.append(end)}}
+   }else block.append(...rest);
+ }
+ if(startNode.isConnected&&bodyBlock(startNode)===block){range.setStart(startNode,Math.min(startOffset,startNode.nodeType===3?startNode.length:startNode.childNodes.length));range.collapse(true)}
+ else if(block?.isConnected)caretFrom(block);
  const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
  return bodyBlock(range.startContainer)||block;
+}
+// Splitting a line at the end of a link, code or bold text leaves an empty copy of it behind.
+function dropEmptyFormatting(block){
+ for(const n of [...block.querySelectorAll('a,code,strong,b,em,i,u,s,strike,del,mark')].reverse())
+   if(!n.closest('.mdref,.inlineTodo,.attachmentRef')&&!n.textContent.replace(/\u200b/g,'')&&!n.querySelector('br,img,.mdref'))n.remove();
 }
 function continueRichBlock(e){
  if(e.key!=="Enter"||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return false;
@@ -473,8 +585,9 @@ function continueRichBlock(e){
  if(!range.collapsed)block=deleteBodySelection(range)||block;
  const type=block.dataset.mdblock||"p";
  if(type==="code"){insertTextAtRange(range,"\n")}else if(e.shiftKey){
-   const br=document.createElement("br");range.insertNode(br);range.setStartAfter(br);range.collapse(true);
-   if(!br.nextSibling)br.after(document.createElement("br"));sel.removeAllRanges();sel.addRange(range);
+   // The cursor needs a text position after the break: without one, typing at the end of a line went before it.
+   const br=document.createElement("br"),at=document.createTextNode("\u200b");caretAnchors.add(at);range.insertNode(br);br.after(at);
+   range.setStart(at,1);range.collapse(true);sel.removeAllRanges();sel.addRange(range);
  }else if(isEditorList(block)&&richBlockPlainText(block)&&atBodyBlockStart(block,range)){
    const empty=document.createElement('div');setBodyBlock(empty,type,1,false,block.dataset.mddelim||'.');
    empty.dataset.mddepth=String(editorListDepth(block));empty.dataset.mdindent=block.dataset.mdindent||'';
@@ -491,7 +604,7 @@ function continueRichBlock(e){
    setBodyBlock(block,"p");block.innerHTML="<br>";placeCaretAtStart(block);
  }else{
    const tail=range.cloneRange();tail.setEnd(block,block.childNodes.length);const rest=tail.extractContents();
-   const next=document.createElement("div");next.append(rest);
+   const next=document.createElement("div");next.append(rest);dropEmptyFormatting(next);dropEmptyFormatting(block);
    const nextType=["ul","ol","check","quote"].includes(type)?type:"p";
    setBodyBlock(next,nextType,(Number(block.dataset.mdnum)||1)+1,false,nextType==='ol'&&block.dataset.mddelim||'.');
    if(isEditorList(block)){next.dataset.mddepth=String(editorListDepth(block));next.dataset.mdindent=block.dataset.mdindent||"";}
@@ -583,8 +696,10 @@ function syncVisibleTitle(item){
  if(editorIsOpen()&&selected===item.id){$("editorTitle").value=item.title;resizeDocumentTitle()}
 }
 function editorDocument(){return db?.planner?.meetings?.[selected] || (db && itemById(db,selected))}
+// The item whose text is in the editor. Its text is only ever saved there, also when another item is selected.
+function editorShownDocument(){return editorDisplayedId?db?.planner?.meetings?.[editorDisplayedId]||(db&&itemById(db,editorDisplayedId)):editorDocument()}
 function updateEditorModel(content){
- const i=editorDocument();if(!i)return;
+ const i=editorShownDocument();if(!i)return;
  const title=$("editorTitle").value,changed=title!==i.title||content!==i.content;
  if(!changed)return;
  const titleChanged=title!==i.title;const filesBefore=content!==i.content&&typeof recordAddedFiles==='function'?i.content:null;if(filesBefore!==null)recordAddedFiles(i,filesBefore,content);i.title=title;i.content=content;touch(db,i);if(filesBefore!==null)filesChanged();
@@ -595,7 +710,7 @@ function syncModelFromSource({canonicalize=false}={}){
 }
 function syncModelFromRich(){
  if(sourceMode()){syncModelFromSource();return}
- ensureInlineTodoExits();normalizeEditorLists();updateEditorModel(editorHTMLToMarkdown());syncSourceFromModel(editorDocument());
+ ensureInlineTodoExits();normalizeEditorLists();updateEditorModel(editorHTMLToMarkdown());syncSourceFromModel(editorShownDocument());
 }
 
 let savedRichRange=null;
@@ -665,7 +780,7 @@ function applyInlineMarkdown(){
  const text=node.nodeValue.slice(0,range.startOffset);
  const block=bodyBlock(node);
  if(block&&window.importTypedImage&&/^!\[[^\]\n]*\]\([^)\s]+\)$/.test(richBlockPlainText(block).replace(/\u200b/g,'').trim())&&text.endsWith(')')){window.importTypedImage(block);return}
- const match=/(\*\*([^*\n]+)\*\*|(?<![*\\])\*([^*\n]+)\*|`([^`\n]+)`|~~([^~\n]+)~~|==([^=\n]+)==|(?<!!)\[([^\]\n]+)\]\(([^)\s]+)\))$/.exec(text);
+ const match=/(\*\*(?!\s)([^*\n]*[^*\s])\*\*|(?<![*\\])\*(?!\s)([^*\n]*[^*\s])\*|`([^`\n]+)`|~~([^~\n]+)~~|==([^=\n]+)==|(?<!!)\[([^\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\))$/.exec(text);
  if(!match){linkTypedAddress(node,range.startOffset,true);return}
  const tag=match[2]?'strong':match[3]?'em':match[4]?'code':match[5]?'s':match[6]?'mark':'a',value=match[2]||match[3]||match[4]||match[5]||match[6]||match[7];
  if(tag==='a'&&!safeEditorURL(match[8]))return;
@@ -676,7 +791,7 @@ function applyInlineMarkdown(){
 // A web address followed by a space (or Enter) becomes a link, as it would when the note is reopened.
 function linkTypedAddress(node,offset,needsSpace){
  if(node?.nodeType!==3||node.parentElement.closest('code,a,.mdref,.inlineTodo,[data-mdblock=code]'))return false;
- const text=node.nodeValue.slice(0,offset),m=(needsSpace?/(^|[\s\u200b(])((?:https?:\/\/|www\.)[^\s\u200b]+?)([.,;:!?)]*)[ \u00a0]$/:/(^|[\s\u200b(])((?:https?:\/\/|www\.)[^\s\u200b]+?)([.,;:!?)]*)$/).exec(text);
+ const text=node.nodeValue.slice(0,offset),m=(needsSpace?/(^|[\s\u200b("<])((?:https?:\/\/|www\.)[^\s\u200b"<>]+?)([.,;:!?)'">]*)[ \u00a0]$/:/(^|[\s\u200b("<])((?:https?:\/\/|www\.)[^\s\u200b"<>]+?)([.,;:!?)'">]*)$/).exec(text);
  if(!m)return false;
  const href=/^www\./i.test(m[2])?'https://'+m[2]:m[2];if(!safeEditorURL(href))return false;
  const start=m.index+m[1].length,sel=getSelection(),caret=sel.rangeCount?sel.getRangeAt(0):null,after=caret&&caret.startContainer===node?caret.startOffset-start-m[2].length:null;
@@ -703,7 +818,7 @@ function clipboardHTMLToMarkdown(html){
    if(node.hasAttribute('data-inline-todo'))return serializeInlineTodo(node);
    const tag=node.tagName;let text=[...node.childNodes].map(inline).join('');
    if(tag==='BR')return '\n';if(tag==='IMG')return node.getAttribute('alt')||'';
-   if(tag==='A'){const href=node.getAttribute('href');return safeEditorURL(href)?`[${text}](${href.replace(/\)/g,'%29')})`:text}
+   if(tag==='A'){const href=node.getAttribute('href');return safeEditorURL(href)?`[${text}](${linkTarget(href)})`:text}
    if(tag==='CODE')return '`'+node.textContent+'`';
    if(['B','STRONG'].includes(tag)||Number(node.style.fontWeight)>=600||node.style.fontWeight==='bold')text='**'+text+'**';
    if(['I','EM'].includes(tag)||node.style.fontStyle==='italic')text='*'+text+'*';
@@ -750,6 +865,11 @@ function placeRangeInBodyBlock(range){
  if(atEnd&&block.lastChild?.nodeName==='BR'&&block.childNodes.length===1)r.setStartBefore(block.lastChild);
  range.setStart(r.startContainer,r.startOffset);range.collapse(true);return range;
 }
+// Text after the cursor continues on a line of its own when what was pasted ends with a table, code or a divider.
+function lineForRest(block,rest){
+ if(!HOLDS_NO_LINE.includes(block.dataset.mdblock)||!rest.textContent.replace(/\u200b/g,'')&&!rest.querySelector?.('img,.mdref')&&block.nextElementSibling)return block;
+ const line=document.createElement('div');line.dataset.mdblock='p';if(!rest.textContent&&!rest.childNodes.length)line.append(document.createElement('br'));block.after(line);return line;
+}
 function insertFormattedPaste(markdown,range){
  placeRangeInBodyBlock(range);
  let block=deleteBodySelection(range);if(!block)return false;
@@ -761,7 +881,7 @@ function insertFormattedPaste(markdown,range){
  else{block.after(first);previous=first}
  for(const next of incoming){previous.after(next);previous=next}
  if(previous.previousElementSibling?.dataset.mdblock==='image'&&rest.textContent&&previous.childNodes.length===1&&previous.firstChild.nodeName==='BR')previous.replaceChildren();
- const marker=document.createTextNode('');previous.append(marker,rest);const sel=window.getSelection(),caret=document.createRange();caret.setStartBefore(marker);caret.collapse(true);sel.removeAllRanges();sel.addRange(caret);marker.remove();
+ previous=lineForRest(previous,rest);const marker=document.createTextNode('');previous.append(marker,rest);const sel=window.getSelection(),caret=document.createRange();caret.setStartBefore(marker);caret.collapse(true);sel.removeAllRanges();sel.addRange(caret);marker.remove();
  normalizeRichTitleLine();normalizeEditorLists();ensureLineAfterTrailingReference();rememberRichSelection();syncModelFromRich();
  return true;
 }
@@ -784,7 +904,7 @@ function constrainChecklistCaret(){
  if(range.compareBoundaryPoints(Range.START_TO_START,boundary)<=0){placeCaretAtBodyStart(block);rememberRichSelection()}
 }
 function pasteBodyText(e){
- e.preventDefault();const text=e.clipboardData?.getData('text/plain')||'',html=e.clipboardData?.getData('text/html')||'';
+ e.preventDefault();leaveDivider();constrainCodeCaret();const text=e.clipboardData?.getData('text/plain')||'',html=e.clipboardData?.getData('text/html')||'';
  if(!text&&!html)return;forceRichHistoryCheckpoint();keepRichCaretVisible();
  if(activeTableCell()){const source=html?clipboardHTMLToMarkdown(html):text;document.execCommand('insertHTML',false,tableCellHTML(source.replace(/\r?\n/g,'<br>')));syncModelFromRich();return}
  const sel=window.getSelection();if(!sel?.rangeCount)return;
@@ -797,11 +917,11 @@ function pasteBodyText(e){
  if(pastedURL&&!range.collapsed&&bodyBlock(range.startContainer)===bodyBlock(range.endContainer)&&bodyBlock(range.startContainer)?.dataset.mdblock!=='code'){
    // #66: a web address pasted over selected words turns those words into a link.
    const label=[...range.cloneContents().childNodes].map(serializeInline).join('').replace(/\n/g,' ').trim();
-   if(label){insertFormattedPaste(`[${label}](${url.replace(/\)/g,'%29')})`,range);return}
+   if(label){insertFormattedPaste(`[${label}](${linkTarget(url)})`,range);return}
  }
  if(bodyBlock(range.startContainer)?.dataset.mdblock!=='code'&&(html||pastedURL)){
    const own=e.clipboardData?.getData('application/x-ytnh-markdown');
-   let markdown=own||(html?clipboardHTMLToMarkdown(html):text.match(/^[ \t\u00a0]*/)[0]+`[${escapeMarkdownText(url)}](${url.replace(/\)/g,'%29')})`+text.match(/[ \t\u00a0]*$/)[0]);
+   let markdown=own||(html?clipboardHTMLToMarkdown(html):text.match(/^[ \t\u00a0]*/)[0]+`[${escapeMarkdownText(url)}](${linkTarget(url)})`+text.match(/[ \t\u00a0]*$/)[0]);
    // #64: clipboard HTML often wraps the copied text in line breaks or space markers, which would arrive as
    // extra spaces. Take the leading and trailing spaces from the plain-text copy instead.
    if(!own&&html&&markdown&&text){const edge=/^[ \t\u00a0]*|[ \t\u00a0]*$/g,[lead,trail]=[text.match(/^[ \t\u00a0]*/)[0],text.match(/[ \t\u00a0]*$/)[0]];markdown=lead+markdown.replace(edge,'')+trail}
@@ -832,7 +952,7 @@ function pasteBodyText(e){
    }
    if(previous.lastChild?.nodeName==='BR')previous.lastChild.remove();
    if(previous.previousElementSibling?.dataset.mdblock==='image'&&rest.textContent&&previous.childNodes.length===1&&previous.firstChild.nodeName==='BR')previous.replaceChildren();
- const marker=document.createTextNode('');previous.append(marker,rest);
+ previous=lineForRest(previous,rest);const marker=document.createTextNode('');previous.append(marker,rest);
    const r=document.createRange();r.setStartBefore(marker);r.collapse(true);sel.removeAllRanges();sel.addRange(r);marker.remove();
  }
  normalizeRichTitleLine();rememberRichSelection();syncModelFromRich();
@@ -840,7 +960,7 @@ function pasteBodyText(e){
 const editorSnapshotSelections=new Map();
 function captureEditorSelection(){
  const active=document.activeElement;if(!editorIsOpen())return null;
- const state={id:selected,mode:sourceMode(),control:active?.id};
+ const state={id:editorDisplayedId||selected,mode:sourceMode(),control:active?.id};
  if(active===$('editorTitle')||active===$('content'))return {...state,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection};
  const sel=window.getSelection();if(!sel?.rangeCount||!rangeBelongsToRichEditor(sel.getRangeAt(0)))return state;
  const path=node=>{const out=[];while(node&&node!==$('richEditor')){out.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes,node));node=node.parentNode}return out};
@@ -1180,7 +1300,7 @@ function chooseReference(embed=false,onChoose=null,options={}){
      for(const type of options.createOrder||['Note','Todo']){const button=document.createElement('button');button.type='button';button.className='refResult qoRow';button.dataset.createReference=type;button.innerHTML='<span class="qoIcon qoPlus" aria-hidden="true"></span>';
        // Quick Open reads ^parent, <after, >before, @date, !due date and #tags like a title typed in the Outline, and says what it will do.
        const {shown,summary}=pickerCreatePlan(type,$('refSearch').value.trim(),options.captureTokens,capturePick());
-       const label=document.createElement('span'),name=document.createElement('span');label.className='qoMain';name.className='qoTitle';name.textContent=`Create ${type}: “${shown}”`;label.append(name);
+       const label=document.createElement('span'),name=document.createElement('span');label.className='qoMain';name.className='qoTitle';name.textContent=`Create ${typeLabel(type)}: “${shown}”`;label.append(name);
        if(summary.length){const hint=document.createElement('small');hint.className='qoSub refLocationDescription refCreatePlan';hint.textContent=summary.join(' · ');label.append(hint)}
        button.append(label);
        button.onclick=()=>createFromPickerQuery(type,$('refSearch').value.trim(),{captureTokens:options.captureTokens,pick:capturePick(),onChoose,created:options.created});$('refResults').append(button)
@@ -1217,11 +1337,11 @@ function pickerCreatePlan(type,typed,captureTokens,pick){
  return {plan,shown,summary:plan?.summary||[]};
 }
 function createFromPickerQuery(type,typed,{captureTokens=false,pick=null,onChoose=null,created=null}={}){
- // Milestone and Target are Todos with that property (from the < and > pickers).
- const kind=['Milestone','Target'].includes(type)?type:'';if(kind)type='Todo';
+ // Milestone and Project are Todos with that property (from the < and > pickers).
+ const kind=['Milestone','Project'].includes(type)?type:'';if(kind)type='Todo';
  if(!typed)return;const {plan}=pickerCreatePlan(type,typed,captureTokens,pick),title=plan?plan.title:typed;if(!title)return;
  const original=snapshot(),previousUndo=undoStack.slice(),previousRedo=redoStack.slice();checkpoint();resetEditorHistoryGroup();
- try{const target=createItem(db,type);target.title=title;if(kind==='Milestone')target.milestone={targetWeek:isoWeekKey(today())};if(kind==='Target'){const m=today().slice(0,7);target.target={startMonth:m,endMonth:m}}if(plan)applyCapturePlan(target,plan);placeNewItemFirst(db,target);created?.(target);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
+ try{const target=createItem(db,type);target.title=title;if(kind==='Milestone')target.milestone={targetWeek:isoWeekKey(today())};if(kind==='Project'){const m=today().slice(0,7);target.target={startMonth:m,endMonth:m}}if(plan)applyCapturePlan(target,plan);placeNewItemFirst(db,target);created?.(target);touch(db,target);modalAfterClose=null;$('modalbg').classList.remove('open');$('modalCancel').classList.remove('hidden');onChoose?.(target,{created:true});renderTree();renderStatus();renderCalendar?.()}
  catch(error){db=migrateDatabase(JSON.parse(original));undoStack=previousUndo;redoStack=previousRedo;renderTree();renderStatus();toast(error.message)}
 }
 function makeReferenceElement(target,embed=false,text=''){
@@ -1342,7 +1462,12 @@ function copyEditorSelection(e){
  e.clipboardData.setData('text/html','<meta charset="utf-8">'+html);e.clipboardData.setData('text/plain',text);
  // Pasting back into YTNH uses the exact Markdown, so checklists, quotes and spacing survive.
  e.clipboardData.setData('application/x-ytnh-markdown',clipboardHTMLToMarkdown(holder.innerHTML));
- if(e.type==='cut'){forceRichHistoryCheckpoint();sel.deleteFromDocument();syncModelFromRich()}
+ if(e.type==='cut'){forceRichHistoryCheckpoint();const cell=activeTableCell(),table=cell?.closest('table');
+   if(table&&table.contains(range.commonAncestorContainer)&&!cell.contains(range.commonAncestorContainer)){
+     // Several cells: their text goes, the cells stay.
+     for(const c of [...table.querySelectorAll('td,th')].filter(c=>range.intersectsNode(c))){const part=range.cloneRange();if(!c.contains(range.startContainer))part.setStart(c,0);if(!c.contains(range.endContainer))part.setEnd(c,c.childNodes.length);part.deleteContents();if(!c.childNodes.length||!c.textContent&&!c.querySelector('br,img'))c.innerHTML='<br>'}
+     focusTableCell(cell);
+   }else if(selectedBodyBlocks(range).length>1){deleteBodySelection(range);normalizeRichTitleLine();normalizeEditorLists();rememberRichSelection()}else sel.deleteFromDocument();syncModelFromRich()}
 }
 
 // #62: a link or embed is a single, uneditable unit. When one ends the note there is nowhere to click or type
@@ -1492,7 +1617,7 @@ function revealEditorBlock(block){
 // that Todo and >Todo before it (a new Todo of that name when none matches), @date schedules it, !date sets a
 // Todo's due date and #tags become tags. A mark counts at the start or after a space, followed by text (or
 // nothing, for @ and !). Words a mark doesn't use stay in the title. `chosen` lists items picked from a list
-// ({id,title}) or new ones to make ({create:'Todo'|'Milestone'|'Target',title}), so the exact pick wins.
+// ({id,title}) or new ones to make ({create:'Todo'|'Milestone'|'Project',title}), so the exact pick wins.
 const CAPTURE_MARKS=/(^|\s)([\^<>@!])(?![\s<>^])/g;
 function captureNorm(s){return String(s||'').replace(/\s+/g,' ').trim().toLowerCase()}
 function parseCaptureTitle(text,type,chosen=null){
@@ -1540,7 +1665,7 @@ function parseCaptureTitle(text,type,chosen=null){
 }
 // What a plan will do, in the order the preview shows it.
 function captureSummary(plan){
- const out=[],name=x=>x.item?(x.item.title||'(untitled)'):'new '+(x.create||'Todo')+' “'+x.title+'”';
+ const out=[],name=x=>x.item?(x.item.title||'(untitled)'):'new '+typeLabel(x.create||'Todo')+' “'+x.title+'”';
  if(plan.status&&plan.status!=='Todo')out.push(plan.status);
  if(plan.parent)out.push('under '+(plan.parent.title||'(untitled)'));else if(plan.parentCreate)out.push('under '+name(plan.parentCreate));
  for(const x of plan.after||[])out.push('after '+name(x));

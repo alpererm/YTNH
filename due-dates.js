@@ -24,14 +24,15 @@ function setDueDates(ids,date,{quiet=false}={}){
  const items=[...new Set(ids)].map(id=>itemById(db,id)).filter(item=>item&&!item.archived);
  const eligible=items.filter(canHaveDueDate),changes=eligible.filter(item=>(item.dueDate||null)!==date);
  if(!changes.length){
-   if(!quiet&&items.length&&!eligible.length)toast(items.some(i=>i.type==='Todo')?'Repeating Todos have no due date.':'Only Todos have a due date.');
+   if(!quiet&&items.length&&!eligible.length)toast(items.some(i=>i.type==='Todo')?'Repeating Tasks have no due date.':'Only Tasks have a due date.');
    return false;
  }
- checkpoint();
+ const ask=orderDateWatch(changes.map(i=>i.id));checkpoint();
  for(const item of changes){if(date)item.dueDate=date;else delete item.dueDate;touch(db,item)}
  if(date===null&&changes.some(i=>i.id===dueSelection))dueSelection=null;
  render();if(editorIsOpen()&&changes.some(i=>i.id===selected))renderDueField(itemById(db,selected));
- if(!quiet)toast(date?`Due ${displayDay(date)}${changes.length>1?` · ${changes.length} Todos`:''}`:'Due date removed');
+ if(!quiet)toast(date?`Due ${displayDay(date)}${changes.length>1?` · ${changes.length} Tasks`:''}`:'Due date removed');
+ ask();
  return true;
 }
 
@@ -101,7 +102,7 @@ function showItemDue(item){
  const due=dueDateOf(item);if(!due)return;
  if(editorIsOpen())flushPendingInputs();
  dueSelection=item.id;milestoneSelection=null;calendarSelectionDate=due;
- if(dueStripMode()==='never')toast('Due Todos are hidden in the Calendar (Settings → Calendar).');
+ if(dueStripMode()==='never')toast('Due Tasks are hidden in the Calendar (Settings → Calendar).');
  jumpToDate(due);focusPane('calendar');
  requestAnimationFrame(()=>{
    const chip=$('calendarBody').querySelector(`[data-due-item="${CSS.escape(item.id)}"][data-due-date="${due}"]`);
@@ -110,12 +111,12 @@ function showItemDue(item){
  });
 }
 
-// A Todo dropped on a week number becomes a Milestone in that week (a Target stops being one).
+// A Todo dropped on a week number becomes a Milestone in that week (a Project stops being one).
 function makeMilestonesInWeek(ids,weekMonday){
  const week=isoWeekKey(weekMonday);if(!db||!validMilestone({targetWeek:week}))return false;
  const items=[...new Set(ids)].map(id=>itemById(db,id)).filter(item=>item&&!item.archived);
  const todos=items.filter(item=>item.type==='Todo'&&!item.heading),changes=todos.filter(item=>item.milestone?.targetWeek!==week||item.target);
- if(!changes.length){if(items.length&&!todos.length)toast('Only Todos can be Milestones.');return false}
+ if(!changes.length){if(items.length&&!todos.length)toast('Only Tasks can be Milestones.');return false}
  checkpoint();
  for(const item of changes){item.milestone={targetWeek:week};item.target=null;touch(db,item)}
  selected=changes[0].id;render();

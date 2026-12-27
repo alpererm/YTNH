@@ -137,7 +137,7 @@
         return { label: (all ? 'Remove ' : 'Add ') + v, sc: all ? '✓' : '', action: () => change(doc => { for (const id of ids) { const c = M.card(doc, id), now = c.values[p.id] || []; M.setValue(doc, id, p.id, all ? now.filter(x => x !== v) : [...new Set([...now, v])]); } }) };
       }) });
       else if (p.type === 'text' && p.values.length) out.push({ label: p.name, sub: [
-        ...p.values.map(v => ({ label: v, sc: cur === v ? '✓' : '', action: () => commit(p, v) })),
+        ...p.values.map(v => ({ label: Q.label(p, v), sc: cur === v ? '✓' : '', action: () => commit(p, v) })),
         ...(p.id === T.ID.status ? [] : ['-', { label: 'Clear', disabled: cards.every(c => M.isEmpty(c.values[p.id])), action: () => commit(p, '') }])
       ] });
       else if (p.type === 'text' || p.type === 'number') out.push({ label: p.name + '…', action: async () => {
@@ -174,9 +174,9 @@
       { label: 'Projects settings…', title: 'Settings → Projects: people, roles and hour templates', action: () => settingsDialog('portfolio') },
       { label: 'Filter cards…', action: () => $('filterBtn').click() },
       { label: f.hideInactive ? 'Show inactive cards' : 'Hide inactive cards', sc: 'Alt+⇧D', action: () => toggleFilter('hideInactive') },
-      { label: f.hideRepeating ? 'Show repeating todos' : 'Hide repeating todos', sc: 'Alt+⇧R', action: () => toggleFilter('hideRepeating') },
+      { label: f.hideRepeating ? 'Show repeating tasks' : 'Hide repeating tasks', sc: 'Alt+⇧R', action: () => toggleFilter('hideRepeating') },
       { label: 'Swap columns and rows', sc: modKey('\\'), action: swapAxes },
-      { label: 'Fit the board to the window', sc: modKey('0'), action: zoomFit },
+      { label: 'Fit the board to the window', sc: modKey('0'), action: zoomWhole },
       { label: document.body.classList.contains('no-pane') ? 'Show the side panel' : 'Hide the side panel', sc: modKey('.'), action: togglePane },
       ...(doc.board ? [{ label: 'Go up to the board outside', sc: (isMac ? '⌘' : 'Ctrl+') + '↑', action: goUp }, { label: 'Go to the main board', action: () => goToBoard(null) }] : []),
       // Pages of Settings and Help, found by name (≡ has Settings… and Help).

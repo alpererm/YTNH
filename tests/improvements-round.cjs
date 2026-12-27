@@ -22,11 +22,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await ev(()=>openSelectedInFullEditor(ids.a));
  const link=await page.locator('#richEditor .mdref').evaluate(e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,border:s.borderTopWidth,padding:s.paddingLeft,icon:getComputedStyle(e.querySelector('.itemMarker')).display,todoTarget:itemById(db,e.dataset.refId)?.type==='Todo',text:e.textContent,colour:s.color,todo:getComputedStyle(document.body).getPropertyValue('--item-link').trim()}});
  assert.deepEqual([link.bg,link.border,link.padding,link.icon,link.text],['rgba(0, 0, 0, 0)','0px','0px',link.todoTarget?'inline-flex':'none','Book the venue']);
- // #63: one copy row.
- await ev(()=>selectSidebarTab('details'));
- assert.deepEqual(await page.locator('#sidebar-details .detailCopyButtons').innerText().then(t=>t.replace(/\s+/g,' ').trim()),'Copy: ID Link Embed');
- const rows=await page.locator('#sidebar-details .detailCopyButtons button').evaluateAll(bs=>new Set(bs.map(b=>Math.round(b.getBoundingClientRect().top))).size);
- assert.equal(rows,1,'the copy buttons share one line');
+ // The Details tab and its copy buttons are gone (12/2026).
+ assert.equal(await page.locator('#sidebar-details,#sidebarTab-details').count(),0);
  // #50: tags under items follow the setting.
  await ev(()=>{closeRightEditor();renderTree()});
  assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>ids.a)}"] .outlineTag`).count(),1);

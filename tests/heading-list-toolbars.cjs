@@ -38,9 +38,10 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  const gaps=await p.evaluate(()=>{const g=(a,b)=>Math.round($(b).getBoundingClientRect().left-$(a).getBoundingClientRect().right);return [g('outlineSearchButton','filtersToggle'),g('filtersToggle','outlineGroupButton'),g('weeksEarlier','weeksLater')]});
  assert.deepEqual(gaps,[4,4,4],'4 px between buttons in a group');
 
- // Separators: softer than the workspace grid.
+ // Panes are told apart by shade, not a line: the Daily Planner has no line at its left and the Outline's shade.
  const alpha=await p.evaluate(()=>{const a=c=>{const m=c.match(/[\d.]+\)$/);return m?parseFloat(m[0]):1};return [a(getComputedStyle($('dailyPlanner')).borderLeftColor),a(getComputedStyle(document.querySelector('.splitter'),'::after').backgroundColor)]});
- assert(alpha[0]<0.4&&alpha[0]>0.2,'separator alpha '+alpha[0]);
+ assert.equal(alpha[0],0,'no line beside the Daily Planner');
+ assert.equal(await p.evaluate(()=>getComputedStyle($('dailyPlanner')).backgroundColor===getComputedStyle(document.querySelector('#layout>.panel.treepanel')).backgroundColor),true,'the Daily Planner has the Outline\'s shade');
  // The pane splitter's line is hidden until hovered (panes are told apart by shade).
  assert.equal(alpha[1],0,'splitter line hidden');
 

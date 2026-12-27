@@ -70,7 +70,7 @@
 
 /* Targets (7): the title starts at the bar's left edge; the marker and counter keep their size. */
 :root body #calendarBody .targetBar>.itemMarker{flex:none}
-:root body #calendarBody .targetBar>span:not(.itemMarker):not(.milestoneCount){flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+:root body #calendarBody .targetBar>span:not(.itemMarker,.projectCount){flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 
 /* Daily Planner (42): readable block titles with a time line, and a clear red now-line. */
 :root body .planBlock{flex-wrap:wrap;align-content:flex-start}
@@ -121,7 +121,7 @@
 :root body #formatTooltip .tooltipShortcut{margin-left:10px;font:inherit;opacity:.75;background:none;border:0;padding:0}
 
 /* Type and spacing (41): secondary text follows the interface size at 86% (12 px by default); the side panel gets even 14 px padding and clearer section spacing. */
-:root body #tree :is(.outlineTarget,.outlineTag,.outlineMilestone){font-size:calc(var(--interface-size,14px) * .86)}
+:root body #tree :is(.outlineTarget,.outlineTargetMonths,.outlineTag,.outlineMilestone){font-size:calc(var(--interface-size,14px) * .86)}
 :root body #editorSidebar :is(.label,.dateJumpBtn,.muted.small){font-size:calc(var(--interface-size,14px) * .86)}
 :root body #editorSidebar .label{color:var(--muted);margin-bottom:5px}
 :root body #editorSidebar .sidebarPanel{padding:14px}
@@ -200,11 +200,11 @@ body[data-theme="dark"] #editorSidebar .documentHeading .headingDisclosure{color
    Icon-only buttons 30x30 round with 16 px SVG icons; text buttons 30 px tall; 4 px within a group.
    One hover, active (pressed/open), disabled and focus treatment. */
 :root body{--tb-size:30px;--tb-icon:16px;--tb-gap:4px}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--tb-size);min-width:var(--tb-size);height:var(--tb-size);padding:0;margin:0;border:0 solid transparent;border-radius:50%;background:transparent;box-shadow:none;color:var(--muted);font-weight:400;line-height:1;cursor:pointer;transition:background-color 120ms,color 120ms}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
-:root body :is(#appMenu[open]>summary,#outlineSearchButton[aria-expanded=true],#filtersToggle:is([data-active=true],[aria-expanded=true]),#outlineGroupButton:is([data-active=true],[aria-expanded=true]),#editor #formatMenu[open]>summary,#documentFindButton[aria-pressed=true],#editorFocusToggle[aria-pressed=true],#sidebarToggle[aria-pressed=true],#editorSidebar .sidebarTabs button:is([aria-selected=true],[aria-pressed=true],.active),#plannerToggle[aria-pressed=true],#dailyPlanner header [data-act=pin][aria-pressed=true]){background:var(--soft);color:var(--ink)}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
+:root body :is(#appMenu[open]>summary,#outlineSearchButton[aria-expanded=true],#filtersToggle:is([data-active=true],[aria-expanded=true]),#outlineGroupButton:is([data-active=true],[aria-expanded=true]),#editor #formatMenu[open]>summary,#documentFindButton[aria-pressed=true],#editorFocusToggle[aria-pressed=true],#sidebarToggle[aria-pressed=true],#editorSidebar .sidebarTabs button:is([aria-selected=true],[aria-pressed=true],.active),#plannerToggle[aria-pressed=true],#itemPanelToggle[aria-pressed=true],#editorPlannerToggle[aria-pressed=true],#dailyPlanner header [data-act=pin][aria-pressed=true]){background:var(--soft);color:var(--ink)}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):disabled{opacity:.4;cursor:default;background:transparent}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 :root body :is(#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#editor #formatMenu>summary) svg :is(path,circle,rect,line,polyline){stroke-width:1.7}
@@ -413,6 +413,15 @@ html.no-motion .navigationFlash{outline:1px solid var(--accent)}
 
 /* Targets lead their branch; Notes under a finished parent look finished too when shown. */
 :root body :is(#tree,#pinnedOutline) .row.targetRow .title{font-weight:600}
+/* Targets read as headings for their Todos: no marker, a larger title, progress on the right of the title line,
+   months under it, and a grey title with Done or Cancelled once finished (not struck through). */
+:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine{display:flex;align-items:baseline;gap:8px;width:100%}
+:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine>.title{flex:1;min-width:0;font-size:calc(var(--interface-size,14px) * 1.1);font-weight:680;letter-spacing:-.005em;text-decoration:none}
+:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine>.title:is(.done,.cancelled){color:var(--muted)}
+:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow :is(.outlineTargetInfo,.outlineTargetState){flex:none;white-space:nowrap;font-size:calc(var(--interface-size,14px) * .86);color:var(--muted);font-variant-numeric:tabular-nums}
+:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTargetState{padding:0 7px;border-radius:9px;font-weight:600;background:var(--soft)}
+:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow.status-done .outlineTargetState{color:var(--st-done,#3c7a3c);background:color-mix(in srgb,var(--st-done,#3c7a3c) 14%,transparent)}
+:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine>.inlineEdit{font-size:calc(var(--interface-size,14px) * 1.1);font-weight:680}
 :root body #tree .row.inactiveNoteRow :is(.title,.itemMarker){opacity:.6}
 
 /* #51: tags written in the text sit with the item's own tags, without a remove button. */
@@ -653,8 +662,7 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 .bvRange{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px}
 .bvRange>span{color:var(--muted)}
 .bvArrowList{display:grid;gap:4px}
-.bvArrowRow{display:grid;grid-template-columns:44px 1fr 22px;align-items:center;gap:6px;font-size:13px}
-.bvArrowWord{color:var(--muted)}
+.bvArrowRow{display:grid;grid-template-columns:minmax(0,1fr) 22px;align-items:center;gap:6px;font-size:13px}
 .bvArrowItem{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 4px;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer;border-radius:5px;font:inherit}
 .bvArrowItem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bvArrowItem:hover{background:var(--soft)}
@@ -679,12 +687,15 @@ button.orderChip{cursor:pointer}
 button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);background:var(--soft)}
 .orderChip.orderWaits{border-style:dashed}
 .orderChip.orderClash{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 55%,transparent)}
-.orderChip.orderReady{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
 .itemMarker[data-marker-waits] svg :is(circle,path){stroke-dasharray:3.2 2.4}
-.orderList .orderOpenRow .bvArrowWord{color:var(--ink)}
-.orderList .bvArrowRow{grid-template-columns:62px 1fr 22px}
-.orderAdd{display:flex;gap:12px;margin-top:2px}
-.orderAdd .link{padding:0;border:0;background:none;color:var(--accent);cursor:pointer;font-size:12px}
+.orderList{gap:14px}
+.orderBlock{display:grid;gap:2px;min-width:0}
+.orderWord{color:var(--muted);font-size:12px;margin-bottom:2px}
+.orderList .bvArrowItem:not(:hover),.bvArrowRow>.bvArrowRemove:not(:hover){background:transparent!important}
+.orderList .bvArrowItem{align-items:flex-start;padding:4px;margin-left:-4px;line-height:18px}
+.orderList .bvArrowItem>.itemMarker,:root body .linkedFrom .backlinkItem>.itemMarker{height:18px;min-height:0;margin:0;align-self:flex-start;flex:none}
+.orderList .bvArrowItem>span:last-child{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.orderBlock>.link{justify-self:start;padding:2px 0;border:0;background:none;color:var(--accent);cursor:pointer;font-size:12px}
 .typeChecks .readyChoice{margin-left:auto}
 
 /* The board's Card tab (board-view.js, boardCardSections). */
@@ -703,12 +714,13 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 .bpChip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 3px}
 .bpTagInput{flex:1;min-width:90px;font-size:12px;padding:3px 6px}
 
-/* The marker of a Todo written inside a note: a dot in its own column at the Outline's left edge, between the
-   active-item line (0–3 px) and the chevrons, at the same spot on every row however deep. */
-#tree .row>.inlineTodoIndicator{position:absolute;left:4px;top:var(--code-center,50%);transform:translateY(-50%);width:12px;height:18px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:1}
-#tree .row>.inlineTodoIndicator::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.6}
-#tree .row>.inlineTodoIndicator:hover,#tree .row>.inlineTodoIndicator:focus-visible{background:var(--soft)}
-#tree .row>.inlineTodoIndicator:hover::before,#tree .row>.inlineTodoIndicator:focus-visible::before{opacity:1}
+/* The marker of a Todo written inside a note: a small badge on the top-right of the Todo's circle, like an app badge.
+   The button (10 × 11 px, the badge's click area) is pulled back over the circle's corner by its margins, which add
+   up to no width, so rows keep their layout. Clicking the badge shows the Todo in its note. */
+#tree .row>.inlineTodoIndicator{position:relative;flex:none;align-self:flex-start;width:10px;height:11px;margin:calc((var(--title-line-height,19px) - 16px) / 2 - 1px) 1px 0 -16px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--accent);cursor:pointer;z-index:1}
+#tree .row>.inlineTodoIndicator::before{content:'';position:absolute;left:2px;top:0;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--ink) 3.5%,var(--bg))}
+#tree .row.sel>.inlineTodoIndicator::before{box-shadow:none}
+#tree .row>.inlineTodoIndicator:hover::before,#tree .row>.inlineTodoIndicator:focus-visible::before{transform:scale(1.25)}
 
 /* A link with its own text, and the link-text dialog's reset. */
 .richEditor .mdref.labelledRef .refTitle{text-decoration-style:dotted}
@@ -749,8 +761,12 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 
 /* The Outline with columns: ⤢ fills the window with the Outline; columns follow each row's title when it is wide. */
 :root body #layout.outline-wide{grid-template-columns:minmax(0,1fr)!important}
-:root body #layout.outline-wide>:is(.mainpanel,#splitter,#dailyPlanner){display:none!important}
-:root body #layout.outline-wide>.treepanel{grid-column:1/-1}
+:root body #layout.outline-wide:not(.outline-beside)>.mainpanel,:root body #layout.outline-wide>:is(#splitter,#dailyPlanner){display:none!important}
+:root body #layout.outline-wide:not(.outline-beside)>.treepanel{grid-column:1/-1}
+/* An item open beside the wide Outline: the list keeps about five eighths of the window. */
+:root body #layout.outline-wide.outline-beside{grid-template-columns:minmax(0,63fr) minmax(340px,37fr)!important}
+:root body #layout.outline-beside>.treepanel{grid-column:1}
+:root body #layout.outline-beside>.mainpanel{grid-column:2;display:flex}
 :root body #outlineIconActions #outlineColumnsButton[hidden]{display:none!important}
 #outlineIconActions #outlineWideToggle[aria-pressed="true"]{background:var(--soft);color:var(--ink)}
 .treepanel .ocHead{display:flex;align-items:center;gap:0;min-height:30px;padding-left:14px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);flex:none;font-size:12px;color:var(--muted);box-sizing:border-box}
@@ -823,43 +839,43 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #calendarBody .bx-root .chip{display:inline-flex;align-items:center;width:auto;flex:none;font-size:12px;min-height:26px;padding:0 9px;border-radius:13px;white-space:nowrap}
 /* YTNH's Card tab inside the board's panel, built like the editor's Properties (#editorSidebar): labels above
    full-width fields, 18 px between them, the quiet date fields, tags inside one field, bold group headings. */
-:root body #calendarBody .bx-root .bxCard{display:flex;flex-direction:column;gap:18px;padding-top:6px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-:root body #calendarBody .bx-root .bxCard .bpSection{display:flex;flex-direction:column;gap:0;margin:0}
-:root body #calendarBody .bx-root .bxCard .bpLabel{font-size:calc(var(--interface-size,14px) * .86);color:var(--yt-muted);margin:0 0 5px}
-:root body #calendarBody .bx-root .bxCard :is(input.field,select.field){width:100%;height:30px;min-height:30px;padding:0 10px;font:inherit;font-size:11px;border-radius:6px;box-sizing:border-box;border:1px solid var(--yt-border);background:var(--yt-field);color:var(--yt-ink);box-shadow:none}
-:root body #calendarBody .bx-root .bxCard select.field{padding-right:28px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
-:root body #calendarBody .bx-root .bxCard input.field:focus,:root body #calendarBody .bx-root .bxCard select.field:focus{border-color:var(--yt-accent);outline:0}
-:root body #calendarBody .bx-root .bxCard .bpTitleRow{display:flex;align-items:center;gap:8px}
-:root body #calendarBody .bx-root .bxCard .bpTitle{flex:1;min-width:0;font-weight:600;font-size:12px}
-:root body #calendarBody .bx-root .bxCard .bpActions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}
-:root body #calendarBody .bx-root .bxCard .bpActions button{border:0;padding:0;background:transparent;color:var(--yt-accent);font:inherit;font-size:12px;cursor:pointer;min-height:0;height:auto;box-shadow:none}
-:root body #calendarBody .bx-root .bxCard .bpActions button:hover{text-decoration:underline}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard{display:flex;flex-direction:column;gap:18px;padding-top:6px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpSection{display:flex;flex-direction:column;gap:0;margin:0}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpLabel{font-size:calc(var(--interface-size,14px) * .86);color:var(--yt-muted);margin:0 0 5px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(input.field,select.field){width:100%;height:30px;min-height:30px;padding:0 10px;font:inherit;font-size:11px;border-radius:6px;box-sizing:border-box;border:1px solid var(--yt-border);background:var(--yt-field);color:var(--yt-ink);box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard select.field{padding-right:28px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard input.field:focus,:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard select.field:focus{border-color:var(--yt-accent);outline:0}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitleRow{display:flex;align-items:center;gap:8px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitle{flex:1;min-width:0;font-weight:600;font-size:12px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpActions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpActions button{border:0;padding:0;background:transparent;color:var(--yt-accent);font:inherit;font-size:12px;cursor:pointer;min-height:0;height:auto;box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpActions button:hover{text-decoration:underline}
 /* Dates: the editor's "Add date" field with a calendar; set dates as chips below it. */
-:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField{position:relative;display:flex;align-items:center;width:150px}
-:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstText{height:28px;min-height:28px;padding:5px 24px 5px 6px;border-radius:8px}
-:root body #calendarBody .bx-root .bxCard .bpDateBox input[type=date]{position:absolute;opacity:0;width:0;height:0;padding:0;border:0;pointer-events:none}
-:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText{border-color:transparent;background:transparent;padding-left:2px}
-:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText::placeholder{color:var(--yt-muted);opacity:1}
-:root body #calendarBody .bx-root .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayPickerGlyph{opacity:.6}
-:root body #calendarBody .bx-root .bxCard .bpDateBox.late .dayFirstText{color:var(--yt-danger)}
-:root body #calendarBody .bx-root .bxCard .dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-:root body #calendarBody .bx-root .bxCard .datechip{display:inline-flex;align-items:center;gap:3px;padding:4px 6px;border-radius:6px;background:var(--yt-soft);font-size:10px}
-:root body #calendarBody .bx-root .bxCard :is(.dateJumpBtn,.dateRemoveBtn){min-height:0;height:auto;border:0;background:transparent;box-shadow:none;padding:1px 3px;color:var(--yt-ink);cursor:pointer}
-:root body #calendarBody .bx-root .bxCard .dateJumpBtn{font-size:calc(var(--interface-size,14px) * .86);text-decoration:underline dotted;text-underline-offset:2px}
-:root body #calendarBody .bx-root .bxCard .dateRemoveBtn{font-weight:800;opacity:.6}
-:root body #calendarBody .bx-root .bxCard .dateRemoveBtn:hover{opacity:1;color:var(--yt-danger)}
-:root body[data-theme="dark"] #calendarBody .bx-root .bxCard .datechip{border:1px solid var(--yt-border)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField{position:relative;display:flex;align-items:center;width:150px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstText{height:28px;min-height:28px;padding:5px 24px 5px 6px;border-radius:8px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox input[type=date]{position:absolute;opacity:0;width:0;height:0;padding:0;border:0;pointer-events:none}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText{border-color:transparent;background:transparent;padding-left:2px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText::placeholder{color:var(--yt-muted);opacity:1}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayPickerGlyph{opacity:.6}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox.late .dayFirstText{color:var(--yt-danger)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .datechip{display:inline-flex;align-items:center;gap:3px;padding:4px 6px;border-radius:6px;background:var(--yt-soft);font-size:10px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(.dateJumpBtn,.dateRemoveBtn){min-height:0;height:auto;border:0;background:transparent;box-shadow:none;padding:1px 3px;color:var(--yt-ink);cursor:pointer}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dateJumpBtn{font-size:calc(var(--interface-size,14px) * .86);text-decoration:underline dotted;text-underline-offset:2px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dateRemoveBtn{font-weight:800;opacity:.6}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dateRemoveBtn:hover{opacity:1;color:var(--yt-danger)}
+:root body[data-theme="dark"] :is(#calendarBody .bx-root,#itemPanel) .bxCard .datechip{border:1px solid var(--yt-border)}
 /* Tags: the chips inside the field, as in the editor. */
-:root body #calendarBody .bx-root .bxCard .tagField{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px;padding:4px 6px;cursor:text;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--yt-border) 42%,transparent);border-radius:8px;background:var(--yt-field)}
-:root body #calendarBody .bx-root .bxCard .tagField:focus-within{border-color:var(--yt-accent)}
-:root body #calendarBody .bx-root .bxCard .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--yt-accent) 14%,var(--yt-bg));color:var(--yt-ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-:root body #calendarBody .bx-root .bxCard .tagChip.inTextTag{padding-right:8px;opacity:.85}
-:root body #calendarBody .bx-root .bxCard .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--yt-muted);font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
-:root body #calendarBody .bx-root .bxCard .tagChip button:hover{background:color-mix(in srgb,var(--yt-ink) 10%,transparent);color:var(--yt-ink)}
-:root body #calendarBody .bx-root .bxCard .bpTagInput{flex:1 1 70px;min-width:70px;height:auto;min-height:0;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:12px;color:var(--yt-ink);box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagField{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px;padding:4px 6px;cursor:text;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--yt-border) 42%,transparent);border-radius:8px;background:var(--yt-field)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagField:focus-within{border-color:var(--yt-accent)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--yt-accent) 14%,var(--yt-bg));color:var(--yt-ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip.inTextTag{padding-right:8px;opacity:.85}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--yt-muted);font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip button:hover{background:color-mix(in srgb,var(--yt-ink) 10%,transparent);color:var(--yt-ink)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTagInput{flex:1 1 70px;min-width:70px;height:auto;min-height:0;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:12px;color:var(--yt-ink);box-shadow:none}
 /* Board fields and Order: the editor's bold heading over a thin line. */
-:root body #calendarBody .bx-root .bxCard .bpGroup{padding-top:14px;border-top:1px solid color-mix(in srgb,var(--yt-border) 55%,transparent)}
-:root body #calendarBody .bx-root .bxCard .bpHeading{font-weight:700;font-size:13px;color:var(--yt-ink);margin:0 0 9px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpGroup{padding-top:14px;border-top:1px solid color-mix(in srgb,var(--yt-border) 55%,transparent)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpHeading{font-weight:700;font-size:13px;color:var(--yt-ink);margin:0 0 9px}
 
 /* Group by When: Overdue in red. */
 :root body #tree .outlineGroup[data-group-key="1-overdue"] .outlineGroupHead .groupHeadTitle{color:var(--danger,#b5462f)!important}
@@ -887,6 +903,8 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #editor #editorHead .editorBack:hover{background:var(--soft);color:var(--ink)}
 :root body #editor #editorHead .editorBack[hidden]{display:none}
 :root body #editor #editorHead .editorBack kbd{font:11px var(--ui-font,inherit);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted);background:transparent}
+/* A narrow editor beside its panel: every button stays reachable. */
+@container (max-width:420px){:root body #editor #editorHead .editorBack{margin-left:0;padding:0 4px}:root body #editor #editorHead .editorBack kbd{display:none}:root body #editor #editorHead :is(.editorHeadTools,.editorViewControls){gap:2px}}
 
 /* The board: cards outside YTNH's search (or the zoomed branch) are dimmed, as in the Calendar. */
 :root body #calendarBody .bx-root .card.ytnhSearchMiss{opacity:.35}
@@ -916,60 +934,59 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* The resize handle shows only on hover, so the panel's edge is one thin line, as the editor's. */
 :root body #calendarBody .bx-root.bx-ytnh .pane-resize::after{background:transparent}
 :root body #calendarBody .bx-root.bx-ytnh .pane-resize:is(:hover,.active)::after{background:var(--yt-accent)}
-:root body #calendarBody .bx-root .bxCard input.field.bpTitle{font-weight:600;font-size:12px}
-:root body #calendarBody .bx-root .bxCard .bvArrowRow{grid-template-columns:62px minmax(0,1fr) 24px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard input.field.bpTitle{font-weight:600;font-size:12px}
 
 /* The board's Board and Arrows tabs in the editor's design (the rows are the board's: board-ui-pane.js names them
    with data-k and marks the short ones data-half). Labels above full-width fields, two short fields to a line,
    on/off options as checkboxes, groups under the editor's bold heading over a thin line, actions as plain links. */
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;color:var(--yt-ink)}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:row dense;gap:18px 12px;align-items:start;padding-top:6px}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>*{grid-column:1/-1;min-width:0;margin:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>[data-half]{grid-column:auto}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:center;min-height:0;padding:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>label:first-child{grid-column:1/-1;margin:0 0 5px;font-size:12px;color:var(--yt-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>span:empty{display:none}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>:not(label){min-width:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody select{width:100%;height:30px;min-height:30px;box-sizing:border-box;padding:0 26px 0 10px;border:1px solid var(--yt-border);border-radius:6px;background-color:var(--yt-field);color:var(--yt-ink);font:inherit;font-size:11px;box-shadow:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:10px 6px;text-overflow:ellipsis;max-width:none}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody select:focus{border-color:var(--yt-accent);outline:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row>.ib{width:30px;height:30px;min-height:30px;border:1px solid var(--yt-border);border-radius:6px;background:var(--yt-field);color:var(--yt-muted);box-shadow:none}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop){font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;color:var(--yt-ink)}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:row dense;gap:18px 12px;align-items:start;padding-top:6px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>*{grid-column:1/-1;min-width:0;margin:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>[data-half]{grid-column:auto}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:center;min-height:0;padding:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row>label:first-child{grid-column:1/-1;margin:0 0 5px;font-size:12px;color:var(--yt-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row>span:empty{display:none}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row>:not(label){min-width:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody select{width:100%;height:30px;min-height:30px;box-sizing:border-box;padding:0 26px 0 10px;border:1px solid var(--yt-border);border-radius:6px;background-color:var(--yt-field);color:var(--yt-ink);font:inherit;font-size:11px;box-shadow:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:10px 6px;text-overflow:ellipsis;max-width:none}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody select:focus{border-color:var(--yt-accent);outline:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row>.ib{width:30px;height:30px;min-height:30px;border:1px solid var(--yt-border);border-radius:6px;background:var(--yt-field);color:var(--yt-muted);box-shadow:none}
 /* Group headings: the editor's (bold, a thin line above). The Text part needs none: its sub-tab says it. */
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead,:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>:is([data-k=headers],[data-k=show])>label:first-child{display:block;margin:0;padding-top:14px;border-top:1px solid var(--yt-line);font-size:13px;font-weight:700;color:var(--yt-ink);text-transform:none;letter-spacing:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>:is([data-k=headers],[data-k=show])>label:first-child{margin-bottom:10px}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead>span{font:inherit;color:inherit}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead::before,:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead::after{display:none}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead{margin-bottom:-6px}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody>.subhead:first-child{border-top:0;padding-top:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody[data-seg=text]>.subhead:first-child{display:none}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>.subhead,:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>:is([data-k=headers],[data-k=show])>label:first-child{display:block;margin:0;padding-top:14px;border-top:1px solid var(--yt-line);font-size:13px;font-weight:700;color:var(--yt-ink);text-transform:none;letter-spacing:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>:is([data-k=headers],[data-k=show])>label:first-child{margin-bottom:10px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>.subhead>span{font:inherit;color:inherit}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>.subhead::before,:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>.subhead::after{display:none}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>.subhead{margin-bottom:-6px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody>.subhead:first-child{border-top:0;padding-top:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody[data-seg=text]>.subhead:first-child{display:none}
 /* On/off options as checkboxes. */
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;grid-column:1/-1}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=show] .chips{grid-template-columns:repeat(3,minmax(0,1fr))}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody :is([data-k=freeze],[data-k=hideempty]) .chips{grid-template-columns:minmax(0,1fr)}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip{display:flex;align-items:center;justify-content:flex-start;gap:7px;width:auto;min-height:0;height:auto;padding:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--yt-ink);font:inherit;font-size:12px;font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip::before{content:"";flex:none;width:13px;height:13px;box-sizing:border-box;border:1.2px solid var(--yt-border);border-radius:3.5px;background:var(--yt-field) center/9px 9px no-repeat}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip.on::before{border-color:var(--yt-accent);background-color:var(--yt-accent);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
-:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip.on::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2 4-4.4' fill='none' stroke='%23202124' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip.mixed::before{border-color:var(--yt-accent);background-image:linear-gradient(var(--yt-accent),var(--yt-accent));background-size:7px 1.6px}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip:hover{color:var(--yt-ink);background:transparent}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .chiprow .chip:focus-visible{outline:1px solid var(--yt-accent);outline-offset:2px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;grid-column:1/-1}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) [data-k=show] .chips{grid-template-columns:repeat(3,minmax(0,1fr))}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) :is([data-k=freeze],[data-k=hideempty]) .chips{grid-template-columns:minmax(0,1fr)}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chip{display:flex;align-items:center;justify-content:flex-start;gap:7px;width:auto;min-height:0;height:auto;padding:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--yt-ink);font:inherit;font-size:12px;font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chip::before{content:"";flex:none;width:13px;height:13px;box-sizing:border-box;border:1.2px solid var(--yt-border);border-radius:3.5px;background:var(--yt-field) center/9px 9px no-repeat}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chip.on::before{border-color:var(--yt-accent);background-color:var(--yt-accent);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chip.on::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2 4-4.4' fill='none' stroke='%23202124' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chip.mixed::before{border-color:var(--yt-accent);background-image:linear-gradient(var(--yt-accent),var(--yt-accent));background-size:7px 1.6px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chip:hover{color:var(--yt-ink);background:transparent}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .chiprow .chip:focus-visible{outline:1px solid var(--yt-accent);outline-offset:2px}
 /* The colour key under Colour and Size; Reset colours in words. */
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=swatches]{display:block;margin-top:-8px}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=swatches] .ib{width:auto;height:auto;min-height:0;margin-top:4px;padding:0;border:0;background:transparent;box-shadow:none;font-size:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=swatches] .ib::after{content:"Reset colours";font-size:12px;color:var(--yt-accent)}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) [data-k=swatches]{display:block;margin-top:-8px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) [data-k=swatches] .ib{width:auto;height:auto;min-height:0;margin-top:4px;padding:0;border:0;background:transparent;box-shadow:none;font-size:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) [data-k=swatches] .ib::after{content:"Reset colours";font-size:12px;color:var(--yt-accent)}
 /* Links: Board settings at the bottom, Arrow types under New arrows. */
 :root body #calendarBody .bx-root.bx-ytnh .settings-link{color:var(--yt-accent);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;font-weight:400}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row[data-k=arrow-new]>.ib{white-space:nowrap;grid-column:1/-1;justify-self:start;width:auto;height:auto;min-height:0;margin-top:8px;padding:0;border:0;background:transparent;box-shadow:none;font-size:0}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row[data-k=arrow-new]>.ib::after{content:"Arrow types…";font-size:12px;color:var(--yt-accent)}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .hint{grid-column:1/-1;margin:0;color:var(--yt-muted);font-size:12px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row[data-k=arrow-new]>.ib{white-space:nowrap;grid-column:1/-1;justify-self:start;width:auto;height:auto;min-height:0;margin-top:8px;padding:0;border:0;background:transparent;box-shadow:none;font-size:0}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row[data-k=arrow-new]>.ib::after{content:"Arrow types…";font-size:12px;color:var(--yt-accent)}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .hint{grid-column:1/-1;margin:0;color:var(--yt-muted);font-size:12px}
 /* Each arrow type on one line: name, a sample, Show · Fade · Hide in YTNH's segmented control. */
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody .row[data-k=arrow-type]>label:first-child{grid-column:auto;margin:0;color:var(--yt-ink)}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody [data-k=arrow-type] .typectl{display:flex;align-items:center;gap:10px}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye{display:inline-flex;gap:2px;padding:2px;border:0;border-radius:7px;background:color-mix(in srgb,var(--yt-ink) 9%,var(--yt-bg))}
-:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye{background:color-mix(in srgb,var(--yt-ink) 7%,var(--yt-bg))}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button{width:24px;height:20px;min-height:0;padding:0;border:0;border-radius:5px;background:transparent;box-shadow:none;color:var(--yt-muted);font-size:10px;line-height:1}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button.on{background:var(--yt-field);color:var(--yt-ink);box-shadow:0 1px 3px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.07)}
-:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh #bx-paneBody .eye>button.on{background:color-mix(in srgb,var(--yt-ink) 34%,var(--yt-bg));color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.5)}
-:root body #calendarBody .bx-root.bx-ytnh #bx-paneBody .segbody select.narrow{width:100%!important;justify-self:stretch}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody .row[data-k=arrow-type]>label:first-child{grid-column:auto;margin:0;color:var(--yt-ink)}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) [data-k=arrow-type] .typectl{display:flex;align-items:center;gap:10px}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .eye{display:inline-flex;gap:2px;padding:2px;border:0;border-radius:7px;background:color-mix(in srgb,var(--yt-ink) 9%,var(--yt-bg))}
+:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .eye{background:color-mix(in srgb,var(--yt-ink) 7%,var(--yt-bg))}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .eye>button{width:24px;height:20px;min-height:0;padding:0;border:0;border-radius:5px;background:transparent;box-shadow:none;color:var(--yt-muted);font-size:10px;line-height:1}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .eye>button.on{background:var(--yt-field);color:var(--yt-ink);box-shadow:0 1px 3px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.07)}
+:root body[data-theme="dark"] #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .eye>button.on{background:color-mix(in srgb,var(--yt-ink) 34%,var(--yt-bg));color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.5)}
+:root body #calendarBody .bx-root.bx-ytnh :is(#bx-paneBody,#bx-displayPop) .segbody select.narrow{width:100%!important;justify-self:stretch}
 
 /* Calm rows (option A): one When date at the right of a row, and a small order sign after the title. */
 :root body .outlineNavigation button.outlineWhen{width:auto;min-width:0;padding:0 2px 0 6px;gap:4px;font-size:calc(var(--interface-size,14px)*.86);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted);opacity:.9}
@@ -1001,3 +1018,165 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #calendarBody .weekrow.has-milestones>.weeknum>.weekMore{grid-row:2;align-self:start}
 :root body #calendarBody .weeknum>.weekMore{display:flex;flex-direction:column;align-items:center}
 
+
+
+/* The right panel in the Calendar and Targets (item-panel.js): the editor's side panel design, in the Daily
+   Planner's place. Its content (.bxCard) is styled above, together with the board's. */
+.mainpanel.itemPanelOpen{--item-size:min(var(--right-panel-width,300px),55%);padding-inline-end:var(--item-size)}
+#itemPanel{position:absolute;inset:0 0 0 auto;width:var(--item-size);background:var(--bg);color:var(--ink);border-inline-start:1px solid var(--pane-divider,var(--line));display:flex;flex-direction:column;z-index:15;min-width:0}
+#itemPanel[hidden]{display:none}
+:root body #layout #itemPanel .itemPanelTabs{display:flex;flex:none;align-items:flex-end;height:var(--side-tabs-h,42px);margin:0 14px;border-bottom:1px solid var(--yt-line);box-sizing:border-box}
+:root body #layout #itemPanel .itemPanelTabs button{flex:1 1 auto;min-width:0;min-height:0;height:auto;padding:0 2px 13px;margin:0 0 -1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);font:inherit;font-size:13px;line-height:1.2;white-space:nowrap;cursor:pointer}
+:root body #layout #itemPanel .itemPanelTabs button:hover{color:var(--ink)}
+:root body #layout #itemPanel .itemPanelTabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+:root body #layout #itemPanel .itemPanelTabs button:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+#itemPanel .itemPanelScroll{flex:1;min-height:0;overflow:auto;padding:10px 14px 24px}
+:root body #layout.board-focus:has(#calendarBody:not(.hidden))>.mainpanel>#itemPanel{display:none}
+:root body #layout.outline-wide #itemPanel{display:none}
+@media (prefers-reduced-motion:no-preference){:root body:not(.no-motion) #itemPanel:not([hidden]){animation:ytnhSlideIn var(--t-panel) var(--ease-out)}}
+
+/* Title row: reads as a heading, and is a field when you click it. */
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitleRow{align-items:flex-start}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitleRow>.itemMarker{height:20px;min-height:0;margin:3px 0 0;flex:none}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard textarea.bpTitle{flex:1;min-width:0;min-height:0;box-sizing:border-box;padding:2px 5px;margin-left:-5px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--yt-ink);box-shadow:none;font:inherit;font-size:15px;font-weight:650;line-height:1.35;resize:none;overflow:hidden}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard textarea.bpTitle:hover{background:var(--yt-soft)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard textarea.bpTitle:focus{border-color:var(--yt-accent);background:var(--yt-field);outline:0}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(.bpOpen,.bpNotesAll,.bpAddProperty){min-height:0;height:auto;padding:4px 0;border:0;background:transparent;box-shadow:none;color:var(--yt-accent);font:inherit;font-size:12.5px;cursor:pointer}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(.bpOpen,.bpNotesAll):hover{text-decoration:underline}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpAddProperty{align-self:flex-start;color:var(--yt-muted)}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpAddProperty:hover{color:var(--yt-ink)}
+.bxCard .bpEmpty{color:var(--muted);font-size:13px;margin:4px 0}
+
+/* The first lines of the item's text. */
+:root body :is(#calendarBody,#itemPanel) .bxCard .bpNotesText.richEditor{min-height:0;height:auto;padding:0!important;margin:0!important;max-width:none;width:auto;border:0;border-radius:0;background:transparent;color:var(--ink);font-family:inherit;font-size:13px;line-height:1.5;cursor:pointer;overflow-wrap:anywhere}
+:root body .bxCard .bpNotesText [data-mdblock]{cursor:pointer}
+:root body :is(#calendarBody,#itemPanel) .bxCard .bpNotesText.richEditor.cut{max-height:12em;overflow:hidden}
+:root body :is(#calendarBody,#itemPanel) .bxCard .bpNotesText .mdref:not(.embedref):not(.brokenref):not(.attachmentRef){display:inline;padding:0;border:0;background:none;color:var(--accent);font-weight:inherit}
+:root body .bxCard .bpNotesText .mdref .itemMarker{display:inline-flex;height:1em;min-height:0;vertical-align:-2px}
+:root body .bxCard .bpNotesText.cut.fade{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+:root body .bxCard .bpNotesText>:first-child{margin-top:0}
+:root body .bxCard .bpNotesText>:is([data-mdblock^=h],[data-check-heading]){font-size:1.05em;font-weight:650;line-height:1.4;margin:.6em 0 .2em}
+:root body .bxCard .bpNotesText>[data-mdblock=hr]{font-size:1em;margin:0}
+:root body .bxCard .bpNotesText .md-fence{display:none}
+:root body .bxCard .bpNotesText .bpNotesPicture{color:var(--muted);font-style:italic}
+:root body .bxCard .bpNotesAll{align-self:flex-start}
+
+/* Outline tab outside the editor. */
+.bpHeadings{display:grid;gap:1px}
+:root body .bpHeadings .bpHeadingLink{min-height:0;padding:5px 6px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+:root body .bpHeadings .bpHeadingLink:hover{background:var(--soft)}
+.bpHeadings .level2{padding-left:18px!important}.bpHeadings .level3{padding-left:30px!important}.bpHeadings :is(.level4,.level5,.level6){padding-left:42px!important}
+
+/* History and links: one folded line at the bottom of Properties. */
+.itemHistory{font-size:12.5px;color:var(--ink)}
+#editorHistory{margin-top:16px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+.itemHistory>summary{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer;list-style:none}
+.itemHistory>summary::-webkit-details-marker{display:none}
+.itemHistory>summary::before{content:"";width:5px;height:5px;margin:0 2px;border:solid var(--muted);border-width:0 1.4px 1.4px 0;transform:rotate(-45deg);flex:none}
+.itemHistory[open]>summary::before{transform:translateY(-1px) rotate(45deg)}
+.itemHistory>summary:focus-visible{outline:1px solid var(--accent);outline-offset:3px;border-radius:3px}
+.itemHistoryBody{padding:8px 0 0 16px}
+.itemHistory dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0}.itemHistory dt{color:var(--muted)}.itemHistory dd{margin:0}
+:root body .itemHistory .itemHistoryButton{min-height:0;height:auto;padding:0;border:0;background:transparent;box-shadow:none;color:var(--accent);font:inherit;cursor:pointer}
+.linkedFrom,:root body #editorSidebar .itemHistory #backlinksBox{margin-top:10px;padding:0}
+.linkedFrom>span,.itemHistory .backlinksHead strong{display:block;font-weight:400;color:var(--muted);margin-bottom:3px}
+.itemHistory #backlinksCount{display:none}
+:root body .linkedFrom .backlinkItem{display:flex;align-items:flex-start;gap:6px;width:100%;min-height:0;padding:4px;margin-left:-4px;border:0;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+:root body .linkedFrom .backlinkItem:hover{background:var(--soft)}
+:root body #editorHistory .calmUnset{display:none!important}
+
+/* The board: Display beside the view's name; the panel's heading for arrows or several cards. */
+:root body #calendarBody .bx-root.bx-ytnh #bx-displayPop{outline:0;width:310px;padding:14px 16px;gap:12px;background:var(--yt-bg);color:var(--yt-ink);border:1px solid var(--yt-border)}
+:root body #calendarBody .bx-root.bx-ytnh #bx-displayPop[hidden]{display:none}
+:root body #calendarBody .bx-root.bx-ytnh #bx-displayPop .settings-link{position:static;align-self:flex-start;margin:4px 0 0;padding:0;border:0;background:transparent;color:var(--yt-accent);font-size:12.5px}
+:root body #calendarBody .bx-root.bx-ytnh #bx-paneTabs .host-title{flex:1;padding:0 0 13px;font-size:13px;font-weight:600;color:var(--yt-ink)}
+
+/* Settings → Board: the board's own pages for fields and arrow types, inside YTNH's window. */
+#bxPark{position:fixed;left:-20000px;top:0;width:1200px;height:800px;visibility:hidden}
+#bxPark dialog[open]{visibility:visible}
+#settingsPanel-board{max-height:min(56vh,480px);overflow:auto}
+.boardSettings h3{margin:16px 0 8px;font-size:14px}.boardSettings>p{margin:0;font-size:13px}
+:root body .boardSettings .bx-root.boardSettingsPage{display:block;position:static;width:auto;height:auto;min-height:0;background:transparent;overflow:visible}
+.boardSettings .boardSettingsPage>p{display:none}
+:root body .boardSettings .boardSettingsPage :is(.prop-list,.typelist){width:100%;max-width:none;min-width:0;box-sizing:border-box}
+:root body .boardSettings .prop-item{min-width:0;width:100%;box-sizing:border-box}
+:root body .boardSettings .prop-row{min-width:0;flex:1;width:auto}
+:root body .boardSettings .typerow{display:grid;grid-template-columns:28px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.15fr) auto 22px;gap:6px;align-items:center;width:100%;min-width:0}
+:root body .boardSettings .typerow :is(input:not([type=checkbox]):not([type=color]),select){width:100%;min-width:0;font-size:12px}
+:root body .boardSettings .typerow .check{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px}
+.boardSettings .typerow .arrow-sample{display:none}
+
+/* First-use round: the New line, today's weekend day, view names, Plan as. */
+:root body #tree .outlineNewLine{padding:2px 6px 10px}
+:root body #tree .outlineNewLine button{width:100%;padding:6px 8px 6px 22px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--muted);font:inherit;text-align:left;cursor:pointer}
+:root body #tree .outlineNewLine button:is(:hover,:focus-visible){background:var(--workspace-hover);color:var(--ink)}
+.outlineStart p{margin:0 0 12px}.outlineStart .outlineStartKeys{margin:12px 0 0;font-size:.92em}
+.outlineStartButtons{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+:root body .outlineStartButtons button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink,#fff)}
+
+/* On a Saturday the Saturday column shows with weekends hidden; on a Sunday the Sunday one. */
+:root body #calendarBody .weekview.hide-weekends:is(.today-sat,.today-sun) :is(.weekheader,.weekrow){grid-template-columns:34px repeat(6,minmax(0,1fr))}
+:root body #calendarBody .weekview.hide-weekends.today-sat :is(.weekheader>div,.weekrow>.day):nth-child(7),
+:root body #calendarBody .weekview.hide-weekends.today-sun :is(.weekheader>div,.weekrow>.day):nth-child(8){display:block}
+:root body #calendarControls #weekendHint{border:0 solid transparent;background:transparent;padding:3px 6px;font-size:.88em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;cursor:pointer}
+:root body #calendarControls #weekendHint[hidden]{display:none}
+:root body #calendarControls #weekendHint strong{font-weight:600;color:var(--accent)}
+
+/* The view buttons carry their names where there is room. */
+:root body #mainPaneHead{container:mainhead / inline-size}
+:root body #editor #editorHead{container-name:editorhead}
+.viewSeg .viewName{display:none}
+@container mainhead (min-width:640px){:root body #calendarControls .viewSeg>button{display:inline-flex;gap:5px;width:auto;padding:0 9px;font-size:calc(var(--interface-size,14px) * .92)}:root body #calendarControls .viewSeg .viewName{display:inline}}
+@container mainhead (max-width:860px){:root body #calendarControls:has(#weekendHint:not([hidden])) .viewSeg>button{display:inline-grid;width:30px;padding:0}:root body #calendarControls:has(#weekendHint:not([hidden])) .viewSeg .viewName{display:none}}
+#weekendHint .hintShort{display:none}
+@container mainhead (max-width:720px){#weekendHint .hintLong{display:none}#weekendHint .hintShort{display:inline}}
+@container mainhead (max-width:480px){:root body #calendarControls #weekendHint{display:none}}
+@container editorhead (min-width:760px){:root body #editorHead .viewSeg>button{display:inline-flex;gap:5px;width:auto;padding:0 9px;font-size:calc(var(--interface-size,14px) * .92)}:root body #editorHead .viewSeg .viewName{display:inline}}
+
+/* Plan as: the same three choices in the editor and the item panel. */
+.planSeg{display:flex;padding:2px;border-radius:9px;background:color-mix(in srgb,var(--ink) 9%,var(--bg))}
+:root body .planSeg>button{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:26px;height:26px;padding:0 6px;margin:0;border:0;border-radius:7px;background:transparent;box-shadow:none;color:var(--muted);font:inherit;font-size:.92em;cursor:pointer}
+:root body .planSeg>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.planSeg svg{width:13px;height:13px;flex:none}
+:root body .planSeg>button:hover{color:var(--ink)}
+:root body .planSeg>button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.07)}
+:root body[data-theme="dark"] .planSeg>button[aria-pressed="true"]{background:color-mix(in srgb,var(--ink) 34%,var(--bg));color:#fff}
+#planBox{position:relative}
+#planBox .planKindValue{position:absolute;right:0;top:0;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;pointer-events:none}
+.planFields{display:flex;gap:8px;margin-top:8px}.planFields label{flex:1;min-width:0;font-size:12px;color:var(--muted)}.planFields .field{margin-top:4px;width:100%;color:var(--ink)}
+.bpPlan .targetError:empty{display:none}
+.planProgress{margin-top:10px;font-size:.93em}.planProgress .bpLabel{margin-bottom:3px}
+.planProgress progress{display:block;width:100%;height:5px;margin:6px 0 0;appearance:none;-webkit-appearance:none;border:0;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--ink) 12%,var(--bg))}
+.planProgress progress::-webkit-progress-bar{background:color-mix(in srgb,var(--ink) 12%,var(--bg))}
+.planProgress progress::-webkit-progress-value{background:var(--accent)}.planProgress progress::-moz-progress-bar{background:var(--accent)}
+.planMilestones{margin-top:7px;color:var(--muted)}
+
+:root body #layout #editorSidebar #planBox #targetFields:not(.hidden){display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* Projects: Todos done at the end of the bar, milestones as diamonds on its lower edge. */
+:root body #calendarBody .targetBar{position:relative}
+:root body #calendarBody .targetBar>span.projectCount{flex:none;margin-left:auto;font-size:.8em;color:var(--muted)}
+:root body #calendarBody .targetBar:has(.barMilestone){padding-bottom:10px}
+.barMilestone{position:absolute;bottom:3px;width:7px;height:7px;margin-left:-3.5px;transform:rotate(45deg);box-sizing:border-box;border:1.4px solid var(--accent);background:var(--bg)}
+.barMilestone.done{background:var(--accent)}
+/* The same icon size in both sets of view buttons, so they stay in one spot from view to view. */
+:root body #layout #editor #editorHead .viewSeg>button svg{width:15px;height:15px}
+
+/* 12/2026, second UX round: the message with Undo, the library's name, quieter empty places. */
+.toast.hasAction{z-index:60}
+:root body .toast .toastAction{min-height:0;height:auto;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+:root body .toast .toastAction:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:3px}
+.libraryName{flex:none;padding:0 14px 3px;color:var(--muted);font-size:11px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libraryName[hidden]{display:none}
+#tree .ocCell .ocDash{opacity:0}
+#tree .row:hover .ocCell .ocDash,#tree .ocCell:focus .ocDash{opacity:.7}
+:root body #editorSidebar .editorPropertyRow.datesEmpty{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px}
+:root body #editorSidebar .editorPropertyRow.datesEmpty>:not(.scheduledDateBox){grid-column:1/-1}
+.bpDatePair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDatePair .dayFirstField{width:100%}
+:root body .orderList.orderNone{display:flex;justify-content:flex-start}
+:root body .orderList.orderNone>.link{min-height:0;height:auto;padding:2px 0;border:0;background:transparent;box-shadow:none;color:var(--muted);cursor:pointer;font-size:13px}
+:root body .orderList.orderNone>.link:hover{color:var(--ink)}
+.moreFilterControls .filterRecurrenceSection{margin-top:0!important}
+/* A date that can't be read isn't saved. */
+:root body .dayFirstText[aria-invalid=true]{border-color:var(--danger)!important}

@@ -896,7 +896,7 @@ const BoardModel = (() => {
     for (const q of doc.properties) if (q.deadline?.done === propId) q.deadline = { done: null, value: null };
     for (const c of doc.cards) if (c.amounts?.[propId]) { delete c.amounts[propId]; if (!Object.keys(c.amounts).length) delete c.amounts; }
     if (doc.properties[0].id === propId) throw Error('The title property cannot be deleted.');
-    if (prop(doc, propId)?.builtin && propId.startsWith('todo-') && doc.cards.some(c => c.kind === 'todo')) throw Error('Todo cards use this property, so it stays while there are todos.');
+    if (prop(doc, propId)?.builtin && propId.startsWith('todo-') && doc.cards.some(c => c.kind === 'todo')) throw Error('Task cards use this property, so it stays while there are tasks.');
     if (prop(doc, propId)?.builtin && propId.startsWith('proj-') && doc.cards.some(c => c.kind === 'project')) throw Error('Project cards use this property, so it stays while there are projects.');
     doc.properties = doc.properties.filter(p => p.id !== propId);
     for (const c of doc.cards) delete c.values[propId];

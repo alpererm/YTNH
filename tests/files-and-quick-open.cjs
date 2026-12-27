@@ -34,7 +34,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await evalp(()=>{installDatabase(createEmptyDatabase());autosaveEnabled=false;const p=createItem(db,'Note');p.title='Groceries';render();showCalendar();openQuickOpen()});
  await page.locator('#refSearch').fill('Buy milk ^groceries @tomorrow !friday #shop');
  const row=page.locator('[data-create-reference="Todo"]');
- assert.match(await row.textContent(),/Create Todo: “Buy milk”under Groceries · on 10\/12\/2026 · due 11\/12\/2026 · #shop/);
+ assert.match(await row.textContent(),/Create Task: “Buy milk”under Groceries · on 10\/12\/2026 · due 11\/12\/2026 · #shop/);
  await row.click();
  assert.deepEqual(await evalp(()=>{const i=activeItems(db).find(x=>x.type==='Todo');return [i.title,itemById(db,i.parentId)?.title,i.scheduledDates,i.dueDate,i.explicitTags]}),['Buy milk','Groceries',['2026-12-10'],'2026-12-11',['shop']]);
  // Words that aren't a date stay in the title; a Note gets no due date.

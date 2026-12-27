@@ -94,7 +94,7 @@
   function navRow(p, { sub = false } = {}) {
     const pinned = navPinned().includes(p.id), here = navHere() === p.key;
     const parent = p.parent && nav.index.projects.find(x => x.key === p.parent);
-    const tip = [p.title, p.code, p.stage, p.status, p.leader.join(', '), p.todos ? p.done + ' of ' + p.todos + ' todos done' : '', p.late ? p.late + ' late' : '', p.src === 'open' ? '' : 'in ' + p.srcName].filter(Boolean).join(' · ');
+    const tip = [p.title, p.code, p.stage, p.status, p.leader.join(', '), p.todos ? p.done + ' of ' + p.todos + ' tasks done' : '', p.late ? p.late + ' late' : '', p.src === 'open' ? '' : 'in ' + p.srcName].filter(Boolean).join(' · ');
     return h('div', { class: 'nav-it nav-proj' + (here ? ' on' : '') + (sub ? ' sub' : ''), role: 'button', tabindex: 0, title: tip, 'data-project': p.key,
       onclick: e => { if (!e.target.closest('.nav-pin')) navOpen(p); },
       onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navOpen(p); } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); navProjectMenu(p, r.left + 20, r.bottom); } },

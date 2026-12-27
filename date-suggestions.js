@@ -12,6 +12,9 @@ function titleCaretRect(el){
 }
 function updateDateSuggestions(el){
  closeDateSuggestions();if(!db||editorComposing)return;const token=titleDateToken(el);if(!token)return;
+ // In a create field a chosen date stays in the text (“!24/12/2026 ”). It is finished: opening the list again would
+ // take the next Enter, which creates the item.
+ if(el.dataset?.captureText&&/^\d{1,2}\/\d{1,2}\/\d{4}\s/.test(token.expression))return;
  const date=parseTitleDate(token.expression),dates=token.expression===''?[today()]:date?[date]:['today','tomorrow','next monday','next friday','bugün','yarın','haftaya pazartesi','haftaya cuma'].filter(x=>foldDateText(x).startsWith(foldDateText(token.expression))).map(x=>parseTitleDate(x)).filter((d,i,a)=>d&&a.indexOf(d)===i);
  if(!dates.length)return;closeTagSuggestions();(el.closest?.('dialog')||document.body).append(dateSuggestions);dateCompletion={...token,dates,calendar:token.expression===''};suspendTextCorrections(token.el);dateSuggestions.dataset.calView='days';dateSuggestions.setAttribute('aria-label',token.due?'Due date suggestions':'Scheduled date suggestions');dateChoice=0;dateSuggestions.replaceChildren();
  dates.forEach((d,index)=>{const b=document.createElement('button');b.type='button';b.id='dateSuggestion'+index;b.textContent=(token.expression===''?(index?'Tomorrow · ':'Today · '):token.due?'Due · ':'Schedule · ')+d.split('-').reverse().join('/');b.setAttribute('role','option');b.onmousedown=e=>e.preventDefault();b.onclick=()=>acceptDateSuggestion(index);dateSuggestions.append(b)});
@@ -125,7 +128,7 @@ function titleMarkTrigger(el){
  if(mark!=='^'&&item&&item.type!=='Todo')return;
  closeDateSuggestions();
  if(mark==='^'){openCaretPopover('titleParent',null,end-1,1,{input:el,trigger:'^',capture,itemId:id,title:capture?'Create under…':'Move under…'});return}
- openCaretPopover('titleOrder',null,end-1,1,{input:el,trigger:mark,capture,itemId:id,after:mark==='<',title:mark==='<'?'Comes after…':'Comes before…'});
+ openCaretPopover('titleOrder',null,end-1,1,{input:el,trigger:mark,capture,itemId:id,after:mark==='<',title:mark==='<'?'What comes before this':'What comes after this'});
 }
 // Quick Open's create text: the pickers only rewrite the typed marks; the item is made when it's created.
 function acceptCaptureDate(token,index){
@@ -155,7 +158,7 @@ function chooseTitleOrder(p,choice){
  const ok=p.after?orderLinkRaw(other.id,id):orderLinkRaw(id,other.id);
  item.title=title.replace(/\s{2,}/g,' ').trim()||item.title;el.value=title;touch(db,item); // the field keeps its spaces while typing; the saved title doesn't, so saving it after needs no second Undo step
  
- if(ok)noteTitleMarkChange(el,(p.after?'after ':'before ')+(choice.item?'':'new '+(choice.create||'Todo')+' ')+'“'+(other.title||'(untitled)')+'”');
+ if(ok)noteTitleMarkChange(el,(p.after?'after ':'before ')+(choice.item?'':'new '+typeLabel(choice.create||'Todo')+' ')+'“'+(other.title||'(untitled)')+'”');
  revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
  queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start,title);if(live)updateTitlePreview(live);if(live&&p.enterAfter)sendTitleEnter(live)});
 }
@@ -165,7 +168,7 @@ function chooseTitleParent(p,choice){
  const caret=el.selectionStart,value=el.value,title=value.slice(0,p.start)+value.slice(caret);
  el.dateRefreshing=true;checkpoint();resetEditorHistoryGroup();
  let target=choice.item;
- if(choice.create){try{target=createItem(db,choice.create);placeNewItemFirst(db,target);target.title=choice.title||choice.label.replace(/^Create (Note|Todo): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
+ if(choice.create){try{target=createItem(db,choice.create);placeNewItemFirst(db,target);target.title=choice.title||choice.label.replace(/^Create (Note|Task): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
  try{const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,id,target.id);rememberChangedCodes(codes)}catch(error){toast(error.message);el.dateRefreshing=false;return}
  item.title=title.replace(/\s{2,}/g,' ').trim()||item.title;el.value=title;touch(db,item); // the field keeps its spaces while typing; the saved title doesn't, so saving it after needs no second Undo step
  noteTitleMarkChange(el,'under '+(target.title||'(untitled)'));revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();

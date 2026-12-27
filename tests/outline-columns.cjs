@@ -57,7 +57,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.textContent(cell(await id('p'),'status')),late?`1/4 · ${late} late`:'1/4 done','progress, and how many are late');}
  assert.equal(await page.textContent(cell(await id('p'),'scheduled')),'Mon 14 Dec – Tue 22 Dec');
  assert.match(await page.textContent(cell(await id('d'),'scheduled')),/^⚠ Mon 21 Dec/);
- assert.equal(await page.textContent(cell(await id('b'),'order')),'← Order valvesReady to start→ Pressure test');
+ assert.equal(await page.textContent(cell(await id('b'),'order')),'→ Pressure test','a finished Task before it is not listed');
  assert.equal(await ev(()=>getComputedStyle($('tree').querySelector('.outlineMetadata .orderChip')||document.body).display==='none'||!$('tree').querySelector('.outlineMetadata .orderChip')),true,'no second set of order chips under the titles');
 
  // Sorting by Scheduled within the parent: ascending, descending, then your own order.
@@ -94,13 +94,16 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await ev(()=>!!document.querySelector('.toolbarDatePopup')),true);
  await page.click('.toolbarDatePopup [data-pick-date="2026-12-24"]');
  assert.equal(await ev(()=>itemById(db,ids.c).dueDate),'2026-12-24');
- assert.equal(await ev(()=>document.activeElement.dataset.oc),'due');
+ // A Todo after it would now be too early: the question (tests/order-push.cjs); afterwards the cell has the keys again.
+ await page.locator('.orderPush [value=only]').click();await page.locator('.orderPush').waitFor({state:'detached'});
+ await page.waitForFunction(()=>document.activeElement.dataset.oc==='due');
  await page.keyboard.press('Delete');
  assert.equal(await ev(()=>itemById(db,ids.c).dueDate||null),null);
  // Scheduled: the first date moves.
  await page.keyboard.press('ArrowLeft');await page.keyboard.press('Enter');
  await page.click('.toolbarDatePopup [data-pick-date="2026-12-23"]');
  assert.deepEqual(await ev(()=>itemById(db,ids.c).scheduledDates),['2026-12-23']);
+ await page.locator('.orderPush [value=only]').click();await page.locator('.orderPush').waitFor({state:'detached'});await page.waitForFunction(()=>document.activeElement.dataset.oc==='scheduled');
  // ↓ goes to the same cell in the next row; Esc goes back to the row.
  await page.keyboard.press('ArrowDown');
  assert.equal(await ev(()=>[document.activeElement.closest('.row').dataset.id,document.activeElement.dataset.oc].join()),[await id('d'),'scheduled'].join());

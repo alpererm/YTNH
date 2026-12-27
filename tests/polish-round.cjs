@@ -22,8 +22,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  });
 
  // Dates and weeks read unambiguously.
- assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>ids.t)}"] .outlineTarget`).innerText(),'Nov 2026 – Feb 2027');
- assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>ids.one)}"] .outlineTarget`).innerText(),'Nov 2026');
+ assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>ids.t)}"] .outlineTargetMonths`).innerText(),'Nov 2026 – Feb 2027');
+ assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>ids.one)}"] .outlineTargetMonths`).innerText(),'Nov 2026');
  assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>ids.m)}"] .outlineMilestone`).innerText(),'W49 2026');
  assert.equal(await ev(()=>shortMonthName(new Date(2026,8,1))),'Sep');
 
@@ -65,16 +65,12 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.keyboard.press('Escape');
  await page.waitForTimeout(250);
 
- // Details: kind names, no item actions, no old codes, one ID row.
- for(const [key,kind] of [['t','Target'],['m','Milestone'],['h','Heading'],['n','Note']]){
-   await page.locator(`#tree .row[data-id="${await page.evaluate(key=>ids[key],key)}"]`).first().dblclick();
-   await ev(()=>selectSidebarTab('details'));
-   await page.waitForFunction(kind=>document.querySelector('#sidebar-details .detailsGrid>div:first-child strong')?.textContent===kind,kind,{timeout:3000}).catch(()=>{});
-   assert.equal(await page.locator('#sidebar-details .detailsGrid>div:first-child strong').innerText(),kind);
- }
- const details=await page.locator('#sidebar-details').innerText();
- for(const gone of ['Item actions','Previous visible codes','Explicit tags','Recurrence'])assert(!details.includes(gone),gone);
- assert.equal(await page.locator('#sidebar-details [data-copy-ref]').count(),3);
+ // History and links: created and changed, nothing else until something links here.
+ await page.locator(`#tree .row[data-id="${await page.evaluate(()=>ids.n)}"]`).first().dblclick();
+ await ev(()=>openItemDetails());
+ const details=await page.locator('#editorHistory').innerText();
+ assert.match(details,/Created[\s\S]*Changed/);
+ for(const gone of ['Item actions','Previous visible codes','Children','Parent','Copy','ID'])assert(!details.includes(gone),gone);
 
  // The item menu carries Archive… and Delete….
  await ev(()=>{closeRightEditor();selected=ids.n;renderTree()});
@@ -97,7 +93,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // Calendar toolbar and days: icons, month title jumps, month only on the 1st, click selects, Enter/double-click filter.
  await ev(()=>{closeModalShell();DailyPlanner.close?.();closeRightEditor?.();clearOutlineDayFilter();setView('calendar');calendarMode='weeks';weekAnchor=new Date(2026,10,18,12);showCalendar();renderCalendar()});
- for(const id of ['today','weekMode','yearsMode'])assert.equal(await page.locator('#'+id).evaluate(b=>!!b.querySelector('svg')&&!b.textContent.trim()),true,id);
+ for(const [id,name] of [['today',''],['weekMode','Calendar'],['yearsMode','Projects']])assert.equal(await page.locator('#'+id).evaluate((b,n)=>!!b.querySelector('svg')&&b.textContent.trim()===n,name),true,id);
  assert.equal(await page.locator('#jumpDate').isVisible(),false);
  await page.locator('#calendarPeriodTitle').click();
  assert.equal(await ev(()=>$('modalTitle').dataset.jumpToDate),'true');await page.keyboard.press('Escape');
@@ -147,13 +143,14 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    const open=createItem(db,'Todo',parent.id);open.title='Still open';window.fin={parent:parent.id,note:note.id,open:open.id};parent.status='Done';
    $('showDone').checked=false;render();renderCalendar()});
  assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>fin.note)}"]`).count(),0,'the Note is hidden with its finished parent');
- assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>fin.open)}"]`).count(),1,'an unfinished Todo stays visible');
+ assert.equal(await page.locator(`#tree .row[data-id="${await ev(()=>fin.open)}"]`).count(),1,'an unfinished Task stays visible');
  assert.equal(await page.locator(`#calendarBody [data-cal-item="${await ev(()=>fin.note)}"]`).count(),0,'and it drops out of the Calendar');
  await ev(()=>{$('showDone').checked=true;$('showDone').dispatchEvent(new Event('change'))});
  assert.equal(await page.locator(`#tree .row.inactiveNoteRow[data-id="${await ev(()=>fin.note)}"]`).count(),1,'shown dimmed with inactive items');
  await ev(()=>{$('showDone').checked=false;$('showDone').dispatchEvent(new Event('change'))});
- // Target titles are semi-bold.
- assert.equal(await page.locator(`#tree .row.targetRow[data-id="${await ev(()=>ids.t)}"] .title`).evaluate(e=>getComputedStyle(e).fontWeight),'600');
+ // Targets read as headings: a bold, larger title and no marker.
+ assert.equal(await page.locator(`#tree .row.targetRow[data-id="${await ev(()=>ids.t)}"] .title`).evaluate(e=>getComputedStyle(e).fontWeight),'680');
+ assert.equal(await page.locator(`#tree .row.targetRow[data-id="${await ev(()=>ids.t)}"] > .itemMarker`).count(),0);
 
  // The day filter chip shows just the date.
  await ev(()=>{outlineDayFilter='2026-11-23';renderTree()});
@@ -165,7 +162,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await ev(()=>{closeModalShell?.();const i=createItem(db,'Todo');i.title='Plan once';i.scheduledDates=['2026-11-12'];render();DailyPlanner.open();DailyPlanner.selectDay('2026-11-12')});
  for(let n=0;n<2;n++){
    await page.locator('.planGrid').focus();await page.keyboard.press('Enter');
-   await page.getByRole('menuitem',{name:'Select Note or Todo'}).click();
+   await page.getByRole('menuitem',{name:'Select Note or Task'}).click();
    await page.locator('#refSearch').fill('Plan once');await page.keyboard.press('Enter');
  }
  assert.equal(await ev(()=>Object.values(db.planner.sessions).filter(s=>itemById(db,s.item)?.title==='Plan once').length),1);

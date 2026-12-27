@@ -23,7 +23,7 @@ function quickOpenCommands(){
   ...(relevantCalendarDate(item)?[{title:'Item: Show in Calendar',run:()=>showItemInCalendar(item),keys:k('Mod+Right')}]:[]),
   ...(item.type==='Todo'?TODO_STATUSES.filter(s=>s!==item.status).map(s=>({title:'Item: Mark '+s,run:()=>applyTodoStatus(item,s)})):[]),
   {title:'Item: Move to…',run:()=>moveItemTo(item.id)},
-  ...(item.heading?[]:[{title:'Item: Comes after…',run:()=>chooseOrder(item.id,true),keys:k('Mod+Alt+A')},{title:'Item: Comes before…',run:()=>chooseOrder(item.id,false)}]),
+  ...(item.heading?[]:[{title:'Item: What comes before this…',run:()=>chooseOrder(item.id,true),keys:k('Mod+Alt+A')},{title:'Item: What comes after this…',run:()=>chooseOrder(item.id,false)}]),
   {title:'Item: Open as Board',run:()=>{enterBoardView();calendarMode='board';showCalendar();setView('calendar');openBoardOf(item.id)}},
   ...(boardFields().length?[{title:'Item: Board Fields…',run:()=>openBoardValuesDialog(item)}]:[]),
   {title:'Item: Also place under…',run:()=>{selected=item.id;chooseCloneParent()},keys:k('Mod+Shift+C')},
@@ -31,12 +31,12 @@ function quickOpenCommands(){
   {title:'Item: Copy link',run:()=>copyPlainText(`[[${refToken(item.id)}]]`)},
   {title:'Item: History…',run:()=>openItemHistory(item.id)},
   {title:'Item: Zoom into branch',run:()=>{selected=item.id;zoomIntoBranch()},keys:k('Mod+Shift+Right')},
-  {title:'Item: Archive…',run:()=>{selected=item.id;$('archive')?.click()}},
-  {title:'Item: Delete…',run:()=>{selected=item.id;$('delete')?.click()}},
+  {title:'Item: Archive…',run:()=>askAboutItem(item.id,'archive')},
+  {title:'Item: Delete…',run:()=>askAboutItem(item.id,'delete')},
  ]:[];
  return [
   ...itemCommands,
-  menu('New Note','key:Mod+N','Mod+N'),menu('New Todo','key:Mod+T','Mod+T'),
+  menu('New Note','key:Mod+N',NEW_ITEM_KEYS.Note),menu('New Task','key:Mod+T',NEW_ITEM_KEYS.Todo),
   menu('Open Library…','click:openFile','Mod+O'),menu('New Library…','click:newFile'),menu('Save','click:saveFile','Mod+S'),
   menu('Back Up Library…','click:exportFile'),menu('Restore Earlier Version…','text:Restore Earlier Version…'),menu('Recover Unsaved Copy…','text:Recover Unsaved Copy…'),menu('Export as JSON…','click:exportJson'),menu('Automatic Backups…','click:backupLocation'),menu('Forget This Library on This Computer…','click:forgetLibrary'),
   menu('Archive…','click:archiveBrowser'),{title:'Archive Completed…',run:()=>{$('archiveBrowser')?.click();setTimeout(()=>$('archiveCompleted')?.click(),0)}},
@@ -45,9 +45,9 @@ function quickOpenCommands(){
   menu('Import Board File…','click:importBoardFile'),
   ...(db?[{title:'Board: Fields…',run:()=>openBoardFieldsDialog()}]:[]),
   ...(db?[{title:'Fold or Unfold Everything in the Outline',run:()=>outlineFoldAll(),keys:k('Alt+Shift+E')}]:[]),
-  ...(db?[{title:'Ready to start: '+(orderReadyFilter()?'Off':'On'),run:()=>{const box=$('filterReady');box.checked=!box.checked;box.dispatchEvent(new Event('change'));toast(box.checked?'Showing Todos that are ready to start':'Showing Todos that wait too')}}]:[]),
-  menu('Show Outline','key:Mod+1','Mod+1'),menu('Show Editor','key:Mod+2','Mod+2'),menu('Show Calendar','key:Mod+3','Mod+3'),menu('Show Targets','key:Mod+4','Mod+4'),menu('Show Board','key:Mod+5','Mod+5'),
-  menu('Toggle Daily Planner','key:Mod+Shift+D','Mod+Shift+D'),menu('Toggle Side Panel','key:Mod+Backslash'),menu('Focus Mode',IS_MAC?'key:Ctrl+Mod+F':'key:F11',IS_MAC?'Ctrl+Mod+F':'F11'),
+  ...(db?[{title:'Ready to start: '+(orderReadyFilter()?'Off':'On'),run:()=>{const box=$('filterReady');box.checked=!box.checked;box.dispatchEvent(new Event('change'));toast(box.checked?'Showing Tasks that are ready to start':'Showing Tasks that wait too')}}]:[]),
+  menu('Show Outline','key:Mod+1','Mod+1'),menu('Show Editor','key:Mod+2','Mod+2'),menu('Show Calendar','key:Mod+3','Mod+3'),menu('Show Projects','key:Mod+4','Mod+4'),menu('Show Board','key:Mod+5','Mod+5'),
+  menu('Toggle Daily Planner','key:Mod+Shift+D','Mod+Shift+D'),menu('Toggle Right Panel','key:Mod+Backslash'),menu('Focus Mode',IS_MAC?'key:Ctrl+Mod+F':'key:F11',IS_MAC?'Ctrl+Mod+F':'F11'),
   menu('Search the Outline','key:Mod+Shift+F','Mod+Shift+F'),menu('Jump to Date…','key:Mod+Alt+D','Mod+Alt+D'),menu('Today','key:Alt+Shift+T','Alt+Shift+T'),
   menu('Show or Hide Inactive Items','key:Alt+Shift+D','Alt+Shift+D'),menu('Show or Hide Notes','key:Alt+Shift+N','Alt+Shift+N'),menu('Show or Hide Recurring Items','key:Alt+Shift+R','Alt+Shift+R'),
   menu('Clear All Filters','key:Alt+Shift+C','Alt+Shift+C'),weekends(true),weekends(false),
@@ -62,7 +62,7 @@ function quickOpenCommands(){
   ...onOff('editor','settingsScrollPastEnd','Scroll past end'),...onOff('general','settingsCompletionSound','Completion sound'),...onOff('general','settingsAnimations','Animations'),...onOff('appearance','settingsOutlineTags','Show tags under items'),
   openTab('appearance','settingsFont','Settings: Font'),openTab('appearance','settingsInterfaceSize','Settings: Interface size'),
   openTab('editor','settingsEditorSize','Settings: Editor size'),openTab('editor','settingsLanguage','Settings: Spell-check language'),
-  openTab('calendar','plannerStart','Settings: Daily Planner hours'),openTab('general','settingsGlobalQuickOpen','Settings: Global Quick Open shortcut'),
+  openTab('calendar','plannerStart','Settings: Daily Planner hours'),{title:'Settings: Board properties and arrow types…',settings:true,run:()=>openBoardSettings()},openTab('general','settingsGlobalQuickOpen','Settings: Global Quick Open shortcut'),
  ];
 }
 function quickOpenRenderCommands(query){

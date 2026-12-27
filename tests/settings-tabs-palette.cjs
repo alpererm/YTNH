@@ -9,7 +9,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  await p.goto(pathToFileURL(path.resolve(__dirname,'../app.html')).href);
  await p.evaluate(()=>{try{localStorage.removeItem('ytnh-settings-tab')}catch{}autosaveEnabled=false;installDatabase(createEmptyDatabase());render();openSettings()});
  const panel=()=>p.evaluate(()=>document.querySelector('.settingsPanel:not([hidden])')?.id);
- assert.deepEqual(await p.locator('[data-settings-tab]').allTextContents(),['General','Appearance','Editor','Calendar']);
+ assert.deepEqual(await p.locator('[data-settings-tab]').allTextContents(),['General','Appearance','Editor','Calendar','Board']);
  assert.equal(await panel(),'settingsPanel-general');
  const where=await p.evaluate(()=>Object.fromEntries(['settingsDefaultView','settingsCompletionSound','settingsTheme','settingsFont','settingsInterfaceSize','settingsEditorSize','settingsLimitWidth','settingsScrollPastEnd','settingsSpellcheck','plannerStart','settingsShowWeekends'].map(id=>[id,$(id)?.closest('.settingsPanel')?.id.replace('settingsPanel-','')])));
  assert.deepEqual(where,{settingsDefaultView:'general',settingsCompletionSound:'general',settingsTheme:'appearance',settingsFont:'appearance',settingsInterfaceSize:'appearance',settingsEditorSize:'editor',settingsLimitWidth:'editor',settingsScrollPastEnd:'editor',settingsSpellcheck:'editor',plannerStart:'calendar',settingsShowWeekends:'calendar'});
@@ -44,7 +44,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
    assert.equal(c.title,c.ink,theme+': titles keep the text colour; the marker carries the status');
    assert.equal(c.chip,c.ink,theme+': Calendar chip text is readable text colour');
    assert.equal(c.overdue,true);assert.equal(c.overdueDone,false,'finished items are never overdue');
-   assert.equal(c.plan,'Waiting for');assert.equal(c.inlineWait,c.wait,theme+': inline Todos use the same palette');
+   assert.equal(c.plan,'Waiting for');assert.equal(c.inlineWait,c.wait,theme+': inline Tasks use the same palette');
  }
  // Accent list markers
  const list=await p.evaluate(async()=>{const i=createItem(db,'Note');i.title='L';i.content='- a\n    - b\n1. one';render();edit(i.id);await new Promise(r=>setTimeout(r,100));

@@ -13,7 +13,7 @@ const OC_STATUS_MENU=['Todo','Waiting for','On hold','Done','Cancelled'];
 const ocRead=(k,fallback)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??fallback}catch{return fallback}};
 const ocStore=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let ocChosen=ocRead('ytnh-outline-columns',OC_DEFAULT),ocSort=ocRead('ytnh-outline-sort',null),ocWidths=ocRead('ytnh-outline-column-widths',{});
-let ocShown=[],outlineWide=false,ocSheet=null;
+let ocShown=[],outlineWide=false,outlineBeside=false,ocSheet=null;
 if(!Array.isArray(ocChosen))ocChosen=[...OC_DEFAULT];
 if(!ocSort||typeof ocSort.key!=='string'||![1,-1].includes(ocSort.dir))ocSort=null;
 if(!ocWidths||typeof ocWidths!=='object')ocWidths={};
@@ -31,8 +31,9 @@ function outlineColumnsOn(){return ocShown.length>0}
 function ocFit(){
  const tree=$('tree');if(!tree||!db)return [];
  const width=tree.clientWidth;if(!outlineWide&&width<OC_MIN_WIDTH)return [];
- const out=[];let used=OC_TITLE_MIN+24;
- for(const key of ocChosen){const c=ocColumn(key);if(!c)continue;const w=ocWidth(c)+8;if(!outlineWide&&used+w>width)break;used+=w;out.push(key)}
+ // With an item open beside the list, only as many as leave the titles room.
+ const all=outlineWide&&!outlineBeside,out=[];let used=(outlineBeside?320:OC_TITLE_MIN)+24;
+ for(const key of ocChosen){const c=ocColumn(key);if(!c)continue;const w=ocWidth(c)+8;if(!all&&used+w>width)break;used+=w;out.push(key)}
  return out;
 }
 function ocApplyWidths(){
@@ -96,16 +97,17 @@ function outlineColumnsSort(list){
 function ocCell(key,html,{edit=false,cls='',tip=''}={}){
  return `<span class="ocCell${cls?' '+cls:''}" role="gridcell" data-oc="${esc(key)}"${edit?' data-oc-edit="1" tabindex="-1"':''}${tip?` data-tip="${esc(tip)}"`:''}>${html}</span>`;
 }
-function ocEmpty(){return '<span class="ocNone">—</span>'}
+function ocEmpty(){return '<span class="ocNone ocDash">—</span>'}
 function ocCellHtml(item,key){
  const todo=item.type==='Todo'&&!item.heading,kids=ocDescendants(item),todos=ocTodos(kids);
  if(key==='status'){
    if(todo){
      const st=item.status||'Todo',count=todos.length?` <span class="ocCount">${todos.filter(x=>x.status==='Done').length}/${todos.length}</span>`:'';
-     return ocCell(key,`<span class="ocStatus ${statusClass(st)}">${esc(st)}</span>${count}`,{edit:true});
+     // A plain Todo says nothing (its circle does); the word shows on hover and focus, and the cell still opens the list.
+     return ocCell(key,`<span class="ocStatus ${statusClass(st)}${st==='Todo'?' ocStatusPlain':''}">${esc(st)}</span>${count}`,{edit:true});
    }
    if(todos.length){const done=todos.filter(x=>x.status==='Done').length,pct=Math.round(done/todos.length*100),t=today(),late=todos.filter(x=>whenGroupOf(x,t)==='1-overdue').length;
-     return ocCell(key,`<span class="ocBar" aria-hidden="true"><i data-oc-pct="${pct}"></i></span><span class="ocSum">${done}/${todos.length}${late?'':' done'}</span>${late?` <span class="ocLate">· ${late} late</span>`:''}`,{cls:'ocSummary',tip:`${done} of ${todos.length} Todos done`+(late?`; ${late} overdue`:'')})}
+     return ocCell(key,`<span class="ocBar" aria-hidden="true"><i data-oc-pct="${pct}"></i></span><span class="ocSum">${done}/${todos.length}${late?'':' done'}</span>${late?` <span class="ocLate">· ${late} late</span>`:''}`,{cls:'ocSummary',tip:`${done} of ${todos.length} Tasks done`+(late?`; ${late} overdue`:'')})}
    return ocCell(key,`<span class="ocNone">${item.heading?'':item.type==='Note'?'Note':esc(item.type||'')}</span>`);
  }
  if(key==='scheduled'){
@@ -125,7 +127,7 @@ function ocCellHtml(item,key){
    const dues=todos.filter(x=>!['Done','Cancelled'].includes(x.status)).map(dueDateOf).filter(Boolean).sort();
    return dues.length?ocCell(key,ocDay(dues[0]),{cls:'ocSummary',tip:'The first due date inside'}):ocCell(key,ocEmpty());
  }
- // When: one date per row (Scheduled, else Due, else the Milestone week or Target month; done: the day it was
+ // When: one date per row (Scheduled, else Due, else the Milestone week or Project month; done: the day it was
  // done); red when overdue. Parents show the first When of the open Todos inside.
  if(key==='when'){
    const w=itemWhen(item),t=today();
@@ -137,13 +139,13 @@ function ocCellHtml(item,key){
    const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
    const text=w.why==='done'?'done '+ocDay(w.date):w.why==='due'?'⚑ '+ocDay(w.date):w.why==='milestone'?'◆ Week of '+ocDay(w.week,{weekday:false}):w.why==='target'?'◎ '+MONTHS[Number(w.month.slice(5,7))-1]+' '+w.month.slice(0,4):ocDay(w.date);
    const late=w.why!=='done'&&(w.date<t||(w.due&&w.due<t));
-   const tip={done:'Done on this day',due:'Due date (no Scheduled date)',milestone:'Milestone week',target:'Target month',scheduled:'Next Scheduled date'}[w.why]+(late?' · overdue':'');
+   const tip={done:'Done on this day',due:'Due date (no Scheduled date)',milestone:'Milestone week',target:'Project month',scheduled:'Next Scheduled date'}[w.why]+(late?' · overdue':'');
    return ocCell(key,esc(text),{cls:late?'ocWarn':'',tip});
  }
  if(key==='order'){const chips=typeof orderOutlineChips==='function'?orderOutlineChips(item):'';return ocCell(key,chips||ocEmpty())}
  if(key==='tags'){const tags=inheritedTags(db,item);return ocCell(key,tags.length?tags.map(t=>`<span class="outlineTag">#${esc(t)}</span>`).join(' '):'',{tip:tags.length>1?tags.map(t=>'#'+t).join(' '):''})}
  if(key==='parent'){const p=itemById(db,item.parentId);return ocCell(key,p?esc(p.title||'(untitled)'):ocEmpty())}
- if(key==='created'||key==='changed'){const v=String(item[key==='created'?'createdAt':'updatedAt']||'').slice(0,10);return ocCell(key,validDate(v)?ocDay(v,{weekday:false}):ocEmpty())}
+ if(key==='created'||key==='changed'){const v=stampDay(item[key==='created'?'createdAt':'updatedAt']);return ocCell(key,validDate(v)?ocDay(v,{weekday:false}):ocEmpty())}
  if(key.startsWith('f:')){
    const f=boardField(key.slice(2));if(!f)return '';
    const v=boardValue(item,f.id);
@@ -258,16 +260,19 @@ function ocChooseColumns(button){
 // ---- Editing a cell ----
 function ocEditCell(cell){
  const row=cell.closest('.row[data-id]'),item=row&&itemById(db,row.dataset.id),key=cell.dataset.oc;if(!item)return;
- if(selected!==item.id){selected=item.id;multiSelected.clear();paintOutlineSelection()}
- const back=()=>ocFocusCell(item.id,key);
+ if(selected!==item.id){selected=item.id;multiSelected.clear();paintOutlineSelection();if(outlineBeside){besideFollow();cell=ocCellOf(item.id,key)||cell}}
+ ocEditValue(item,key,cell,()=>ocFocusCell(item.id,key));
+}
+// The list or date picker of one value, at the cell or button it was opened from.
+function ocEditValue(item,key,cell,back){
  if(key==='status'){
    if(item.type!=='Todo')return;
    ocMenu(cell,OC_STATUS_MENU.map(s=>({value:s,label:s})),{current:item.status||'Todo',label:'Status',onPick:s=>{if(s!==(item.status||'Todo')){applyTodoStatus(item,s);if(s==='Done'&&typeof playCompletionSound==='function')playCompletionSound()}queueMicrotask(back)}});
    return;
  }
  if(key==='scheduled'||key==='due'){
-   if(key==='due'&&!canHaveDueDate(item))return toast(item.type==='Todo'?'Repeating Todos have no due date.':'Only Todos have a due date.');
-   if(key==='scheduled'&&isRecurringTodo(item))return toast('A repeating Todo’s dates are set in its Repeat settings.');
+   if(key==='due'&&!canHaveDueDate(item))return toast(item.type==='Todo'?'Repeating Tasks have no due date.':'Only Tasks have a due date.');
+   if(key==='scheduled'&&isRecurringTodo(item))return toast('A repeating Task’s dates are set in its Repeat settings.');
    const first=key==='due'?dueDateOf(item):ocFirstScheduled(item);
    datePickerPopup({value:first||today(),anchorRect:()=>cell.getBoundingClientRect(),label:key==='due'?'Due date':'Scheduled date',ignore:t=>cell.contains(t),onCancel:back,onPick:date=>{
      if(key==='due')setDueDates([item.id],date,{quiet:true});
@@ -290,8 +295,9 @@ function ocSetScheduled(item,from,to){
  if(editorIsOpen())syncModelFromRich();
  const dates=(item.scheduledDates||[]).filter(d=>d!==from);if(to)dates.push(to);
  const next=[...new Set(dates)].sort();if(next.join()===(item.scheduledDates||[]).join())return;
- checkpoint();item.scheduledDates=next;touch(db,item);render();
+ const ask=orderDateWatch([item.id]);checkpoint();item.scheduledDates=next;touch(db,item);render();
  if(editorIsOpen()&&selected===item.id)edit(item.id);
+ ask();
 }
 function ocClearCell(cell){
  const row=cell.closest('.row[data-id]'),item=row&&itemById(db,row.dataset.id),key=cell.dataset.oc;if(!item)return;
@@ -302,9 +308,10 @@ function ocClearCell(cell){
  queueMicrotask(()=>ocFocusCell(item.id,key));
 }
 function ocCellsOf(row){return [...(row?.querySelectorAll('.ocCell[data-oc-edit]')||[])]}
+function ocCellOf(id,key){return $('tree').querySelector(`.row[data-id="${CSS.escape(id)}"] .ocCell[data-oc="${CSS.escape(key)}"][data-oc-edit]`)}
 function ocFocusCell(id,key){
  const row=$('tree').querySelector(`.row[data-id="${CSS.escape(id)}"]`);if(!row)return;
- const cell=row.querySelector(`.ocCell[data-oc="${CSS.escape(key)}"][data-oc-edit]`);(cell||row).focus({preventScroll:true});
+ (ocCellOf(id,key)||row).focus({preventScroll:true});
 }
 function ocCellKey(e){
  const cell=e.target.closest?.('.ocCell[data-oc-edit]');if(!cell||e.isComposing)return;
@@ -318,7 +325,7 @@ function ocCellKey(e){
    stop();const rows=[...$('tree').querySelectorAll('.row[data-id]')].filter(r=>r.getClientRects().length);
    for(let j=rows.indexOf(row)+(e.key==='ArrowDown'?1:-1);j>=0&&j<rows.length;j+=e.key==='ArrowDown'?1:-1){
      const c=rows[j].querySelector(`.ocCell[data-oc="${CSS.escape(cell.dataset.oc)}"][data-oc-edit]`);
-     if(c){selected=rows[j].dataset.id;multiSelected.clear();paintOutlineSelection();c.focus({preventScroll:true});c.scrollIntoView({block:'nearest'});return}
+     if(c){selected=rows[j].dataset.id;multiSelected.clear();paintOutlineSelection();besideFollow();const to=ocCellOf(selected,cell.dataset.oc)||c;to.focus({preventScroll:true});to.scrollIntoView({block:'nearest'});return}
    }
    return;
  }
@@ -334,11 +341,13 @@ function ocCellKey(e){
 // ---- The wide Outline ----
 function setOutlineWide(on){
  on=!!on&&!!db;if(on===outlineWide)return;
+ if(!on&&outlineBeside)besidePaint(false); // the open item stays in the right pane
+ if(on)editorBeforeWide=editorIsOpen();
  outlineWide=on;const layout=$('layout');
  if(on&&typeof setEditorFocus==='function')setEditorFocus(false);
  if(on&&typeof setBoardFocus==='function'&&typeof boardFocus!=='undefined'&&boardFocus)setBoardFocus(false);
  layout.classList.toggle('outline-wide',on);
- const b=$('outlineWideToggle');if(b){b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Show the right pane again':'Wide Outline');b.dataset.tip=on?'Show the right pane (Esc)':'Wide Outline';b.innerHTML=ocWideIcon(on)}
+ const b=$('outlineWideToggle');if(b){b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Show the right pane again':'Wide list with columns');b.dataset.tip=on?'Show the right pane (Esc)':'Wide list with columns';b.innerHTML=ocWideIcon(on)}
  ocRefresh();
  if(on){activePane='outline';layout.dataset.view='outline';focusOutlineItem(selected)}
  else if(typeof renderCalendar==='function'&&!editorIsOpen())renderCalendar();
@@ -347,19 +356,101 @@ function ocWideIcon(on){
  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${on?'<path d="M3 12h6M21 12h-6M6 8.5 9.5 12 6 15.5M18 8.5 14.5 12l3.5 3.5"/>':'<path d="M4 12h16M7.5 8.5 4 12l3.5 3.5M16.5 8.5 20 12l-3.5 3.5"/>'}</svg>`;
 }
 
+// ---- An item open beside the wide Outline ----
+// Opening an item keeps the list: the item shows at the right with its Status, dates and Order under the title,
+// ↑ ↓ in the list go through the items, and Esc or Close gives the list the whole window again.
+const BESIDE_MIN_WIDTH=900;
+let besidePanel=false,editorBeforeWide=false; // was the editor open when the wide Outline began?
+function besidePaint(on){
+ outlineBeside=on;besidePanel=false;$('layout').classList.toggle('outline-beside',on);
+ applySidebarState();paintEditorBack();renderBesideProps();
+}
+function openOutlineBeside(){
+ if(!outlineWide||outlineBeside)return;
+ besidePaint(true);ocRefresh();
+}
+function closeOutlineBeside(){
+ if(!outlineBeside)return false;
+ if(editorIsOpen())syncModelFromRich();
+ besidePaint(false);
+ // The pane goes back to what it showed before (the Calendar, unless the editor was open already).
+ if(!editorBeforeWide&&appearance.defaultView!=='editor'&&editorIsOpen()){rememberEditorLocation();showCalendar({refresh:false})}
+ $('layout').dataset.view='outline';activePane='outline';ocRefresh();
+ focusOutlineItem(selected);$('tree').querySelector('.row.sel')?.scrollIntoView({block:'nearest'});
+ return true;
+}
+// The item at the right is always the one selected in the list.
+function besideFollow(){if(outlineBeside&&selected&&editorDisplayedId!==selected)edit(selected,{keepSearch:true})}
+function renderBesideProps(){
+ const box=$('besideProps');if(!box)return;
+ const item=outlineBeside&&db?itemById(db,editorDisplayedId):null;
+ if(!item||item.heading){box.hidden=true;box.replaceChildren();return}
+ const kept=box.contains(document.activeElement)?document.activeElement.dataset.beside:null;
+ const todo=item.type==='Todo',rows=[],pill=(key,text,cls='')=>`<button type="button" class="besidePill${cls}" data-beside="${esc(key)}">${esc(text)}</button>`;
+ const line=(label,html)=>rows.push(`<span class="besideLabel">${label}</span><span class="besideValue">${html}</span>`);
+ if(todo)line('Status',pill('status',item.status||'Todo',' ocStatus '+statusClass(item.status||'Todo')));
+ if(isRecurringTodo(item))line('Scheduled','<span class="besideText">Repeats</span>');
+ else{const dates=[...(item.scheduledDates||[])].filter(validDate).sort();line('Scheduled',dates.map(d=>pill('scheduled:'+d,ocDay(d))).join('')+pill('schedule',dates.length?'+':'Add date',' besideAdd'))}
+ if(canHaveDueDate(item)){const due=dueDateOf(item);line('Due',due?pill('due','⚑ '+ocDay(due),dueState(item)==='overdue'?' besideLate':''):pill('due','Add date',' besideAdd'))}
+ if(todo){
+   const chip=(x,arrow)=>`<button type="button" class="besidePill besideOrder" data-beside-open="${esc(x.id)}" data-tip="${esc(orderChipTitle(x))}" aria-label="${esc((arrow==='←'?'Before this: ':'After this: ')+orderChipTitle(x))}">${arrow} ${esc(orderChipTitle(x))}</button>`;
+   const before=orderAfterItems(item),next=orderBeforeItems(item);
+   line('Order',before.map(x=>chip(x,'←')).join('')+next.map(x=>chip(x,'→')).join('')+pill('order',before.length||next.length?'+':'Add',' besideAdd'));
+ }
+ box.innerHTML=rows.join('');box.hidden=false;
+ box.querySelectorAll('[data-beside]').forEach(b=>{const k=b.dataset.beside;if(k==='schedule')b.setAttribute('aria-label','Add a Scheduled date');else if(k==='order')b.setAttribute('aria-label','Add or change the order');else if(k==='status')b.setAttribute('aria-label','Status: '+b.textContent)});
+ if(kept)box.querySelector(`[data-beside="${CSS.escape(kept)}"]`)?.focus({preventScroll:true});
+}
+function besideClick(e){
+ const open=e.target.closest('[data-beside-open]');if(open){selectAndReveal(open.dataset.besideOpen);return}
+ const b=e.target.closest('[data-beside]'),item=b&&itemById(db,editorDisplayedId);if(!item)return;
+ const key=b.dataset.beside,r=b.getBoundingClientRect(),again=()=>$('besideProps').querySelector(`[data-beside="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
+ const pick=(value,label,fn)=>pickDateAt(r.left,r.bottom+4,value,fn,label);
+ if(key==='status')ocEditValue(item,'status',b,again);
+ else if(key==='schedule')pick(today(),'Schedule on',d=>ocSetScheduled(item,'',d));
+ else if(key==='order')DailyPlanner.popup(r.left,r.bottom+4,orderMenuActions(item),b);
+ else if(key==='due'&&!dueDateOf(item))pick(today(),'Due date',d=>setDueDates([item.id],d,{quiet:true}));
+ else if(key==='due')DailyPlanner.popup(r.left,r.bottom+4,[['Change…',()=>pick(dueDateOf(item),'Due date',d=>setDueDates([item.id],d,{quiet:true}))],['Remove',()=>setDueDates([item.id],null)]],b);
+ else if(key.startsWith('scheduled:')){const day=key.slice(10);DailyPlanner.popup(r.left,r.bottom+4,[['Change…',()=>pick(day,'Scheduled date',d=>ocSetScheduled(item,day,d))],['Remove',()=>ocSetScheduled(item,day,null)]],b)}
+}
+function initOutlineBeside(){
+ const box=document.createElement('div');box.id='besideProps';box.hidden=true;box.addEventListener('click',besideClick);
+ $('editor').querySelector('.editorDocument .editmeta').after(box);
+ // Whatever opens an item in the editor opens it beside the list; in a small window it takes the window's right
+ // pane as before. Whatever goes to the Calendar or another view leaves the wide Outline.
+ const view=setView;setView=function(v){
+   if(outlineWide&&v==='editor'&&selected){if(innerWidth>=BESIDE_MIN_WIDTH)openOutlineBeside();else setOutlineWide(false)}
+   if(outlineWide&&v==='calendar')setOutlineWide(false);
+   return view.apply(this,arguments);
+ };
+ const calendar=showCalendar;showCalendar=function(){if(outlineBeside){besidePaint(false);ocRefresh()}return calendar.apply(this,arguments)};
+ const planner=showItemInPlanner;showItemInPlanner=function(){setOutlineWide(false);return planner.apply(this,arguments)};
+ const focus=setEditorFocus;setEditorFocus=function(on){if(on)setOutlineWide(false);return focus.apply(this,arguments)};
+ const full=openSelectedInFullEditor;openSelectedInFullEditor=function(){
+   // Opened from the list: the keys stay there. (Shift+Enter on the open item goes on to its text.)
+   const list=outlineWide&&innerWidth>=BESIDE_MIN_WIDTH&&!isTextEntry(document.activeElement)&&!$('editor').contains(document.activeElement);
+   const r=full.apply(this,arguments);
+   if(list&&outlineBeside){$('layout').dataset.view='outline';activePane='outline';focusOutlineItem(selected)}
+   return r;
+ };
+ const open=edit;edit=function(){const r=open.apply(this,arguments);if(outlineBeside)renderBesideProps();return r};
+ const draw=render;render=function(){const r=draw.apply(this,arguments);if(outlineBeside)renderBesideProps();return r};
+ const status=renderStatus;renderStatus=function(){const r=status.apply(this,arguments);if(outlineBeside)renderBesideProps();return r};
+}
+
 function initOutlineColumns(){
  const actions=$('outlineIconActions');if(!actions||$('outlineWideToggle'))return;
  const mk=(id,label,html)=>{const b=document.createElement('button');b.type='button';b.id=id;b.setAttribute('aria-label',label);b.dataset.tip=label;b.innerHTML=html;actions.append(b);
    b.addEventListener('mouseenter',()=>showFormatTooltip(b));b.addEventListener('mouseleave',hideFormatTooltip);b.addEventListener('click',hideFormatTooltip);return b};
  const cols=mk('outlineColumnsButton','Columns','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M10 5v14M15 5v14"/></svg>');
  cols.hidden=true;cols.setAttribute('aria-haspopup','listbox');cols.onclick=()=>document.querySelector('.ocColumnsMenu')?ocCloseMenu():ocChooseColumns(cols);
- const wide=mk('outlineWideToggle','Wide Outline',ocWideIcon(false));wide.setAttribute('aria-pressed','false');wide.onclick=()=>setOutlineWide(!outlineWide);
+ const wide=mk('outlineWideToggle','Wide list with columns',ocWideIcon(false));wide.setAttribute('aria-pressed','false');wide.onclick=()=>setOutlineWide(!outlineWide);
  const tree=$('tree');
  // After the frame: redrawing inside the observer would resize what it watches.
  let frame=0;new ResizeObserver(()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{ocRefresh();ocAlignHead()})}).observe(tree);
  // Cells take their clicks before the row does: a click edits, the row is selected as well.
  tree.addEventListener('click',e=>{
-   const cell=e.target.closest('.ocCell[data-oc-edit]');if(!cell||e.target.closest('[data-order-go]')||e.metaKey||e.ctrlKey||e.shiftKey)return;
+   const cell=e.target.closest('.ocCell[data-oc-edit]');if(!cell||e.metaKey||e.ctrlKey||e.shiftKey)return;
    e.preventDefault();e.stopPropagation();clearTimeout(codeSingleClickTimer);activePane='outline';ocEditCell(cell);
  },true);
  tree.addEventListener('dblclick',e=>{if(e.target.closest('.ocCell[data-oc-edit]')){e.preventDefault();e.stopPropagation()}},true);
@@ -375,11 +466,11 @@ function initOutlineColumns(){
    if(e.key!=='Escape'||!outlineWide||e.defaultPrevented||e.isComposing||isTextEntry(e.target)||document.querySelector('.ocMenu,.toolbarDatePopup,dialog[open]')||$('modalbg').classList.contains('open'))return;
    if(multiSelected.size>1||!$('groupByBox').hidden||$('outlineSearchSlot').classList.contains('search-expanded'))return;
    if(e.target.closest?.('.ocCell')||!(e.target===document.body||e.target.closest?.('#tree')))return;
-   e.preventDefault();e.stopImmediatePropagation();setOutlineWide(false);
+   e.preventDefault();e.stopImmediatePropagation();if(!closeOutlineBeside())setOutlineWide(false);
  },true);
- // Going to another area (Ctrl/⌘+2–5, the view buttons, opening an item) leaves the wide Outline.
- const area=focusAppArea;focusAppArea=function(n){if(Number(n)>1)setOutlineWide(false);return area.apply(this,arguments)};
- const full=openSelectedInFullEditor;openSelectedInFullEditor=function(){setOutlineWide(false);return full.apply(this,arguments)};
+ // Going to another area (Ctrl/⌘+3–5, the view buttons) leaves the wide Outline; the editor (Ctrl/⌘+2) opens beside it.
+ const area=focusAppArea;focusAppArea=function(n){if(Number(n)===2&&outlineWide&&selected&&innerWidth>=BESIDE_MIN_WIDTH)openOutlineBeside();else if(Number(n)>1)setOutlineWide(false);return area.apply(this,arguments)};
+ initOutlineBeside();
  ocRefresh({redraw:false});
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",initOutlineColumns);else initOutlineColumns();

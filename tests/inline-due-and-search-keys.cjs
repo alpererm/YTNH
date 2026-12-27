@@ -24,7 +24,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.equal(await p.evaluate(()=>caretPopover.choices[0].item.id),await p.evaluate(()=>needleId));
  await p.keyboard.press('Enter');
  await p.waitForFunction(id=>[...document.querySelectorAll('#richEditor .mdref')].some(e=>e.dataset.refId===id&&e.querySelector('.todoLinkMarker')),await p.evaluate(()=>needleId));
- console.log('PASS !date in inline Todos and [[ to an existing Todo');
+ console.log('PASS !date in inline Tasks and [[ to an existing Task');
 
  // Down moves from the search field into the results: opened with / from the Outline,
  // and with Cmd/Ctrl+Shift+F from the editor.

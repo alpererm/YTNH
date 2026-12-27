@@ -31,7 +31,7 @@ assert.equal(await p.locator('#editorTitle').inputValue(),'Child ','the space be
 // No title starts with what was typed: the Create rows come first, so "1" doesn't pick "Parent1".
 await p.evaluate(()=>{const h=createItem(db,'Todo');h.title='Parent1';selected=h.id;render();edit(h.id);focusBodyStart()});
 await p.keyboard.type('{2 <1');await p.locator('#caretPopover').waitFor();
-assert.match(await p.locator('#caretPopover [aria-selected="true"]').innerText(),/^Create Todo/,'a Create row is first');
+assert.match(await p.locator('#caretPopover [aria-selected="true"]').innerText(),/^Create Task/,'a Create row is first');
 await p.keyboard.press('Escape');
 
 // 3. A title edit with marks is one Undo step.
@@ -47,7 +47,7 @@ for(const word of ['Brand new','Exist']){
 
 // 4. A Todo planned only for a weekend stays in the Outline while weekends are hidden.
 await p.evaluate(()=>{installDatabase(createEmptyDatabase());db.settings.hideWeekends=true;const s=createItem(db,'Todo');s.title='Saturday job';s.scheduledDates=['2026-12-19'];window.ids={s:s.id};render();showCalendar()});
-assert.equal(await p.evaluate(()=>!!document.querySelector(`#tree .row[data-id="${ids.s}"]`)),true,'weekend-only Todo shown');
+assert.equal(await p.evaluate(()=>!!document.querySelector(`#tree .row[data-id="${ids.s}"]`)),true,'weekend-only Task shown');
 
 // 5. Ctrl/⌘+↑ on the board selects the card you came from.
 await p.evaluate(()=>{installDatabase(createEmptyDatabase());const pr=createItem(db,'Note');pr.title='Project';const a=createItem(db,'Todo',pr.id);a.title='A first';const b=createItem(db,'Todo',pr.id);b.title='B second';createItem(db,'Todo',b.id).title='Inner';window.ids={pr:pr.id,b:b.id};selected=pr.id;render();focusAppArea(5)});
@@ -71,5 +71,5 @@ assert.equal(await firstWeek(),lastWeek,'in a tall window too');
 assert.equal(await p.evaluate(()=>{const d=createEmptyDatabase();const n=createItem(d,'Note');n.content='Type `[` to pick; `<buy milk [Groceries>`; `[x]`, `[[`, `a [b] c`';delete d.settings.titleMarks;return migrateDatabase(JSON.parse(JSON.stringify(d))).items[0].content}),'Type `^` to pick; `{buy milk ^Groceries}`; `[x]`, `[[`, `a [b] c`');
 
 assert.deepEqual(errors,[]);await browser.close();
-console.log('PASS Enter takes a listed item, title-start matches first, one Undo for title marks, weekend Todos shown, board ↑ keeps the card, Calendar last week first, [ converted');
+console.log('PASS Enter takes a listed item, title-start matches first, one Undo for title marks, weekend Tasks shown, board ↑ keeps the card, Calendar last week first, [ converted');
 })().catch(e=>{console.error(e);process.exit(1)});

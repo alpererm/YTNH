@@ -43,6 +43,7 @@ override for WebKit.
 | Future-series date moves and stable occurrence identities | meeting-moves |
 | Explicit Outlook cancellations versus partial exports | outlook-cancellations |
 | Invalid schedule rejection and legacy compatibility | planner-validation |
+| Browser version: libraries kept in the browser, .ytnh files (picked files in Chromium, copies in WebKit), keys and Help | web-version, web-files |
 | Editor/Outline layout, themes, palette commands and Source bounds | editor-toprow, format-palette, interface, outline-layout, palette-layout, source-menu, workspace-density, writing-border |
 
 The four reconciled legacy tests retain their interaction checks. Numeric-code
@@ -51,6 +52,14 @@ selection; Calendar activation asserts search dismissal; toolbar geometry tests
 distinguish wrapped titles from fixed controls. Very long titles retain the
 existing scrollable height cap. Screenshot paths use the operating system's
 temporary directory.
+
+## Browser version and the desktop's library files
+
+`node tests/ytnh-core-rust.cjs` (Node and cargo, not a browser test) checks the
+browser version's port of the library code, `ytnh-core.js`, against the Rust crate
+in both directions: Rust writes a `.ytnh` file, JavaScript opens, edits and saves
+it, Rust verifies that file and saves on top, and JavaScript reads the result. CI
+runs it with the native tests.
 
 ## Limits
 

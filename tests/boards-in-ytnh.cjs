@@ -51,16 +51,16 @@ const MOD=process.platform==='darwin'?'Meta':'Control';
  // YTNH's side-panel button shows and hides the board's side panel.
  const paneShown=()=>page.evaluate(()=>!BoardsHost.root.classList.contains('no-pane'));
  const was=await paneShown();
- await page.locator('#plannerToggle').click();
+ await page.locator('#itemPanelToggle').click();
  assert.equal(await paneShown(),!was,'the button toggles the board’s panel');
- await page.locator('#plannerToggle').click();
+ await page.locator('#itemPanelToggle').click();
  assert.equal(await paneShown(),was);
  // YTNH's new-item shortcut works on the board: the new item is a card on it.
  const count=await page.evaluate(()=>db.items.length);
  await card('Order the valves').click();await page.keyboard.press(MOD+'+t');
  await page.waitForFunction(n=>db.items.length===n+1,count);
  const made=await page.evaluate(()=>{const it=db.items.at(-1);return {parent:it.parentId===ids.p,type:it.type}});
- assert.deepEqual(made,{parent:true,type:'Todo'},'the new Todo is on this board');
+ assert.deepEqual(made,{parent:true,type:'Todo'},'the new Task is on this board');
  // Leaving the Board view: the board no longer takes keys.
  await page.evaluate(()=>{calendarMode='week';renderCalendarContents()});
  assert.equal(await page.evaluate(()=>BoardsHost.active),false);

@@ -82,7 +82,8 @@ function boardFile(){
  // The done card (and its arrow) shows with Show inactive, as in the Calendar.
  await ev(()=>{$('showDone').checked=true;$('showDone').dispatchEvent(new Event('change'))});
  await page.waitForSelector('.bx-root .card');
- assert.deepEqual(await page.locator('.bx-root .colhead').allInnerTexts().then(t=>t.map(x=>x.split('\n')[0].trim())),['Plan','Design','Build','(empty)']);
+ assert.deepEqual(await page.locator('.bx-root .colhead').allInnerTexts().then(t=>t.map(x=>x.split('\n')[0].split('·')[0].trim())),['Design','Build','(empty)']);
+ assert.equal(await page.locator('.bx-root .foldcol').textContent(),'Plan','a column without cards is folded');
  assert.equal(await page.locator('.bx-root g.arrow[data-arrow]').count(),1);
  await page.waitForTimeout(500);await page.screenshot({path:shot('board-import.png')});
  // One Undo step takes the whole import back.

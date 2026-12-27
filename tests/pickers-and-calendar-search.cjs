@@ -56,7 +56,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await evalp(id=>{edit(id);focusBodyStart()},ids.note);
  const menu=p.locator('#caretPopover');
  await p.keyboard.type('Call {Call supplier ^proj');
- assert.equal(await menu.locator('.caretPopoverTitle').textContent(),'Parent of the new Todo');
+ assert.equal(await menu.locator('.caretPopoverTitle').textContent(),'Parent of the new Task');
  assert.equal(await menu.locator('.caretPopoverItem[aria-selected="true"] > span:not(.itemMarker)').evaluate(s=>s.firstChild.textContent),'Project X');
  await p.keyboard.press('Enter');await p.keyboard.type('}');
  assert.deepEqual(await evalp(()=>{const i=db.items.at(-1);return [i.title,itemById(db,i.parentId)?.title]}),['Call supplier','Project X']);

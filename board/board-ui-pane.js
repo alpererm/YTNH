@@ -527,8 +527,8 @@
     // YTNH's switches: hide inactive cards (Done, Cancelled and On hold todos, and the notes inside them) and
     // repeating todos. Alt+Shift+D and Alt+Shift+R, as in YTNH.
     const switches = h('div', { class: 'filter-switches' },
-      [['hideInactive', 'Hide inactive', 'Hide Done, Cancelled and On hold todos, and the cards inside them (Alt+Shift+D)'],
-        ['hideRepeating', 'Hide repeating todos', 'Hide todos that repeat (Alt+Shift+R)']].map(([k, label, tip]) =>
+      [['hideInactive', 'Hide inactive', 'Hide Done, Cancelled and On hold tasks, and the cards inside them (Alt+Shift+D)'],
+        ['hideRepeating', 'Hide repeating tasks', 'Hide tasks that repeat (Alt+Shift+R)']].map(([k, label, tip]) =>
         h('label', { class: 'check', title: tip }, h('input', { type: 'checkbox', checked: !!v.filter[k], onchange: () => toggleFilter(k) }), ' ' + label)));
     const filtering = v.filter.text || v.filter.terms.length || v.filter.hideInactive || v.filter.hideRepeating;
     filterPopKey = filterKey();
@@ -833,8 +833,8 @@
       if (lc && T.isTodo(lc)) {
         body.append(h('span', { class: 'md-meta' }, linkedMeta(lc)));
       } else if (onMake && mode === 'pane' && ln.kind === 'task' && !linked && !ln.checked && ln.spans.length) {
-        body.append(h('button', { type: 'button', class: 'md-make', title: 'Make a todo card of this line (' + (isMac ? '⌘⇧↩' : 'Ctrl+Shift+Enter') + ' while editing)',
-          onclick: e => { e.stopPropagation(); onMake(ln.src); } }, '→ todo'));
+        body.append(h('button', { type: 'button', class: 'md-make', title: 'Make a task card of this line (' + (isMac ? '⌘⇧↩' : 'Ctrl+Shift+Enter') + ' while editing)',
+          onclick: e => { e.stopPropagation(); onMake(ln.src); } }, '→ task'));
       }
       if (ln.kind === 'h') return h('div', { class: 'md-line md-h md-h' + ln.hl, role: 'heading', 'aria-level': ln.hl + 2, 'data-line': ln.src }, body); // #178
       if (ln.kind === 'p') return h('div', { class: 'md-line', 'data-line': ln.src }, body);
@@ -1349,8 +1349,8 @@
     // To-do lines into todo cards: one line (its button, ⌘⇧Enter) or all open ones (this toolbar button).
     const makeBtn = canMake ? h('button', { type: 'button', class: 'md-tool md-make-all', onpointerdown: e => e.preventDefault(),
       onclick: () => { if (ta) keep(ta.value); makeTodosDialog(src.owner); } }) : null;
-    const countOpen = () => { if (!makeBtn) return; const n = BA.openLines(ta ? ta.value : text).length; makeBtn.textContent = '→ Todos' + (n ? ' (' + n + ')' : ''); makeBtn.disabled = !n;
-      makeBtn.title = n ? 'Make todo cards of the ' + (n === 1 ? 'open to-do line' : n + ' open to-do lines') : 'No open to-do lines ([ ] …) to make todos of'; };
+    const countOpen = () => { if (!makeBtn) return; const n = BA.openLines(ta ? ta.value : text).length; makeBtn.textContent = '→ Tasks' + (n ? ' (' + n + ')' : ''); makeBtn.disabled = !n;
+      makeBtn.title = n ? 'Make task cards of the ' + (n === 1 ? 'open to-do line' : n + ' open to-do lines') : 'No open to-do lines ([ ] …) to make tasks of'; };
     if (makeBtn) tools.prepend(makeBtn); // → Todos on the left; Aa and ☰ on the right
     // With the rich editor: a button shows the Markdown text instead (and back), for this field.
     let plainNow = false;
@@ -1561,15 +1561,15 @@
       line = lineAdapter(rt);
       line.noteOwner = src.owner;
       if (canMake) rt.makeTodo = (at = rt.caretLine()) => {
-        if (!BA.openLines(rt.value).some(l => l.src === at)) return toast('Put the caret on an open to-do line ([ ] …) to make a todo card of it.');
+        if (!BA.openLines(rt.value).some(l => l.src === at)) return toast('Put the caret on an open to-do line ([ ] …) to make a task card of it.');
         keep(rt.value);
         makeTodosDialog(src.owner, [at]);
       };
       rt.el.addEventListener('blur', e => { if (ta !== rt || rt.owns(e.relatedTarget) || inMenus(e.relatedTarget) || !document.hasFocus()) return; keep(rt.value); ta = null; if (window.CSS?.highlights) for (const k of ['at', 'due', 'sch']) CSS.highlights.delete('rt-' + k); show(); });
       rt.el.style.minHeight = Math.max(90, was) + 'px';
       // "→ todo" beside an open to-do line under the pointer (outside the text, so it is never typed into).
-      const make = canMake ? h('button', { type: 'button', class: 'md-make rt-make', hidden: true, title: 'Make a todo card of this line (' + (isMac ? '⌘⇧↩' : 'Ctrl+Shift+Enter') + ')',
-        onpointerdown: e => e.preventDefault(), onclick: () => rt.makeTodo(+make.dataset.line) }, '→ todo') : null;
+      const make = canMake ? h('button', { type: 'button', class: 'md-make rt-make', hidden: true, title: 'Make a task card of this line (' + (isMac ? '⌘⇧↩' : 'Ctrl+Shift+Enter') + ')',
+        onpointerdown: e => e.preventDefault(), onclick: () => rt.makeTodo(+make.dataset.line) }, '→ task') : null;
       if (make) {
         rt.el.addEventListener('pointermove', e => {
           const b = e.target.closest?.('.rt-b');
@@ -1597,7 +1597,7 @@
       ta.noteOwner = src.owner;
       if (canMake) ta.makeTodo = () => {
         const line = ta.value.slice(0, ta.selectionStart).split('\n').length - 1;
-        if (!BA.openLines(ta.value).some(l => l.src === line)) return toast('Put the caret on an open to-do line ([ ] …) to make a todo card of it.');
+        if (!BA.openLines(ta.value).some(l => l.src === line)) return toast('Put the caret on an open to-do line ([ ] …) to make a task card of it.');
         keep(ta.value);
         makeTodosDialog(src.owner, [line]);
       };
@@ -1754,11 +1754,11 @@
     if (readOnly) return lockNotice();
     const names = BA.names(doc), today = T.todayISO();
     const open = BA.openLines(BA.notesOf(doc, owner)).filter(l => !only || only.includes(l.src));
-    if (!open.length) return toast('No open to-do lines ([ ] …) to make todos of.');
+    if (!open.length) return toast('No open to-do lines ([ ] …) to make tasks of.');
     const rows = open.map(l => {
       const r = BA.readMarks(l.text, { names, today });
-      const box = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Make a todo of this line', onchange: count });
-      const title = h('input', { class: 'mk-title', value: r.title, 'aria-label': 'Title of the todo', oninput: count });
+      const box = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Make a task of this line', onchange: count });
+      const title = h('input', { class: 'mk-title', value: r.title, 'aria-label': 'Title of the task', oninput: count });
       const meta = [r.assigned.join(', '), r.due && 'due ' + BA.showDay(r.due), r.scheduled.length && 'sch ' + r.scheduled.map(BA.showDay).join(', ')].filter(Boolean).join(' · ');
       return { l, r, box, title, el: h('label', { class: 'mk-row' }, box, h('span', { class: 'mk-main' }, title, h('span', { class: 'small muted mk-meta' }, meta || 'No owner or dates'))) };
     });
@@ -1775,10 +1775,10 @@
       here.length ? h('optgroup', { label: 'Inside another card on ' + (home ? '“' + flat(home) + '”' : 'the main board') }, here.map(c => h('option', { value: 'in:' + c.id }, flat(c.id)))) : null,
       h('option', { value: 'new' }, '+ New card…'));
     const go = h('button', { class: 'primary', value: 'ok' });
-    function count() { const n = rows.filter(r => r.box.checked && r.title.value.trim()).length; go.textContent = 'Make ' + n + ' todo' + (n === 1 ? '' : 's'); go.disabled = !n; }
+    function count() { const n = rows.filter(r => r.box.checked && r.title.value.trim()).length; go.textContent = 'Make ' + n + ' task' + (n === 1 ? '' : 's'); go.disabled = !n; }
     count();
     const form = h('form', { method: 'dialog', class: 'mk-form', onsubmit: () => { dialog.returnValue = 'ok'; } },
-      h('h2', {}, 'Make todos from ' + (open.length === 1 ? 'a to-do line' : open.length + ' to-do lines')),
+      h('h2', {}, 'Make tasks from ' + (open.length === 1 ? 'a to-do line' : open.length + ' to-do lines')),
       h('div', { class: 'mk-rows' }, rows.map(r => r.el)),
       h('div', { class: 'mk-place' }, h('span', {}, 'Put them in'), place),
       h('p', { class: 'small muted mk-hint' }, '@Name sets Assigned, due 20/12/2026 sets Due, sch 15/12/2026, 18/12/2026 sets Scheduled. Each line becomes a link to its card.'),
@@ -1787,7 +1787,7 @@
       if (rv !== 'ok') return;
       const picks = rows.filter(r => r.box.checked && r.title.value.trim()).map(r => ({ src: r.l.src, ...r.r, title: r.title.value }));
       let target = place.value, newName = null;
-      if (target === 'new') { newName = (await ask('Put the todos in a new card: its name', ''))?.trim(); if (!newName) return; }
+      if (target === 'new') { newName = (await ask('Put the tasks in a new card: its name', ''))?.trim(); if (!newName) return; }
       let made = [], where = '';
       change(doc => {
         let parent;
@@ -1897,7 +1897,7 @@
     const also = (c.also || []).filter(b => b !== M.boardKey(c.parent));
     return h('div', { class: 'field' }, h('span', { class: 'name' }, 'Inside'),
       h('div', { class: 'inline' },
-        r.cards ? h('span', { class: 'small' },  kids + ' card' + (kids > 1 ? 's' : '') + (r.cards > kids ? ' (' + r.cards + ' in all)' : '') + (r.todos ? ' · ' + r.done + ' of ' + r.todos + ' todos done' : '') ) : null,
+        r.cards ? h('span', { class: 'small' },  kids + ' card' + (kids > 1 ? 's' : '') + (r.cards > kids ? ' (' + r.cards + ' in all)' : '') + (r.todos ? ' · ' + r.done + ' of ' + r.todos + ' tasks done' : '') ) : null,
         h('button', { class: 'link small', title: 'Open the board inside this card (' + (isMac ? '⌘↓' : 'Ctrl+↓') + ')', onclick: () => goToBoard(c.id) }, r.cards ? 'Open ›' : 'Add ›')),
       also.length ? h('div', { class: 'small muted' }, 'Also linked into: ', also.map((b, i) => [i ? ', ' : '', h('button', { class: 'link small', onclick: () => goToBoard(b || null) }, b ? cardTitle(b) : 'Main board'),
         h('button', { class: 'link small', title: 'Take it off that board', onclick: () => change(doc => M.unlinkCard(doc, c.id, b || null)) }, '×')])) : null);
@@ -2051,10 +2051,10 @@
     // A dropdown like the other values (several cards of both kinds show "Mixed").
     const kind = kinds.size === 1 ? [...kinds][0] : 'mixed';
     const kindRow = h('div', { class: 'field' }, h('span', { class: 'name' }, 'Kind'),
-      h('select', { 'aria-label': 'Kind', title: 'A todo has a status (tick it on the card), and can be scheduled, due, assigned, a milestone or a target, and repeat. A project holds a project’s board (its tasks, todos and milestones) and has project fields: code, stage, status, leader, budget and dates.',
+      h('select', { 'aria-label': 'Kind', title: 'A task has a status (tick it on the card), and can be scheduled, due, assigned, a milestone or a target, and repeat. A project holds a project’s board (its tasks, tasks and milestones) and has project fields: code, stage, status, leader, budget and dates.',
         onchange: e => change(doc => T.setKind(doc, ids, e.target.value)) },
         kind === 'mixed' ? h('option', { value: 'mixed', selected: true, disabled: true }, 'Mixed') : null,
-        [['note', 'Note'], ['todo', 'Todo'], ['project', '▣ Project']].map(([k, label]) => h('option', { value: k, selected: kind === k }, label))));
+        [['note', 'Note'], ['todo', 'Task'], ['project', '▣ Project']].map(([k, label]) => h('option', { value: k, selected: kind === k }, label))));
     // A project's fields sit together under "Project", with what it holds (todos done, late items) and, once
     // the approval system feeds it, where its locked fields come from.
     const isProjField = (f, i) => f && T.isProjectProp(doc.properties[i]);
@@ -2070,7 +2070,7 @@
         const within = x => { for (let p = x.parent, seen = new Set(); p && !seen.has(p); seen.add(p), p = M.card(doc, p)?.parent) if (p === pc.id) return true; return false; };
         const late = doc.cards.filter(x => within(x) && Q.lateBy(doc, x).length).length;
         summary = h('div', { class: 'proj-summary' },
-          h('span', {}, h('b', {}, r.todos ? Math.round(100 * r.done / r.todos) + ' %' : '—'), r.todos ? r.done + ' of ' + r.todos + ' todos done' : 'no todos inside yet'),
+          h('span', {}, h('b', {}, r.todos ? Math.round(100 * r.done / r.todos) + ' %' : '—'), r.todos ? r.done + ' of ' + r.todos + ' tasks done' : 'no tasks inside yet'),
           h('span', { class: late ? 'late' : '' }, h('b', {}, String(late)), 'late item' + (late === 1 ? '' : 's')),
           h('button', { class: 'link small', title: 'Open the project’s board (' + (isMac ? '⌘↓' : 'Ctrl+↓') + ')', onclick: () => goToBoard(pc.id) }, r.cards ? 'Open board ›' : 'Add tasks ›'));
       }

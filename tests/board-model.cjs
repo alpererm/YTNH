@@ -678,14 +678,14 @@ test('cards inside cards: boards, their own views, new cards, deleting, copying,
   assert.ok(!(fixed.cards[1].parent && fixed.cards[2].parent), 'a loop is broken');
 });
 
-test('todo cards: built-in properties, status, late, repeating, progress', () => {
+test('task cards: built-in properties, status, late, repeating, progress', () => {
   const T = require('../board/board-todo.js');
   const doc = M.blank();
   const a = M.addCard(doc, { title: 'Write report' }), b = M.addCard(doc, { title: 'Water plants' }), n = M.addCard(doc, { title: 'Idea' });
   T.setKind(doc, [a.id, b.id], 'todo');
   // The board already had a Status property, so the built-in one gets another name; the rest are added.
   assert.deepEqual(T.BUILTIN.map(x => !!M.prop(doc, x.id)), [true, true, true, true, true, true]);
-  assert.equal(M.prop(doc, T.ID.status).name, 'Todo status');
+  assert.equal(M.prop(doc, T.ID.status).name, 'Task status');
   assert.equal(M.prop(doc, T.ID.due).deadline.done, T.ID.status);
   assert.equal(T.statusOf(a), 'Todo');
   assert.equal(T.statusOf(n), '', 'a note has no status');
@@ -1315,7 +1315,7 @@ test('tags axis: totals per tag, moving and stretching one copy, renaming a tag'
   assert.equal((svgText.match(/Fix sign-up/g) || []).length, 2, 'export draws both copies');
 });
 
-test('to-do lines in notes become todo cards: marks, place, ticks, backlinks', () => {
+test('to-do lines in notes become task cards: marks, place, ticks, backlinks', () => {
   const A = require('../board/board-actions.js');
   const T = require('../board/board-todo.js');
   const today = '2026-12-11'; // a Friday
@@ -1475,7 +1475,7 @@ test('cross-board index: projects, nearest project, to-do lines in notes, late a
   const T = require('../board/board-todo.js'), X = require('../board/board-index.js');
   const make = () => { const d = M.blank(); return [d, d.properties[0].id]; };
   const [doc, ti] = make();
-  const prog = M.addCard(doc, { [ti]: 'Tank farm' }), sub = M.addCard(doc, { [ti]: 'Tank 4' }), task = M.addCard(doc, { [ti]: 'Drawings' }), loose = M.addCard(doc, { [ti]: 'Loose todo' });
+  const prog = M.addCard(doc, { [ti]: 'Tank farm' }), sub = M.addCard(doc, { [ti]: 'Tank 4' }), task = M.addCard(doc, { [ti]: 'Drawings' }), loose = M.addCard(doc, { [ti]: 'Loose task' });
   T.setKind(doc, [prog.id, sub.id], 'project'); sub.parent = prog.id; task.parent = sub.id;
   T.setKind(doc, [task.id, loose.id], 'todo');
   M.setValue(doc, task.id, T.ID.due, '2026-12-01'); M.setValue(doc, task.id, T.ID.assigned, ['Alper E.']);
@@ -1488,11 +1488,11 @@ test('cross-board index: projects, nearest project, to-do lines in notes, late a
   assert.equal(P('Tank 4').parent, P('Tank farm').key);
   assert.deepEqual([P('Tank 4').stage, P('Tank 4').status, P('Tank 4').code], ['Execute', 'At risk', 'PA-77']);
   // Items: the todo cards and the to-do lines (a line that only links to a todo card is that card).
-  assert.deepEqual(ix.items.map(i => i.kind + ':' + i.title).sort(), ['line:Call vendor', 'line:Survey done', 'todo:Drawings', 'todo:Loose todo']);
+  assert.deepEqual(ix.items.map(i => i.kind + ':' + i.title).sort(), ['line:Call vendor', 'line:Survey done', 'todo:Drawings', 'todo:Loose task']);
   const call = ix.items.find(i => i.title === 'Call vendor');
   assert.deepEqual([call.assigned, call.due, call.status, call.project], [['AE'], '2026-12-20', 'Todo', P('Tank 4').key]);
   assert.equal(ix.items.find(i => i.title === 'Drawings').project, P('Tank 4').key, 'nearest project');
-  assert.equal(ix.items.find(i => i.title === 'Loose todo').project, null);
+  assert.equal(ix.items.find(i => i.title === 'Loose task').project, null);
   // Late and open items count for every project above them (a programme adds up its sub-projects).
   assert.deepEqual([P('Tank 4').late, P('Tank 4').open, P('Tank farm').late, P('Tank farm').open], [1, 2, 1, 2]);
   // Yours: assigned to your name or one of its spellings.

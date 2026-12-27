@@ -10,7 +10,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
  await page.evaluate(()=>{autosaveEnabled=false;installDatabase(createEmptyDatabase());const n=createItem(db,'Note');n.title='Note';selected=n.id;render()});
  const rightmost=()=>page.evaluate(()=>Math.max(...[...document.querySelectorAll('button,summary')].map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.top>=0&&r.top<50).map(r=>Math.round(r.right))));
- const panelOpen=()=>page.evaluate(()=>!!document.querySelector('#sidebarTab-details')?.getBoundingClientRect().width);
+ const panelOpen=()=>page.evaluate(()=>!!document.querySelector('#sidebarTab-files')?.getBoundingClientRect().width);
  await page.evaluate(()=>focusAppArea(3));await page.waitForTimeout(100);
  const calendar=await rightmost();
  await page.evaluate(()=>{$('editor').classList.add('limit-editor-width');edit(selected);setView('editor')});await page.waitForTimeout(200);

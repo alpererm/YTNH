@@ -18,7 +18,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await page.locator(`#tree .row[data-id="${ids.t}"] .title`).click({button:'right'});
  const top=await labels(menu());
  assert.deepEqual(top.slice(0,5),['Todo','Done','Waiting for','On hold','Cancelled'],top.join('|'));
- assert.deepEqual(top.slice(5),['Open','Show in Calendar','New','Dates','Comes after…','Comes before…','Pin to top','Move to…','Copy link','Archive…','Delete…']);
+ assert.deepEqual(top.slice(5),['Open','Show in Calendar','New','Dates','What comes before this…','What comes after this…','Pin to top','Move to…','Copy link','Archive…','Delete…']);
  assert.equal(await menu().locator('.menuStatusRow button.on').getAttribute('aria-label'),'Todo');
  // Each status icon has a tooltip with its name, shown above the menu.
  await menu().locator('.menuStatusRow button[aria-label="Done"]').hover();
@@ -32,7 +32,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
  assert.equal(await evalp(()=>document.activeElement.querySelector('span').textContent),'New');
  await page.keyboard.press('ArrowRight');
- assert.deepEqual(await labels(sub()),['Note','Todo','Heading','Child Note','Child Todo','Milestone…','Target…'].map((l,i)=>i<3?l+' below':l).map(l=>l));
+ assert.deepEqual(await labels(sub()),['Note','Task','Heading','Child Note','Child Task','Milestone…','Project…'].map((l,i)=>i<3?l+' below':l).map(l=>l));
  await page.keyboard.press('ArrowLeft');assert.equal(await sub().count(),0);
  await page.keyboard.press('Escape');assert.equal(await menu().count(),0);
  // Status from the row.
@@ -54,13 +54,13 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await evalp(()=>{showCalendar();renderCalendar()});
  const day=page.locator('#calendarBody .day[data-date="2026-12-09"]');
  const box=await day.boundingBox();await page.mouse.click(box.x+box.width-6,box.y+box.height-6,{button:'right'});
- assert.deepEqual(await labels(menu()),['New Todo on 9 Dec','New Note on 9 Dec','New Todo due 9 Dec','Show this day in Outline','Move unfinished to tomorrow']);
- await menu().getByRole('menuitem',{name:'New Todo on 9 Dec'}).click();await page.keyboard.type('Call bank');await page.keyboard.press('Enter');
+ assert.deepEqual(await labels(menu()),['New Task on 9 Dec','New Note on 9 Dec','New Task due 9 Dec','Show this day in Outline','Move unfinished to tomorrow']);
+ await menu().getByRole('menuitem',{name:'New Task on 9 Dec'}).click();await page.keyboard.type('Call bank');await page.keyboard.press('Enter');
  assert.deepEqual(await evalp(()=>activeItems(db).find(x=>x.title==='Call bank').scheduledDates),['2026-12-09']);
  // A day's "New Todo due" makes a Todo due that day, shown in the day with its flag.
  const d10=page.locator('#calendarBody .day[data-date="2026-12-10"]');const cb=await d10.boundingBox();
  await page.mouse.click(cb.x+cb.width-6,cb.y+cb.height-6,{button:'right'});
- await menu().getByRole('menuitem',{name:'New Todo due 10 Dec'}).click();await page.keyboard.type('Renew passport');await page.keyboard.press('Enter');
+ await menu().getByRole('menuitem',{name:'New Task due 10 Dec'}).click();await page.keyboard.type('Renew passport');await page.keyboard.press('Enter');
  assert.deepEqual(await evalp(()=>{const i=activeItems(db).find(x=>x.title==='Renew passport');return [i.dueDate,i.scheduledDates||[]]}),['2026-12-10',[]]);
  assert.equal(await d10.locator('.dueChip .dueMark').count(),1);
  // The week number.

@@ -80,12 +80,13 @@ async function state(p,theme,mode){await p.evaluate(({theme,mode})=>{
    assert.match(await p.locator('.targetBar[data-selected="true"]').first().evaluate(e=>getComputedStyle(e).boxShadow),/3px/);
    await p.screenshot({path:`${screenshotDir}/workspace-${theme}-${width}-targets.png`});
    await state(p,theme,'editor');
-   for(const panel of ['#editor','#editorSidebar'])assert.equal(await p.locator(panel).evaluate(e=>getComputedStyle(e).backgroundColor),bg);
+   // The editor keeps the workspace colour; its side panel takes the Outline's shade, like every pane beside the middle one.
+   assert.equal(await p.locator('#editor').evaluate(e=>getComputedStyle(e).backgroundColor),bg);
+   assert.equal(await p.locator('#editorSidebar').evaluate(e=>getComputedStyle(e).backgroundColor),await p.locator('#layout>.panel.treepanel').evaluate(e=>getComputedStyle(e).backgroundColor));
    await p.evaluate(()=>focusOutlineItem(selected));
-   await p.locator('#sidebarTab-details').click();
+   await p.locator('#sidebarTab-files').click();
    assert.equal(await p.locator('#tree .row.sel').first().evaluate(e=>getComputedStyle(e,'::before').opacity),'0');
    if(theme==='dark'&&width===1500)await p.screenshot({path:screenshotDir+'/workspace-compact-details.png'});
-   assert.deepEqual(await p.locator('#sidebar-details .detailsGrid>div').first().evaluate(e=>[getComputedStyle(e).borderTopWidth,getComputedStyle(e).backgroundColor]),['0px','rgba(0, 0, 0, 0)']);
    await p.locator('#sidebarTab-properties').click();
    assert.equal(await p.locator('.writingArea').evaluate(e=>getComputedStyle(e).borderTopWidth),'0px');
    await p.screenshot({path:`${screenshotDir}/workspace-${theme}-${width}-editor.png`});

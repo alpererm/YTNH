@@ -186,10 +186,10 @@
     }
     if (!any) parts.splice(0, parts.length, h('p', { class: 'gs-empty' }, mw.mode === 'lead'
       ? (index.projects.some(p => T.isMine(p.leader, names)) ? 'Nothing open in the projects you lead.' : 'You are not Project Leader of any project (by ' + names.join(', ') + ').')
-      : mw.mode === 'all' ? 'No tasks' + (mw.project === null ? '' : ' here') + ': make a card a todo, or write a to-do line (- [ ]) in notes.'
+      : mw.mode === 'all' ? 'No tasks' + (mw.project === null ? '' : ' here') + ': make a card a task, or write a to-do line (- [ ]) in notes.'
       : mw.mode === 'none' ? 'Every task is assigned to someone.'
       : mw.mode === 'person' ? 'Nothing is assigned to ' + mw.person + '.'
-      : 'Nothing is assigned to ' + names.join(' / ') + '. Assign a todo with Assigned, or write @' + names[0].split(' ')[0] + ' in a to-do line.'));
+      : 'Nothing is assigned to ' + names.join(' / ') + '. Assign a task with Assigned, or write @' + names[0].split(' ')[0] + ' in a to-do line.'));
     // Show / hide all sub-tasks: only when there are some (in Outline: something to fold).
     const has = mw.group === 'outline' ? mw.outlineKeys.length > 0 : anySubs, shown = mwAllShown();
     expandBtn.hidden = !has;

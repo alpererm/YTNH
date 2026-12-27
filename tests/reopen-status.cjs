@@ -18,7 +18,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
    await marker(ids[key]).click();assert.equal(await status(ids[key]),'Done',before+' marked done');
    await marker(ids[key]).click();assert.equal(await status(ids[key]),before,before+' comes back');
  }
- await marker(ids.t).click();await marker(ids.t).click();assert.equal(await status(ids.t),'Todo','a plain Todo stays Todo');
+ await marker(ids.t).click();await marker(ids.t).click();assert.equal(await status(ids.t),'Todo','a plain Task stays Task');
  // Space in the Outline and the side panel's Done button do the same.
  await evalp(id=>{selected=id;focusOutlineItem(id)},ids.w);await page.keyboard.press('Space');assert.equal(await status(ids.w),'Done');
  await page.keyboard.press('Space');assert.equal(await status(ids.w),'Waiting for','Space restores');
@@ -26,7 +26,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await evalp(()=>$('doneBtn').click());assert.equal(await status(ids.h),'On hold','Done button restores');
  // Choosing a status yourself replaces the remembered one.
  await evalp(id=>{const i=itemById(db,id);applyTodoStatus(i,'Done');applyTodoStatus(i,'Todo');applyTodoStatus(i,'Done')},ids.c);
- await evalp(id=>markerAction(document.querySelector(`#tree .row[data-id="${id}"] .itemMarker`)),ids.c);assert.equal(await status(ids.c),'Todo','explicit Todo wins');
+ await evalp(id=>markerAction(document.querySelector(`#tree .row[data-id="${id}"] .itemMarker`)),ids.c);assert.equal(await status(ids.c),'Todo','explicit Task wins');
  // The remembered status is saved with the library.
  await evalp(id=>{selected=id;showCalendar();applyTodoStatus(itemById(db,id),'Done')},ids.w);
  assert.equal(await evalp(id=>{const copy=migrateDatabase(JSON.parse(JSON.stringify(db)));return copy.items.find(i=>i.id===id).statusBeforeDone},ids.w),'Waiting for');

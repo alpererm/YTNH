@@ -40,9 +40,10 @@ function orderWarning(item){
  return parts.join('\n');
 }
 // Would linking from → to make a loop (to already comes, directly or not, before from)?
-function orderMakesLoop(from,to){
+// direct: a link to → from that is about to be replaced doesn't count, only longer ways round.
+function orderMakesLoop(from,to,direct=false){
  const seen=new Set(),stack=[to];
- while(stack.length){const id=stack.pop();if(id===from)return true;if(seen.has(id))continue;seen.add(id);stack.push(...(itemById(db,id)?.precedes||[]))}
+ while(stack.length){const id=stack.pop();if(id===from)return true;if(seen.has(id))continue;seen.add(id);stack.push(...(itemById(db,id)?.precedes||[]).filter(x=>!(direct&&id===to&&x===from)))}
  return false;
 }
 // One Undo step each. "from comes before to"; a link the other way round is replaced.
@@ -60,7 +61,7 @@ function orderLink(from,to){
  if((itemById(db,from)?.precedes||[]).includes(to))return toast('That order is already set.'),false;
  // A link the other way round is replaced; any longer way round would make a loop.
  const reverse=(itemById(db,to)?.precedes||[]).includes(from);
- if(!reverse&&orderMakesLoop(from,to))return toast('That would make a loop: “'+(itemById(db,to)?.title||'(untitled)')+'” already comes before “'+(itemById(db,from)?.title||'(untitled)')+'”.'),false;
+ if(orderMakesLoop(from,to,reverse))return toast('That would make a loop: “'+(itemById(db,to)?.title||'(untitled)')+'” already comes before “'+(itemById(db,from)?.title||'(untitled)')+'”.'),false;
  return orderChange(from,to,(a,b)=>{a.precedes=[...(a.precedes||[]),to];b.precedes=(b.precedes||[]).filter(x=>x!==from)});
 }
 // For marks applied while an item is typed or made (< and >): no Undo step or render of its own, since the
@@ -68,64 +69,66 @@ function orderLink(from,to){
 function orderLinkRaw(from,to){
  const a=itemById(db,from),b=itemById(db,to);if(!a||!b||from===to||(a.precedes||[]).includes(to))return false;
  const reverse=(b.precedes||[]).includes(from);
- if(!reverse&&orderMakesLoop(from,to)){toast('That would make a loop: “'+(b.title||'(untitled)')+'” already comes before “'+(a.title||'(untitled)')+'”.');return false}
+ if(orderMakesLoop(from,to,reverse)){toast('That would make a loop: “'+(b.title||'(untitled)')+'” already comes before “'+(a.title||'(untitled)')+'”.');return false}
  a.precedes=[...(a.precedes||[]),to];if(reverse){b.precedes=b.precedes.filter(x=>x!==from);if(!b.precedes.length)delete b.precedes}
  touch(db,a);touch(db,b);orderInvalidate();return true;
 }
-// What < and > offer: Todos, Milestones and Targets (all Todos), never Notes, headings or the item itself.
+// What < and > offer: Todos, Milestones and Projects (all Todos), never Notes, headings or the item itself.
 function orderCandidates(ownId=null){return activeItems(db).filter(i=>i.type==='Todo'&&!i.heading&&!i.archived&&i.id!==ownId)}
-function orderKindOf(i){return i?.milestone?'Milestone':i?.target?'Target':'Todo'}
-// A new Todo, Milestone (this week) or Target (this month) made from a < or > mark, beside the item it's linked to.
+function orderKindOf(i){return i?.milestone?'Milestone':i?.target?'Project':'Todo'}
+// A new Todo, Milestone (this week) or Project (this month) made from a < or > mark, beside the item it's linked to.
 function makeOrderItem(title,kind='Todo',parentId=null){
  const it=createItem(db,'Todo',parentId&&itemById(db,parentId)?parentId:null);it.title=String(title||'').trim()||'(untitled)';
  if(kind==='Milestone')it.milestone={targetWeek:isoWeekKey(today())};
- if(kind==='Target'){const m=today().slice(0,7);it.target={startMonth:m,endMonth:m}}
+ if(kind==='Project'){const m=today().slice(0,7);it.target={startMonth:m,endMonth:m}}
  touch(db,it);return it;
 }
 function orderUnlink(from,to){return orderChange(from,to,a=>{a.precedes=(a.precedes||[]).filter(x=>x!==to)})}
-function orderReverse(from,to){return orderChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])]})}
+function orderReverse(from,to){
+ if(orderMakesLoop(to,from,true))return toast('That would make a loop: “'+(itemById(db,from)?.title||'(untitled)')+'” also comes before “'+(itemById(db,to)?.title||'(untitled)')+'” through other items.'),false;
+ return orderChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])]})}
 
-// Pickers, in the style of Quick Open: Comes after… (it waits for the chosen item) and Comes before….
+// Pickers, in the style of Quick Open: What comes before this (it waits for the chosen item) and after this.
 function chooseOrder(id,after=true){
  const item=itemById(db,id);if(!item||item.archived)return;
  const name='“'+(item.title||'(untitled)')+'”';
  chooseReference(false,target=>{
    const ok=after?orderLink(target.id,id):orderLink(id,target.id);
    if(ok)toast(after?name+' now comes after “'+(target.title||'(untitled)')+'”':name+' now comes before “'+(target.title||'(untitled)')+'”');
- },{title:after?'Comes after…':'Comes before…',prompt:after?'Choose what '+name+' waits for: it starts when that is done.':'Choose what waits for '+name+': it starts when '+name+' is done.',filter:x=>x.id!==id&&!x.heading&&x.type==='Todo',allowCreate:true,createOrder:['Todo','Milestone','Target'],
+ },{title:after?'What comes before this':'What comes after this',prompt:after?'Choose what '+name+' waits for: it starts when that is done.':'Choose what waits for '+name+': it starts when '+name+' is done.',filter:x=>x.id!==id&&!x.heading&&x.type==='Todo',allowCreate:true,createOrder:['Todo','Milestone','Project'],
    // A new one goes beside the item it's linked to.
    created:target=>{if(item.parentId&&target.parentId!==item.parentId){try{moveItem(db,target.id,item.parentId)}catch{}}}});
 }
 
 // ---- Outline: chips under the title ----
 // ← before (what it comes after; dashed while it still waits, red ⚠ when its dates come before what it waits
-// for ends), Ready to start, → next. One item: the chip names it and a click selects it. Several: "← 2 before"
-// or "→ 3 next", and a click opens a small menu of them. Hovering shows the full titles.
+// for ends) and → next. One item: the chip names it. Several: "← 2 before" or "→ 3 next". A click opens a small
+// menu of them, also for one. Hovering shows the full titles. Finished Todos before it are left out.
+function orderStillBefore(item){return orderAfterItems(item).filter(x=>x.type!=='Todo'||orderOpen(x))}
 function orderChipTitle(x){return x.title||'(untitled)'}
 function orderChip(item,list,kind,{cls='',lead='',tip=''}={}){
  const arrow=kind==='before'?'←':'→',one=list.length===1;
  const text=one?orderChipTitle(list[0]):list.length+(kind==='before'?' before':' next');
- const full=(tip?tip+' · ':'')+(one?orderChipTitle(list[0]):(kind==='before'?'Comes after ':'Then ')+list.map(orderChipTitle).join(', '));
- const target=one?`data-order-go="${esc(list[0].id)}"`:`data-order-menu="${kind}" data-order-of="${esc(item.id)}" aria-haspopup="menu"`;
- return `<button type="button" tabindex="-1" class="orderChip ${kind==='before'?'orderBefore':'orderNext'}${cls}" ${target} data-tip="${esc(full)}" aria-label="${esc((kind==='before'?'Comes after: ':'Then: ')+list.map(orderChipTitle).join(', '))}"><span class="orderChipText">${lead}${arrow} ${esc(text)}</span></button>`;
+ const full=(tip?tip+' · ':'')+(one?orderChipTitle(list[0]):(kind==='before'?'Before this: ':'After this: ')+list.map(orderChipTitle).join(', '));
+ const target=`data-order-menu="${kind}" data-order-of="${esc(item.id)}" aria-haspopup="menu"`;
+ return `<button type="button" tabindex="-1" class="orderChip ${kind==='before'?'orderBefore':'orderNext'}${cls}" ${target} data-tip="${esc(full)}" aria-label="${esc((kind==='before'?'Before this: ':'After this: ')+list.map(orderChipTitle).join(', '))}"><span class="orderChipText">${lead}${arrow} ${esc(text)}</span></button>`;
 }
 function orderOutlineChips(item){
  if(!db||item.heading)return '';
- const out=[],before=orderAfterItems(item),waits=orderWaitsFor(item),next=orderBeforeItems(item);
+ const out=[],before=orderStillBefore(item),waits=orderWaitsFor(item),next=orderBeforeItems(item);
  if(before.length){
    const warn=orderWarning(item);
    out.push(orderChip(item,before,'before',{cls:(waits.length?' orderWaits':'')+(warn?' orderClash':''),lead:warn?'⚠ ':'',
      tip:warn?warn.replace(/\n/g,' · '):waits.length&&waits.length<before.length?'Still waits for '+waits.map(orderChipTitle).join(', '):''}));
  }
- if(orderReady(item))out.push(`<span class="orderChip orderReady" data-tip="Everything it waits for is done">Ready to start</span>`);
  if(next.length)out.push(orderChip(item,next,'next'));
  return out.join('');
 }
 // ---- Outline rows: a small sign after the title instead of chips ----
 // ⧗ while it waits (red ⚠ when held up by a late Todo or when the dates clash), →N when Todos wait for it.
-// One item: a click selects it. Several: a click opens the same small list as the chips. Hover names them.
+// A click opens the same small list as the chips, also for one item. Hover names them.
 function orderSignButton(item,list,kind,{cls='',text,tip}){
- const one=list.length===1,target=one?`data-order-go="${esc(list[0].id)}"`:`data-order-menu="${kind}" data-order-of="${esc(item.id)}" aria-haspopup="menu"`;
+ const target=`data-order-menu="${kind}" data-order-of="${esc(item.id)}" aria-haspopup="menu"`;
  return `<button type="button" tabindex="-1" class="orderSign ${kind==='before'?'orderBefore':'orderNext'}${cls}" ${target} data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g,' · '))}">${text}</button>`;
 }
 function orderOutlineSign(item){
@@ -133,19 +136,19 @@ function orderOutlineSign(item){
  const out=[],waits=orderWaitsFor(item),next=orderBeforeItems(item);
  if(waits.length){
    const warn=orderWarning(item);
-   out.push(orderSignButton(item,orderAfterItems(item),'before',{cls:warn?' orderClash':' orderWaits',text:warn?'⚠':'⧗',
+   out.push(orderSignButton(item,orderStillBefore(item),'before',{cls:warn?' orderClash':' orderWaits',text:warn?'⚠':'⧗',
      tip:(warn?warn+'\n':'')+'Waits for '+waits.map(orderChipTitle).join(', ')}));
  }
- if(next.length)out.push(orderSignButton(item,next,'next',{text:'→'+next.length,tip:'Then '+next.map(orderChipTitle).join(', ')}));
+ if(next.length)out.push(orderSignButton(item,next,'next',{text:'→'+next.length,tip:'After this: '+next.map(orderChipTitle).join(', ')}));
  return out.length?`<span class="orderSigns">${out.join('')}</span>`:'';
 }
 // The menu of a "← 2 before" or "→ 3 next" chip: each item with its marker; a click selects it.
 function orderChipMenu(chip){
  document.querySelector('.orderMenu')?.dismiss?.();
  const item=itemById(db,chip.dataset.orderOf);if(!item)return;
- const kind=chip.dataset.orderMenu,list=kind==='before'?orderAfterItems(item):orderBeforeItems(item);
- const menu=document.createElement('div');menu.className='orderMenu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',kind==='before'?'Comes after':'Then');
- menu.innerHTML=`<div class="orderMenuHead">${kind==='before'?'Comes after':'Then'}</div>`+list.map(x=>`<button type="button" role="menuitem" data-order-pick="${esc(x.id)}" data-tip="${esc(orderChipTitle(x)+(orderWaitsFor(item).includes(x)?' · not done yet':''))}">${itemMarker(x,{passive:true})}<span>${esc(orderChipTitle(x))}</span></button>`).join('');
+ const kind=chip.dataset.orderMenu,list=kind==='before'?orderStillBefore(item):orderBeforeItems(item);
+ const menu=document.createElement('div');menu.className='orderMenu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',kind==='before'?'Before this':'After this');
+ menu.innerHTML=`<div class="orderMenuHead">${kind==='before'?'Before this':'After this'}</div>`+list.map(x=>`<button type="button" role="menuitem" data-order-pick="${esc(x.id)}" data-tip="${esc(orderChipTitle(x)+(orderWaitsFor(item).includes(x)?' · not done yet':''))}">${itemMarker(x,{passive:true})}<span>${esc(orderChipTitle(x))}</span></button>`).join('');
  const buttons=()=>[...menu.querySelectorAll('[data-order-pick]')];
  const close=()=>{menu.remove();hideFormatTooltip();document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',key,true)};
  const outside=e=>{if(!menu.contains(e.target)&&!chip.contains(e.target))close()};
@@ -174,11 +177,12 @@ document.addEventListener('click',e=>{
  orderChipMenu(chip);const m=document.querySelector('.orderMenu');if(m)m.dataset.for=chip.dataset.orderOf+chip.dataset.orderMenu;
 },true);
 document.addEventListener('dblclick',e=>{if(e.target.closest?.('[data-order-menu]')){e.preventDefault();e.stopPropagation()}},true);
+const ORDER_TIPS='.orderChip[data-tip],.orderSign[data-tip],.orderMenu [data-tip],.bvArrowItem[data-tip],.besideOrder[data-tip]';
 document.addEventListener('mouseover',e=>{
- const el=e.target.closest?.('.orderChip[data-tip],.orderSign[data-tip],.orderMenu [data-tip]');if(!el||el.contains(e.relatedTarget))return;
+ const el=e.target.closest?.(ORDER_TIPS);if(!el||el.contains(e.relatedTarget))return;
  showFormatTooltip(el,el.closest('.orderMenu')?700:900); // slow enough not to pop up while the mouse passes by
 });
-document.addEventListener('mouseout',e=>{const el=e.target.closest?.('.orderChip[data-tip],.orderSign[data-tip],.orderMenu [data-tip]');if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
+document.addEventListener('mouseout',e=>{const el=e.target.closest?.(ORDER_TIPS);if(el&&!el.contains(e.relatedTarget))hideFormatTooltip()});
 // The Filters panel's Ready to start: hides Todos that still wait.
 function orderReadyFilter(){return !!$('filterReady')?.checked}
 function orderPassesFilter(item){return !orderReadyFilter()||!orderWaitsFor(item).length}
@@ -189,19 +193,27 @@ function orderHiddenCount(){
  try{return activeItems(db).filter(i=>i.type==='Todo'&&!i.heading&&orderWaitsFor(i).length&&itemPassesDisplayFilters(i)).length}finally{box.checked=true}
 }
 
-// ---- Editor Properties: Waits for / Then, with ✕ and + Comes after… ----
+// ---- Editor Properties: Before this / After this (was Waits for / Then, with ✕ and + Comes after… ----
 function orderPropertiesEditor(item){
  if(!item||item.heading)return null;
  const after=orderAfterItems(item),before=orderBeforeItems(item);
  if(item.type!=='Todo'&&!after.length&&!before.length)return null;
  const box=document.createElement('div');box.className='bvArrowList orderList';
+ // Nothing set yet: one link instead of two empty lists.
+ if(!after.length&&!before.length){
+   if(item.archived)return null;
+   box.classList.add('orderNone');box.innerHTML='<button type="button" class="link small" data-order-new aria-haspopup="menu" data-tip="What comes before or after this Task">+ Order</button>';
+   const b=box.firstChild;b.onclick=()=>{const r=b.getBoundingClientRect();DailyPlanner.popup(r.left,r.bottom+4,orderMenuActions(item),b)};
+   return box;
+ }
+ // The word above, its Todos below it over the full width.
  const row=(label,other,from,to)=>{
-   const waiting=label==='Waits for'&&orderOpen(other)&&orderOpen(item);
-   return `<div class="bvArrowRow${waiting?' orderOpenRow':''}"><span class="bvArrowWord">${label}</span><button type="button" class="bvArrowItem" data-open-item="${esc(other.id)}">${itemMarker(other,{passive:true})}<span>${esc(other.title||'(untitled)')}</span></button><button type="button" class="bvArrowRemove" data-unlink="${esc(from+'\u0001'+to)}" aria-label="Remove this order" title="Remove this order">✕</button></div>`;
+   const waiting=label==='Before this'&&orderOpen(other)&&orderOpen(item);
+   return `<div class="bvArrowRow${waiting?' orderOpenRow':''}" data-order-word="${label}"><button type="button" class="bvArrowItem" data-open-item="${esc(other.id)}" data-tip="${esc(orderChipTitle(other))}">${itemMarker(other,{passive:true})}<span>${esc(other.title||'(untitled)')}</span></button><button type="button" class="bvArrowRemove" data-unlink="${esc(from+'\u0001'+to)}" aria-label="Remove this order" title="Remove this order">✕</button></div>`;
  };
- const word=(list,first,rest)=>list.map((o,n)=>[n?rest:first,o]);
- box.innerHTML=word(after,'Waits for','and').map(([w,o])=>row(w==='and'?'Waits for':w,o,o.id,item.id)).join('')+word(before,'Then','Then').map(([w,o])=>row(w,o,item.id,o.id)).join('')
-   +`<div class="orderAdd"><button type="button" class="link small" data-order-add="after">+ Comes after…</button><button type="button" class="link small" data-order-add="before">+ Comes before…</button></div>`;
+ const group=(label,side,rows,add)=>`<div class="orderBlock" data-order-group="${side}"><div class="orderWord">${label}</div>${rows}<button type="button" class="link small" data-order-add="${side}" aria-label="${side==='after'?'Add a Task before this':'Add a Task after this'}">${add}</button></div>`;
+ box.innerHTML=group('Before this','after',after.map(o=>row('Before this',o,o.id,item.id)).join(''),'+ Add')
+   +group('After this','before',before.map(o=>row('After this',o,item.id,o.id)).join(''),'+ Add');
  box.onclick=e=>{
    const open=e.target.closest('[data-open-item]');if(open){openSelectedInFullEditor(open.dataset.openItem);return}
    const un=e.target.closest('[data-unlink]');if(un){const [a,b]=un.dataset.unlink.split('\u0001');orderUnlink(a,b);return}
@@ -210,17 +222,17 @@ function orderPropertiesEditor(item){
  return box;
 }
 
-// ---- Item menu: Comes after… / Comes before… / Remove order ▸ ----
+// ---- Item menu: What comes before this… / after this… / Remove order ▸ ----
 function orderMenuActions(item){
  if(!item||item.archived||item.heading||item.type!=='Todo')return [];
- const out=[['Comes after…',()=>chooseOrder(item.id,true),{hint:shortcutText('Mod+Alt+A')}],['Comes before…',()=>chooseOrder(item.id,false)]];
- const links=[...orderAfterItems(item).map(o=>['After “'+orderChipTitle(o)+'”',()=>orderUnlink(o.id,item.id)]),...orderBeforeItems(item).map(o=>['Before “'+orderChipTitle(o)+'”',()=>orderUnlink(item.id,o.id)])];
+ const out=[['What comes before this…',()=>chooseOrder(item.id,true),{hint:shortcutText('Mod+Alt+A')}],['What comes after this…',()=>chooseOrder(item.id,false)]];
+ const links=[...orderAfterItems(item).map(o=>['Before this: “'+orderChipTitle(o)+'”',()=>orderUnlink(o.id,item.id)]),...orderBeforeItems(item).map(o=>['After this: “'+orderChipTitle(o)+'”',()=>orderUnlink(item.id,o.id)])];
  if(links.length)out.push(['Remove order',links]);
  return out;
 }
 
-// Marking a Todo done while it still waits: done anyway, with a word about it.
+// Marking a Todo done while it still waits: done anyway, with a word about it (in the message with Undo).
 function orderDoneWarning(item){
- const waits=orderWaitsFor(item);if(!waits.length)return;
- setTimeout(()=>toast('Done, though it waited for “'+orderChipTitle(waits[0])+'”'+(waits.length>1?' and '+(waits.length-1)+' more':'')+', which isn’t done.'),0);
+ const waits=orderWaitsFor(item);if(!waits.length)return '';
+ return 'Done, though it waited for “'+orderChipTitle(waits[0])+'”'+(waits.length>1?' and '+(waits.length-1)+' more':'')+', which isn’t done';
 }

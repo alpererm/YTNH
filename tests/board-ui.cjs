@@ -607,7 +607,7 @@ async function main() {
     assert(ms < (process.env.CI ? 600 : 250), ms + " ms"); // CI machines are about twice as slow
   });
 
-  await test('cards inside cards: drop into a card, open it, todos and progress, path, copy with Alt, move out', async () => {
+  await test('cards inside cards: drop into a card, open it, tasks and progress, path, copy with Alt, move out', async () => {
     await js(`const doc = M.blank(); const st = doc.properties[1];
       for (const t of ['Project', 'Task B', 'Task C']) M.addCard(doc, { title: t, [st.id]: 'todo' });
       boardApp.showBoard({ doc, name: 'Nest', tutorial: false }); return true;`);
@@ -636,7 +636,7 @@ async function main() {
     await click(`document.querySelector('.segstrip [data-seg=values]')`);
     await js(`const k = document.querySelector('#paneBody select[aria-label=Kind]'); k.value = 'todo'; k.dispatchEvent(new Event('change', { bubbles: true })); return true;`);
     await sleep(200);
-    assert(await js(`return M.card(boardApp.doc, ${JSON.stringify(B)}).kind === 'todo' && !!${cardSel(B)}.querySelector('.todo-mark');`), 'B is a todo with a tick box');
+    assert(await js(`return M.card(boardApp.doc, ${JSON.stringify(B)}).kind === 'todo' && !!${cardSel(B)}.querySelector('.todo-mark');`), 'B is a task with a tick box');
     await click(`${cardSel(B)}.querySelector('.todo-mark')`);
     assert(await js(`return BoardTodo.statusOf(M.card(boardApp.doc, ${JSON.stringify(B)})) === 'Done';`), 'ticked done');
     // A weekly repeat from the Card tab: one card, its Scheduled date is the next occurrence.
@@ -668,7 +668,7 @@ async function main() {
     assert(await js(`return M.card(boardApp.doc, ${JSON.stringify(B)}).parent === ${JSON.stringify(P)};`), 'undo puts B back');
   });
 
-  await test('todos: YTNH icons bottom left, done effect, hide inactive after a moment, sound option, Assigned', async () => {
+  await test('tasks: YTNH icons bottom left, done effect, hide inactive after a moment, sound option, Assigned', async () => {
     await js(`const doc = M.blank(); const T = BoardTodo;
       const a = M.addCard(doc, { title: 'Pay bills' }), b = M.addCard(doc, { title: 'Gym' }), n = M.addCard(doc, { title: 'Idea' });
       T.setKind(doc, [a.id, b.id], 'todo');
@@ -679,8 +679,8 @@ async function main() {
     await sleep(500);
     const icons = await js(`return [...document.querySelectorAll('.card[data-id="' + A + '"] .todo-icons .ti')].map(e => e.className);`);
     assert(icons.join() === 'ti calendar,ti flag late', 'scheduled and late due icons: ' + icons);
-    assert(await js(`return [...document.querySelectorAll('.todo-icons .ti')].some(e => e.className === 'ti repeat');`), 'the repeating todo shows the repeat icon');
-    assert(await js(`return !document.querySelector('.card[data-id="' + N + '"] .todo-icons');`), 'a note has no todo icons');
+    assert(await js(`return [...document.querySelectorAll('.todo-icons .ti')].some(e => e.className === 'ti repeat');`), 'the repeating task shows the repeat icon');
+    assert(await js(`return !document.querySelector('.card[data-id="' + N + '"] .todo-icons');`), 'a note has no task icons');
     // Ticking it done: it stays (ticked, struck through) for a moment, then "Hide inactive" hides it.
     await click(`document.querySelector('.card[data-id="' + A + '"] .todo-mark')`);
     assert(await js(`const el = document.querySelector('.card[data-id="' + A + '"]'); return !!el && el.classList.contains('is-done');`), 'still shown, done');
@@ -694,9 +694,9 @@ async function main() {
     // The sound is in Settings → General (off by default); ≡ no longer lists it, the command bar does.
     assert(await js(`return localStorage.getItem('board.doneSound') !== 'on';`), 'off by default');
     await js(`settingsDialog('general'); return true;`); await sleep(200);
-    await click(`document.querySelector('dialog input[aria-label="Sound when a todo is done"]')`);
+    await click(`document.querySelector('dialog input[aria-label="Sound when a task is done"]')`);
     assert(await js(`return localStorage.getItem('board.doneSound') === 'on';`), 'turned on in Settings');
-    await click(`document.querySelector('dialog input[aria-label="Sound when a todo is done"]')`);
+    await click(`document.querySelector('dialog input[aria-label="Sound when a task is done"]')`);
     await js(`document.querySelector('dialog').close(); return true;`);
     // The tidy ≡ menu: Import › and Export › hold the old items; theme, sound, tutorial and sample board left it.
     await click(`document.getElementById('menuBtn')`);
@@ -709,7 +709,7 @@ async function main() {
     await menu('Recent files');
     assert(await js(`return [...document.querySelectorAll('#menu button')].pop().textContent.startsWith('Recovery copies');`), 'Recovery copies at the bottom of Recent files');
     await js(`closeMenu(); return true;`);
-    assert(await js(`const l = appMenuItems(undefined, true).map(x => x.label); return ['Export CSV', 'Import CSV…', 'Dark theme', 'Sound when a todo is done', 'New sample board', 'Open the tutorial'].every(x => l.some(y => String(y).startsWith(x)));`), 'the command bar keeps them');
+    assert(await js(`const l = appMenuItems(undefined, true).map(x => x.label); return ['Export CSV', 'Import CSV…', 'Dark theme', 'Sound when a task is done', 'New sample board', 'Open the tutorial'].every(x => l.some(y => String(y).startsWith(x)));`), 'the command bar keeps them');
     // Assigned is shown for notes too.
     await click(`document.querySelector('.card[data-id="' + N + '"]')`);
     assert(await js(`return [...document.querySelectorAll('.editor .field .name')].some(e => e.textContent === 'Assigned') && ![...document.querySelectorAll('.editor .field .name')].some(e => e.textContent === 'Due');`), 'a note shows Assigned but not Due');
@@ -759,7 +759,7 @@ async function main() {
     assert(await js(`return !document.querySelector('.kbar');`), 'Esc closes it');
   });
 
-  await test('to-do lines in notes become todo cards: Cmd+Shift+Enter, the dialog, the calendar after due, ticks both ways, Linked from', async () => {
+  await test('to-do lines in notes become task cards: Cmd+Shift+Enter, the dialog, the calendar after due, ticks both ways, Linked from', async () => {
     const MOD = process.platform === 'darwin' ? 4 : 2;
     await js(`const doc = BoardModel.sample(), t = doc.properties[0].id;
       const m = M.addCard(doc, { [t]: 'Meeting 16 Dec' }); m.notes = 'Actions\\n- [ ] Order gaskets @Can due 20/12/2026\\n- [ ] Check flange';
@@ -871,7 +871,7 @@ async function main() {
   await test('rich notes editor (beta): same text back, typing lists and to-dos, Backspace, undo, paste, Markdown view', async () => {
     // Round trip: every line comes back exactly; written anew, every line still reads the same.
     const bad = await js(`const samples = ['# Heading\\n## Sub ##\\n### Small', '- one\\n* two\\n+ three\\n  - nested\\n\\t- tab', '1. first\\n2) second\\n  1. nested',
-      '[ ] todo\\n[x] done\\n- [ ] dash todo\\n  [X] nested', '**bold** *it* _it2_ ~~gone~~ ***both*** **bold *nested* bold**', 'a*b \\\\* literal \\\\_ snake_case ~tilde~',
+      '[ ] task\\n[x] done\\n- [ ] dash task\\n  [X] nested', '**bold** *it* _it2_ ~~gone~~ ***both*** **bold *nested* bold**', 'a*b \\\\* literal \\\\_ snake_case ~tilde~',
       'link [[Some card]] and [[Parent › Child]] https://example.com/a_b*c?x=1', '---\\n***\\n- - -', '\\\\- not a list\\n1\\\\. not a number\\n\\\\# not heading\\n\\\\[ ] not task',
       '   leading\\ntrailing   \\n\\n\\nblank', '** not bold ** and * not italic *', '- [ ] [[Linked card]] @Can due 20/12', '', 'Çalışma **öğe**'];
       const strip = t => BoardNotes.parse(t).map(l => [l.kind === 'blank' ? 'p' : l.kind, l.level, !!l.checked, l.hl || 0, JSON.stringify(l.spans.map(x => [x.t, !!x.b, !!x.i, !!x.s, x.card || '', x.href || '']))].join('|'));
@@ -903,7 +903,7 @@ async function main() {
     const val = () => js(`return BoardRich.serialize(document.querySelector('#paneBody .rt'));`);
     // (Enter on an empty item: one level out, then the end of the list.)
     assert(await val() === 'Plan\n- one\n  - two **b**\n[ ] task\n---\nend', JSON.stringify(await val()));
-    assert(await js(`return document.querySelector('#paneBody .md-make-all').textContent;`) === '→ Todos (1)', 'the to-do count follows typing');
+    assert(await js(`return document.querySelector('#paneBody .md-make-all').textContent;`) === '→ Tasks (1)', 'the to-do count follows typing');
     // Backspace at the start: the separator above goes; undo brings it back.
     await key('Home'); await key('Backspace');
     assert(await val() === 'Plan\n- one\n  - two **b**\n[ ] task\nend', JSON.stringify(await val()));
@@ -1076,7 +1076,7 @@ async function main() {
     await js(`localStorage.setItem('board.richNotes', 'off'); setPaneTab('selected'); return true;`);
   });
 
-  await test('notes toolbar: one line (→ Todos, then Aa and outline on the right); the formatting menu with groups, a tooltip with the key, headings by level; Esc closes it', async () => {
+  await test('notes toolbar: one line (→ Tasks, then Aa and outline on the right); the formatting menu with groups, a tooltip with the key, headings by level; Esc closes it', async () => {
     await js(`localStorage.setItem('board.richNotes', 'on');
       const doc = BoardModel.sample(), title = doc.properties[0].id, c = doc.cards.find(x => x.values[title] === 'Review copy');
       c.notes = '# Plan\\nIntro\\n- [ ] Check stock';
@@ -1458,7 +1458,7 @@ async function main() {
 
   await test('Tasks: Group by Outline nests tasks under the cards above them; ▸ sub-task chip; ⧗ after / → next and Ready to start (ordered arrows); ⇄ links', async () => {
     await js(`const doc = M.blank(), T = BoardTodo, ti = doc.properties[0].id;
-      const add = (t, parent, todo = true) => { const c = M.addCard(doc, { [ti]: t }); c.parent = parent || null; if (todo) T.setKind(doc, [c.id], 'todo'); return c; };
+      const add = (t, parent, task = true) => { const c = M.addCard(doc, { [ti]: t }); c.parent = parent || null; if (task) T.setKind(doc, [c.id], 'todo'); return c; };
       const p = add('Tank 4', null, false); T.setKind(doc, [p.id], 'project');
       const box = add('Engineering', p.id, false), top = add('RFQ out', box.id), s1 = add('Spec sheet', top.id), s2 = add('Send pack', top.id), award = add('Award order', p.id), dn = add('Datasheet', p.id, false);
       T.setStatus(doc, s1.id, 'Done');
@@ -1610,19 +1610,19 @@ async function main() {
     await js(`localStorage.setItem('board.richNotes', 'off'); setPaneTab('selected'); return true;`);
   });
 
-  await test('Settings → General → New cards are: Todo makes new cards todos; Note (the default) leaves them notes', async () => {
+  await test('Settings → General → New cards are: Task makes new cards tasks; Note (the default) leaves them notes', async () => {
     await js(`localStorage.removeItem('board.newCardKind'); boardApp.showBoard({ doc: BoardModel.sample(), name: 'Sample board', tutorial: false }); return true;`);
     await sleep(300);
     await js(`settingsDialog('general'); return true;`);
     await sleep(300);
     const row = `[...document.querySelectorAll('.sd-row')].find(r => r.textContent.startsWith('New cards are'))`;
     assert(await js(`return ${row}.querySelector('.on').textContent === 'Note';`), 'Note at first');
-    await click(`[...${row}.querySelectorAll('button')].find(b => b.textContent === 'Todo')`);
-    assert(await js(`return localStorage.getItem('board.newCardKind') === 'todo' && ${row}.querySelector('.on').textContent === 'Todo';`), 'Todo chosen');
+    await click(`[...${row}.querySelectorAll('button')].find(b => b.textContent === 'Task')`);
+    assert(await js(`return localStorage.getItem('board.newCardKind') === 'todo' && ${row}.querySelector('.on').textContent === 'Task';`), 'Task chosen');
     await key('Escape');
     await js(`addCard(); return true;`);
     await sleep(200);
-    assert(await js(`const c = boardApp.doc.cards.at(-1); return c.kind === 'todo' && c.values['todo-status'] === 'Todo';`), 'a new todo');
+    assert(await js(`const c = boardApp.doc.cards.at(-1); return c.kind === 'todo' && c.values['todo-status'] === 'Todo';`), 'a new task');
     await js(`localStorage.setItem('board.newCardKind', 'note'); addCard(); return true;`);
     await sleep(200);
     assert(await js(`return !boardApp.doc.cards.at(-1).kind;`), 'a new note');

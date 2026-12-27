@@ -210,7 +210,7 @@ body[data-theme="light"] #editorSidebar .documentHeading button.current{color:va
 :root body #calendarBody .targetBar.continues-out{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
 /* Anchor the header marker to the pane and both dividers to the layout row. */
 :root body #layout>.mainpanel{position:relative}
-:root body #editor{position:relative;--sidebar-width:240px;--editor-gutter:10px}
+:root body #editor{position:relative;--sidebar-width:288px;--editor-gutter:10px}
 :root body #editorSidebar{
  position:absolute;inset-block:calc(var(--divider-inset) - 1px);inset-inline-end:12px;
  width:var(--sidebar-width);border:0;border-inline-start:1px solid var(--workspace-grid);border-radius:0;
@@ -235,8 +235,8 @@ body[data-theme="light"] #editorSidebar .documentHeading button.current{color:va
 @container editorPane (max-width:650px){
  #editorWorkspace{--sidebar-drawer:1}
  :root body #editorWorkspace:not(.sidebar-hidden)::after{display:none}
- :root body #layout #editorSidebar{width:min(240px,40%);inset-inline-end:12px;z-index:14}
- :root body #layout #editor:has(#editorWorkspace:not(.sidebar-hidden)) .editmeta{width:calc(100% - min(240px,calc(40cqi + 10px)) - var(--editor-gutter))}
+ :root body #layout #editorSidebar{width:min(var(--sidebar-width),40%);inset-inline-end:12px;z-index:14}
+ :root body #layout #editor:has(#editorWorkspace:not(.sidebar-hidden)) .editmeta{width:calc(100% - min(var(--sidebar-width),calc(40cqi + 10px)) - var(--editor-gutter))}
 }
 @container editorPane (max-width:440px){
  :root body #editor:has(#editorWorkspace:not(.sidebar-hidden)) .editmeta{grid-auto-flow:row;grid-template-columns:auto repeat(4,minmax(0,1fr));grid-template-rows:auto auto;justify-items:start}

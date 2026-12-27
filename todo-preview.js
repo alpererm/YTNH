@@ -10,7 +10,7 @@ function markPreviewHTML({marker='',title='',summary=[],warn=[],label='',key=''}
 function makeMarkPreview(){const el=document.createElement('div');el.className='markPreview';el.setAttribute('role','status');el.setAttribute('aria-live','polite');return el}
 // A stand-in item for the status box of something not made yet.
 function previewMarker(type='Todo',status='Todo',kind=''){
- const fake={id:'',type,status,title:''};if(kind==='Milestone')fake.milestone={targetWeek:isoWeekKey(today())};if(kind==='Target'){const m=today().slice(0,7);fake.target={startMonth:m,endMonth:m}}
+ const fake={id:'',type,status,title:''};if(kind==='Milestone')fake.milestone={targetWeek:isoWeekKey(today())};if(kind==='Project'){const m=today().slice(0,7);fake.target={startMonth:m,endMonth:m}}
  return itemMarker(fake,{passive:true});
 }
 // The plan's preview for a typed title (Quick Open, Planner, board): parse it and say what it will do.
@@ -18,7 +18,7 @@ function planPreview(text,type='Todo',chosen=null,{label='',key='',status='Todo'
  const plan=parseCaptureTitle(text,type,chosen);plan.status=status;
  const summary=[...captureSummary(plan),...extra];
  const title=plan.tags.length?plan.title.replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim():plan.title;
- return {plan,html:markPreviewHTML({marker:previewMarker(type,status),title,summary,warn:plan.warn,label:label||'New '+type,key})};
+ return {plan,html:markPreviewHTML({marker:previewMarker(type,status),title,summary,warn:plan.warn,label:label||'New '+typeLabel(type),key})};
 }
 
 // ---- Titles typed in the Outline or the editor ----
@@ -57,7 +57,7 @@ function updateTitlePreview(el){
  summary.push(...typed);
  const title=String(item.id?applyTypedTitleMarksPreview(el.value,item):el.value).replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/gu,'').replace(/\s+/g,' ').trim();
  const pv=titlePreview;titlePreviewField=el;
- pv.innerHTML=markPreviewHTML({marker:itemMarker(item,{passive:true}),title,summary,warn,label:fresh?'New '+(item.type==='Todo'?orderKindOf(item):'Note'):'Changes',key:'↵'});
+ pv.innerHTML=markPreviewHTML({marker:itemMarker(item,{passive:true}),title,summary,warn,label:fresh?'New '+(item.type==='Todo'?typeLabel(orderKindOf(item)):'Note'):'Changes',key:'↵'});
  // Hidden while a list at the cursor is open for this field; it comes back when the list closes.
  if(caretPopover?.input===el){pv.classList.add('hidden');return}
  pv.classList.remove('hidden');const r=el.getBoundingClientRect(),h=pv.offsetHeight;

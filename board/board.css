@@ -97,6 +97,16 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 .rowhead.today { box-shadow: inset 3px 0 0 var(--accent); }
 .colhead.empty-key, .rowhead.empty-key { color: var(--muted); font-style: italic; font-weight: 400; }
 .colhead .lbl, .rowhead .lbl { max-width: 100%; }
+.colhead .colcount { color: var(--muted); font-weight: 400; white-space: nowrap; flex: none; }
+.colhead .foldbtn { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 11px; letter-spacing: -1px; padding: 4px 6px; border-radius: 5px; flex: none; }
+.colhead .foldbtn:hover { background: var(--hover, rgba(127,127,127,.16)); color: var(--ink); }
+.foldcol { position: absolute; z-index: 1; display: flex; align-items: flex-start; justify-content: center; padding: 12px 0; margin: 0; border: var(--gw, 1px) var(--gs, solid) var(--gc, var(--grid)); border-radius: 0; background: var(--head); color: var(--muted); font: inherit; font-size: var(--fs-head, 13px); cursor: pointer; }
+.foldcol span { writing-mode: vertical-rl; white-space: nowrap; position: sticky; top: 8px; }
+.foldcol.foldrow { min-height: 0; justify-content: flex-start; align-items: center; padding: 0 10px; }
+.foldcol.foldrow span { writing-mode: horizontal-tb; left: 10px; top: auto; }
+.rowhead .foldbtn { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 11px; letter-spacing: -1px; padding: 4px 6px; border-radius: 5px; flex: none; rotate: 90deg; }
+.rowhead .foldbtn:hover { background: var(--hover, rgba(127,127,127,.16)); color: var(--ink); }
+.foldcol:hover, .foldcol:focus-visible, .foldcol.drop { color: var(--ink); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
 .total { font-size: var(--fs-total, 11px); font-weight: 400; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .count { font-size: 10px; color: var(--muted); font-weight: 400; }
 .head-drop { position: absolute; background: var(--accent); z-index: 5; }
@@ -416,6 +426,7 @@ dialog .form label.checkline input { margin-top: 2px; }
 .card .field.late .v { color: var(--danger); font-weight: 600; }
 .card.colored .field.late .v { color: #a02828; }
 .card .late-badge { position: absolute; right: 6px; bottom: 5px; font-size: 10px; font-weight: 700; line-height: 15px; padding: 0 5px; border-radius: 5px; background: var(--danger); color: #fff; }
+:root[data-theme=dark] :is(.card .late-badge, .card .calc.crit, .limit.over, .nav-late) { color: #202123; }
 .card:has(.calc) .late-badge { bottom: 22px; }
 .arrow-line.against { stroke-width: 2.6; }
 /* An image shown large */

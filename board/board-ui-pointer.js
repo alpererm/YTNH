@@ -471,6 +471,7 @@
     const box = grow ? layout.boxes.get(grow.box) : L.boxAt(layout, p.x, p.y);
     if (!box) { renderBoard(); return; }
     dropCards(d.ids, box, p.x - d.start.x, p.y - d.start.y, d.grab, d.col, d.row, d.pieces, e.ctrlKey || e.metaKey, grow);
+    cardMoved?.();
   }
 
   // Moves an index span by d steps along an axis, keeping its length and staying inside the axis.
@@ -1011,11 +1012,11 @@
   function editorShortcutGroups() {
     const m = k => modKey(k);
     return [
-      ['Writing', [[m('B'), 'Bold'], [m('I'), 'Italic'], [m('U'), 'Underline'], ['Enter', 'Next item of a list (on an empty item: end the list)'], ['Tab / Shift+Tab', 'Indent / outdent a list item'], ['Shift+Enter', 'New line in a title'], [m('Enter'), 'Keep the notes (as clicking outside does)'], [(isMac ? '⇧⌘' : 'Ctrl+Shift+') + 'Enter', 'Make a todo card of the to-do line the caret is on']]],
-      ['In the formatted editor', [[(isMac ? '⇧⌘' : 'Ctrl+Shift+') + 'O or ☰', 'Outline: go to a heading (↑ ↓, Enter); drag one in it to move its part'], ['/ at the start of a line', 'Turn the line into a heading, list, checklist, quote, divider or card link; type to filter ("todo" finds Checklist), ↑ ↓ and Enter or Tab'], ['Select text', 'A bar: bold, italic, struck, link, → todo'], ['Paste a web address over text', 'Links that text'], ['Paste a card’s title, then Tab', 'Makes it a link to the card'], [m('.'), 'Fold or show the lines under a heading or list item'], ['⋮⋮ beside a line', 'Drag the line (and the lines under it)'], [m('click') , 'Follow a link']]],
+      ['Writing', [[m('B'), 'Bold'], [m('I'), 'Italic'], [m('U'), 'Underline'], ['Enter', 'Next item of a list (on an empty item: end the list)'], ['Tab / Shift+Tab', 'Indent / outdent a list item'], ['Shift+Enter', 'New line in a title'], [m('Enter'), 'Keep the notes (as clicking outside does)'], [(isMac ? '⇧⌘' : 'Ctrl+Shift+') + 'Enter', 'Make a task card of the to-do line the caret is on']]],
+      ['In the formatted editor', [[(isMac ? '⇧⌘' : 'Ctrl+Shift+') + 'O or ☰', 'Outline: go to a heading (↑ ↓, Enter); drag one in it to move its part'], ['/ at the start of a line', 'Turn the line into a heading, list, checklist, quote, divider or card link; type to filter ("todo" finds Checklist), ↑ ↓ and Enter or Tab'], ['Select text', 'A bar: bold, italic, struck, link, → task'], ['Paste a web address over text', 'Links that text'], ['Paste a card’s title, then Tab', 'Makes it a link to the card'], [m('.'), 'Fold or show the lines under a heading or list item'], ['⋮⋮ beside a line', 'Drag the line (and the lines under it)'], [m('click') , 'Follow a link']]],
       ['Lists while typing', [['[[', 'Cards and boards to link to'], ['@', 'Names to assign a to-do line to'], ['due / sch, then wait', 'A calendar for the due or scheduled date'], ['↑ ↓', 'Choose'], ['Enter or Tab', 'Put it in'], ['→ / ←', 'Look inside a board / back (in the [[ list)'], ['Esc', 'Close the list'], ['Space', 'Close the calendar and keep typing']]],
       ['Formatting marks', [['**bold**', 'Bold'], ['*italic*', 'Italic'], ['~~struck~~', 'Struck through'], ['==highlight==', 'Highlighted'], ['<u>underline</u>', 'Underlined'], ['> quote', 'A quote'], ['# · ## · ###', 'Heading, subheading, small heading'], ['- item', 'Bullet list'], ['1. item', 'Numbered list'], ['[ ] item · [x] item', 'To do · done'], ['---', 'Separator line'], ['[[Card]] · [[Parent › Card]]', 'Link to a card or board'], ['[text](https://…)', 'A web link showing “text”'], ['\\*  \\=  \\<', 'Shows the character as it is'], ['Two spaces or Tab before an item', 'Indent it']]],
-      ['On a to-do line', [['@Name', 'Assigned'], ['due 20/12', 'Due date (also: today, tomorrow, friday, 20 Dec)'], ['sch 18/12, 19/12', 'Scheduled dates'], ['→ todo (on the line)', 'Make it a todo card; → Todos (N) above the notes makes all of them']]]
+      ['On a to-do line', [['@Name', 'Assigned'], ['due 20/12', 'Due date (also: today, tomorrow, friday, 20 Dec)'], ['sch 18/12, 19/12', 'Scheduled dates'], ['→ task (on the line)', 'Make it a task card; → Tasks (N) above the notes makes all of them']]]
     ];
   }
   const shortcutTables = groups => h('div', { class: 'shortcuts' }, groups.map(([name, rows]) => h('section', {}, h('h3', {}, name),

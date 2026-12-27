@@ -19,7 +19,7 @@ const {webkit,chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const ids=await page.evaluate(()=>ids);
   // The tabs are words, all in the same style (the Boards app's): Files sits third.
   const tabs=await page.evaluate(()=>[...document.querySelectorAll('[data-sidebar-tab]')].map(b=>{const c=getComputedStyle(b);return [b.dataset.sidebarTab,b.textContent.trim(),c.fontSize,c.borderBottomWidth,c.paddingBottom,!!b.querySelector('svg')]}));
-  assert.deepEqual(tabs.map(t=>t.slice(0,2)),[['properties','Properties'],['headings','Contents'],['files','Files'],['details','Details']]);
+  assert.deepEqual(tabs.map(t=>t.slice(0,2)),[['properties','Properties'],['headings','Headings'],['files','Files']]);
   for(const t of tabs)assert.deepEqual(t.slice(2),tabs[0].slice(2),'same style: '+t[0]);
   assert.equal(tabs[0][5],false,'words, no icons');
   // One card per picture, linked file and attached file (not web links), each with its own icon from the Formatting menu.

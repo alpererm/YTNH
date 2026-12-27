@@ -10,10 +10,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.evaluate(()=>{
    autosaveEnabled=false;installDatabase(createEmptyDatabase());
    const at=(d,h=10)=>new Date(2026,10,d,h).toISOString();
-   const scheduled=createItem(db,'Todo');scheduled.title='Scheduled todo';scheduled.scheduledDates=['2026-11-10'];
+   const scheduled=createItem(db,'Todo');scheduled.title='Scheduled task';scheduled.scheduledDates=['2026-11-10'];
    const note=createItem(db,'Note');note.title='Written Tuesday';note.createdAt=at(10);note.updatedAt=at(12);
    const both=createItem(db,'Note');both.title='Scheduled note';both.createdAt=at(10);both.updatedAt=at(10);both.scheduledDates=['2026-11-10'];
-   const todo=createItem(db,'Todo');todo.title='Unscheduled todo';todo.createdAt=at(10);todo.updatedAt=at(10);
+   const todo=createItem(db,'Todo');todo.title='Unscheduled task';todo.createdAt=at(10);todo.updatedAt=at(10);
    const old=createItem(db,'Note');old.title='Archived note';old.createdAt=at(10);old.updatedAt=at(10);old.archived=true;
    window.ids={scheduled:scheduled.id,note:note.id,both:both.id,todo:todo.id};
    weekAnchor=new Date(2026,10,10,12);calendarCursorDate='2026-11-10';render();showCalendar();renderCalendar();
@@ -22,16 +22,16 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const set=mode=>page.evaluate(m=>setCalendarNoteDates(m),mode);
 
  // Off by default: only scheduled items.
- assert.deepEqual(await day('2026-11-10'),['Scheduled todo','Scheduled note']);
+ assert.deepEqual(await day('2026-11-10'),['Scheduled task','Scheduled note']);
  // Created: Notes only (not Todos, not archived, not twice on a day they're scheduled), muted, after scheduled ones.
  await set('created');
- assert.deepEqual(await day('2026-11-10'),['Scheduled todo','Scheduled note','~Written Tuesday']);
+ assert.deepEqual(await day('2026-11-10'),['Scheduled task','Scheduled note','~Written Tuesday']);
  assert.equal(await page.evaluate(()=>db.settings.calendarNoteDates),'created','saved with the library');
  assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#calendarBody .chip.datedNote')).boxShadow),'none','no border around them');
  assert.match(await page.locator('#mainSub').textContent(),/Notes by created date/);
  // Modified uses the last change.
  await set('modified');
- assert.deepEqual(await day('2026-11-10'),['Scheduled todo','Scheduled note']);
+ assert.deepEqual(await day('2026-11-10'),['Scheduled task','Scheduled note']);
  assert.deepEqual(await day('2026-11-12'),['~Written Tuesday']);
  // The control in More filters and the Settings choice follow the setting.
  assert.equal(await page.locator('#calendarNoteDates').inputValue(),'modified');
@@ -75,7 +75,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.evaluate(()=>clearOutlineDayFilter());
  // Off again: the Notes disappear and the setting is removed.
  await set('');
- assert.deepEqual(await day('2026-11-10'),['Scheduled todo','Scheduled note']);
+ assert.deepEqual(await day('2026-11-10'),['Scheduled task','Scheduled note']);
  assert.equal(await page.evaluate(()=>'calendarNoteDates' in db.settings),false);
  assert.deepEqual(errors,[]);
  console.log('calendar note dates: ok');

@@ -25,11 +25,11 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // Editor: no path; the tools, the divider, the four views (Editor shaded) and the side panel button.
  assert.equal(await page.locator('#editorHead nav, #editorPath').count(),0,'no breadcrumbs');
  const order=await ev(()=>[...$('editorHead').querySelectorAll('button,details>summary')].filter(b=>!b.closest('.formatCommands')).map(b=>b.id||b.parentElement.id));
- assert.deepEqual(order.filter(Boolean),['editorBack','documentFindButton','formatMenu','editorFocusToggle','editorHeadCalendar','editorHeadTargets','editorHeadBoard','sidebarToggle']);
+ assert.deepEqual(order.filter(Boolean),['editorBack','documentFindButton','formatMenu','editorFocusToggle','editorHeadCalendar','editorHeadTargets','editorHeadBoard','editorPlannerToggle','sidebarToggle']);
  assert.equal(await page.locator('#editorHead .viewSeg>button').count(),3,'the overviews in one control');
  assert.equal(await page.locator('#editorHead .viewSeg>button.primary').count(),0,'none raised in the editor');
  assert.equal(await page.locator('#editorBack').innerText().then(t=>t.replace(/\s+/g,' ').trim()),'‹ Calendar Esc','back to the Calendar');
- const ed={focus:await box('editorFocusToggle'),calendar:await box('editorHeadCalendar'),board:await box('editorHeadBoard'),side:await box('sidebarToggle')};
+ const ed={focus:await box('editorFocusToggle'),calendar:await box('editorHeadCalendar'),board:await box('editorHeadBoard'),side:await box('sidebarToggle'),clock:await box('editorPlannerToggle')};
  // The active-view line is in the top row, not on the title.
  assert.equal(await ev(()=>getComputedStyle($('editor').querySelector('.editmeta'),'::after').display),'none');
  // Calendar from the editor's row; the same spots as in the editor.
@@ -40,7 +40,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await page.locator('#calendarControls .viewSeg>button').evaluateAll(b=>b.map(x=>x.id+(x.classList.contains('primary')?'*':''))),['weekMode*','yearsMode','boardMode']);
  assert.deepEqual(await box('weekMode'),ed.calendar,'Calendar button');
  assert.deepEqual(await box('boardMode'),ed.board,'Board button');
- assert.deepEqual(await box('plannerToggle'),ed.side,'side panel button');
+ assert.deepEqual(await box('itemPanelToggle'),ed.side,'panel button');
+ assert.deepEqual(await box('plannerToggle'),ed.clock,'Daily Planner button');
  assert.equal(await page.locator('#boardFocusToggle').isVisible(),false,'no board Focus Mode in the Calendar');
 
  // Board: its Focus Mode button is where the editor's is, with the editor's look (no ring), and it works.
@@ -50,9 +51,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // Measured with the side panels closed (open, the top row ends at the panel, in the editor too).
  if(await ev(()=>boardPanelShown()))await ev(()=>setBoardPanel(false));
  assert.deepEqual(await box('boardFocusToggle'),ed.focus,'board Focus Mode at the editor Focus Mode spot');
- await page.mouse.move(5,5);
+ await page.mouse.move(5,5);await page.waitForTimeout(300);
  const look=id=>page.locator('#'+id).evaluate(e=>{const c=getComputedStyle(e);return [c.width,c.height,c.borderTopWidth,c.borderRadius,c.color]});
- assert.deepEqual(await look('boardFocusToggle'),await look('plannerToggle'),'looks like the other plain icon buttons');
+ assert.deepEqual(await look('boardFocusToggle'),await look('itemPanelToggle'),'looks like the other plain icon buttons');
  assert.equal(await page.locator('#boardFocusToggle').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
  assert.equal(await look('boardFocusToggle').then(l=>l[2]),'0px','no ring');
  assert.equal(await page.locator('#boardFocusToggle svg').innerHTML(),await ev(()=>{const d=document.createElement('div');d.innerHTML=sidebarIcons.focus;return d.querySelector('svg').innerHTML}),'the editor Focus Mode icon');

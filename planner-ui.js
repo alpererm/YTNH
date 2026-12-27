@@ -125,7 +125,7 @@ const DailyPlanner = (() => {
     if(ds!==date){offsets.set(date,scroll.scrollTop);date=ds;expanded.clear();selectedSlot=null;selectedKey=null}
     if(pinnedDate&&sync&&!previewing){pinnedDate=ds;savePin()}
     if(previewing&&ds===pinnedDate)previewing=false;paintPin();
-    if(sync&&!pinnedDate){calendarCursorDate=ds;weekAnchor=new Date(ds+'T12:00:00');$('jumpDate').value=ds;if(!editorIsOpen()){calendarMode='weeks';renderCalendar();$('calendarBody').querySelector('.day[data-date="'+ds+'"]')?.scrollIntoView({block:'nearest'})}}
+    if(sync&&!pinnedDate){calendarCursorDate=ds;weekAnchor=new Date(ds+'T12:00:00');$('jumpDate').value=ds;if(!editorIsOpen()&&calendarMode==='weeks'){renderCalendar();$('calendarBody').querySelector('.day[data-date="'+ds+'"]')?.scrollIntoView({block:'nearest'})}}
     paint();scroll.scrollTop=offsets.get(date)??initialScroll();
   }
   function showSession(block){
@@ -152,17 +152,14 @@ const DailyPlanner = (() => {
     if(show){if(owner!==db.createdAt){date=today();selectedSlot=null;owner=db.createdAt;offsets.clear()}selectDay(previewing?date:pinnedDate||calendarCursorDate||date,false)}
     updateWritingWidth();
   }
-  function setWidth(n){
-    n=bound(n,230,720);pane.parentElement.style.setProperty('--planner-width',n+'px');pane.querySelector('.planGrip').setAttribute('aria-valuenow',String(n));
-    try{localStorage.setItem('ytnh-planner-width',String(n))}catch{}
-  }
-  try{const n=Number(localStorage.getItem('ytnh-planner-width'));if(n)setWidth(n)}catch{}
+  // Its width is the one all panels at the right share (item-panel.js).
+  const setWidth=n=>setRightPanelWidth(n);
   const grip=pane.querySelector('.planGrip');
   grip.onpointerdown=e=>{e.preventDefault();grip.setPointerCapture(e.pointerId);grip.onpointermove=ev=>setWidth(pane.parentElement.getBoundingClientRect().right-ev.clientX);grip.onlostpointercapture=()=>grip.onpointermove=null};
   grip.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){setWidth(pane.offsetWidth+(e.key==='ArrowLeft'?10:-10));e.preventDefault();e.stopPropagation()}};
-  const toggle=document.createElement('button');toggle.id='plannerToggle';toggle.type='button';toggle.className='editorIconButton';toggle.innerHTML=sidebarIcons.toggle;
+  const toggle=document.createElement('button');toggle.id='plannerToggle';toggle.type='button';toggle.className='editorIconButton';toggle.innerHTML=sidebarIcon('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.4 2"/>');
   ($('boardMode')?.closest('.viewSeg')||$('boardMode')||$('yearsMode')).after(toggle); // after the views' segmented control
-  function updateToggle(show){toggle.title=show?'Hide Daily Planner':'Show Daily Planner';toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('aria-pressed',String(show))}
+  function updateToggle(show){toggle.setAttribute('aria-label',show?'Hide Daily Planner':'Show Daily Planner');toggle.setAttribute('aria-pressed',String(show));if(typeof syncRightPanels==='function')queueMicrotask(syncRightPanels)}
   function restore(){let show=false;try{show=localStorage.getItem('ytnh-planner-open')==='true'}catch{}open(Boolean(db&&show),false)}
   toggle.onclick=()=>open(pane.hidden);updateToggle(false);
   window.addEventListener('keydown',e=>{
@@ -181,13 +178,13 @@ const DailyPlanner = (() => {
   function warnClash(o){const i=itemById(db,o.item);toast(`“${i?.title||'This item'}” is already planned at ${clock(o.start)}–${clock(o.start+o.duration)}.`)}
   function add(item,start,from,keepDates=false){
     {const clash=planClash(item.id,date,start,15);if(clash){warnClash(clash);return}}
-    const save=occ=>mutate(()=>M.session(db,item,date,start,15,occ,from,keepDates));
+    const save=occ=>{const ask=orderDateWatch([item.id]);mutate(()=>M.session(db,item,date,start,15,occ,from,keepDates));ask()};
     if(!isRecurringTodo(item))return save(null);
     if(from&&recurrenceOccurrences(item,from,from).next().value)return save(occurrenceOrigins(item,from)[0]);
     const direct=recurrenceOccurrences(item,date,date).next().value?occurrenceOrigins(item,date):[];if(direct.length===1)return save(direct[0]);
     const dates=[...regularOccurrences(item,M.shift(date,-370),M.shift(date,370))].sort((a,b)=>Math.abs(M.daysBetween(a,date))-Math.abs(M.daysBetween(b,date))).slice(0,12);
     if(!dates.length){dates.push(item.recurrence.startDate)}
-    form('Plan Todo occurrence',[['day','Occurrence','select',dates[0],dates.map(d=>[d,displayDay(d)])]],v=>save(v.day));
+    form('Plan Task occurrence',[['day','Occurrence','select',dates[0],dates.map(d=>[d,displayDay(d)])]],v=>save(v.day));
   }
   // The Create dialog's title works like Quick Open's: lists for ^ < > @ and #, and the preview line below it.
   let createField=null;
@@ -201,8 +198,8 @@ const DailyPlanner = (() => {
   function createMenu(e,start){
     closeMenu();selectSlotAt(start,e.clientY);selectedKey=null;pane.querySelector('.planSelected')?.classList.remove('planSelected');paintSlot();
     popup(e.clientX,e.clientY,[
-      ['Select Note or Todo',()=>chooseReference(false,i=>add(i,start),{title:'Plan a work session'})],
-      ...['Note','Todo'].map(type=>['Create '+type,()=>form('Create '+type,[['title','Title','text','']],v=>{if(!v.title.trim())throw Error('Enter a title.');
+      ['Select Note or Task',()=>chooseReference(false,i=>add(i,start),{title:'Plan a work session'})],
+      ...['Note','Todo'].map(type=>['Create '+typeLabel(type),()=>form('Create '+typeLabel(type),[['title','Title','text','']],v=>{if(!v.title.trim())throw Error('Enter a title.');
         // The title reads the same marks as Quick Open (^ < > @ ! #); the preview under it shows the result.
         const plan=parseCaptureTitle(v.title,type,capturePicksOf(createField));if(!plan.title)throw Error('Enter a title.');let id;
         mutate(()=>{const i=createItem(db,type);id=i.id;i.title=plan.title;applyCapturePlan(i,plan);M.session(db,i,date,start,15,null)});if(zoomRootItem()){branchZoomRoot=branchZoomLocation=null;branchZoomHistory=[];branchZoomCollapsed=false}if($('search').value)closeOutlineSearch(false);revealOutlineItem(id,{focus:true})},(inputs,f)=>{createField=inputs.title;planCreateField(inputs.title,f,type,date,start)})]),
@@ -228,7 +225,7 @@ const DailyPlanner = (() => {
   function actions(e,b){
     if(b.meeting)return DailyMeetingEditor.menu(e,b);
     const item=itemById(db,b.item),list=[['Move session…',()=>form('Move session',[['date','Date','date',date],['start','Start','time',clock(b.start)]],v=>{const t=snap(parse(v.start));if(t+b.duration>1440)throw Error('Session extends beyond this day.');apply(b,{date:v.date,start:t},e.clientX,e.clientY)})],['Remove session',()=>apply(b,{removed:true},e.clientX,e.clientY)]];
-    if(!b.origin&&isRecurringTodo(item||{}))list.unshift(['Repeat with Todo',()=>mutate(()=>M.repeat(db,b.key))]);
+    if(!b.origin&&isRecurringTodo(item||{}))list.unshift(['Repeat with Task',()=>mutate(()=>M.repeat(db,b.key))]);
     if(item)return itemMenu(e,item,{date,removeDate:false,extra:list,returnFocus:e.currentTarget||grid});
     popup(e.clientX,e.clientY,list);
   }
