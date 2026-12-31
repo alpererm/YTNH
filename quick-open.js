@@ -57,7 +57,7 @@ const QuickOpen=(()=>{
  }
  function viewRows(section='Views'){
    const now=currentView();
-   const list=[['Outline',1,'Mod+1'],['Editor',2,'Mod+2'],['Calendar',3,'Mod+3'],['Projects',4,'Mod+4'],['Board',5,'Mod+5']].map(([name,n,keys])=>({kind:'view',section,icon:VIEW_ICON,title:name,
+   const list=[['Outline',1,'Alt+1'],['Editor',2,'Alt+2'],['Calendar',3,'Alt+3'],['Projects',4,'Alt+4'],['Board',5,'Alt+5']].map(([name,n,keys])=>({kind:'view',section,icon:VIEW_ICON,title:name,
      sub:name===now?'the view shown now':'view',check:name===now,keys:shortcutText(keys),run:()=>finish(()=>focusAppArea(n))}));
    if($('plannerToggle')){const open=!!document.querySelector('.plannerOpen');
      list.push({kind:'view',section,icon:PLANNER_ICON,title:'Daily Planner',sub:open?'shown beside the view':'beside the view',check:open,keys:shortcutText('Mod+Shift+D'),run:()=>finish(()=>$('plannerToggle')?.click())})}

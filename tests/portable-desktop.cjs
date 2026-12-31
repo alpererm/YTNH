@@ -163,7 +163,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.evaluate(()=>[...document.querySelectorAll('#appMenu button')].some(b=>b.textContent==='Restore Cold Archive…')),false,'Restore Cold Archive is in the Archive window');
  assert.equal(await page.evaluate(()=>$('restoreColdArchive')?.closest('#appMenuOffstage')?.hidden),true);
  const top=await page.evaluate(()=>[...$('libraryToolsMenu').children].filter(c=>!c.hidden).map(c=>c.tagName==='DETAILS'?c.querySelector('summary').textContent+' ›':c.textContent.trim()));
- assert.deepEqual(top,['Archive…','Backups and Recovery ›','Import and export ›']);
+ assert.deepEqual(top,['Archive…','Attachment Folder…','Backups and Recovery ›','Import and export ›']);
  await page.locator('#appSubmenuBackups summary').click();
  await page.waitForFunction(()=>{const l=document.querySelector('.appSubmenuFlyout');return !!l&&l.dataset.owner==='appSubmenuBackups'&&l.getBoundingClientRect().width>0});
  await page.locator('#appSubmenuImport summary').click();

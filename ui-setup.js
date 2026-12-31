@@ -380,7 +380,9 @@ function initManagedImageImports(){
  attach.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 6.5v9a4 4 0 0 1-8 0V5.5a2.5 2.5 0 0 1 5 0V15a1 1 0 0 1-2 0V7"/></svg>';
  button.after(attach);
  for(const b of [button,attach]){b.addEventListener('mouseenter',()=>showFormatTooltip(b));b.addEventListener('mouseleave',hideFormatTooltip);b.addEventListener('focus',()=>showFormatTooltip(b,0));b.addEventListener('blur',hideFormatTooltip);b.addEventListener('click',hideFormatTooltip)}
- const available=()=>storage.handle?.sqlite&&!sourceMode()&&editorIsOpen();
+ // In the browser version, files are added to an attachment folder; without one it only shows what is there.
+ const canAdd=()=>!storage.handle?.web||AttachmentFolder.on();
+ const available=()=>storage.handle?.sqlite&&canAdd()&&!sourceMode()&&editorIsOpen();
  menu.addEventListener('toggle',()=>{button.hidden=attach.hidden=!available()});
  function destination(range){
    if(!available()||!range||!rangeBelongsToRichEditor(range)||activeTableCell())return null;
@@ -390,9 +392,9 @@ function initManagedImageImports(){
  function valid(dest){return available()&&db===dest.model&&selected===dest.id&&storage.handle.id===dest.lib&&dest.content===editorDocument().content&&rangeBelongsToRichEditor(dest.range)}
  async function readFileAsset(file,lib){
        const large=file.size>25*1024*1024;
-       if(large&&!await appConfirm('Import a large file?','Import '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)? Large files make the library bigger and slower to save.','Import'))return;
+       if(large&&!AttachmentFolder.uses()&&!await appConfirm('Import a large file?','Import '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)? Large files make the library bigger and slower to save.','Import'))return;
        const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(file)});
-       return api.importImage(lib,data,large);
+       return AttachmentFolder.importImage(lib,data,large,file.name);
  }
  async function importFiles(files,dest){
    if(!dest)return;
@@ -421,18 +423,17 @@ function initManagedImageImports(){
    }catch(error){toast(error.message)}
  }
  function track(original,name){
-   db.imageAssets??={};
-   db.imageAssets[original.hash]??={extension:original.extension,bytes:original.bytes,name};
+   AttachmentFolder.record('image',original,name);
  }
  async function reference(lib,src){
    if(/^data:image\/(?:png|jpeg|gif|webp|svg\+xml);base64,/i.test(src)){
      const data=src.slice(src.indexOf(',')+1),length=Math.floor(data.length*3/4);
      const large=length>25*1024*1024;
-     if(large&&!await appConfirm('Import large image?','The image on the clipboard is '+(length/1048576).toFixed(1)+' MB. Importing it makes your library larger.','Import'))throw new DOMException('Cancelled','AbortError');
-     return {...await api.importImage(lib,data,large),name:'Clipboard image'};
+     if(large&&!AttachmentFolder.uses()&&!await appConfirm('Import large image?','The image on the clipboard is '+(length/1048576).toFixed(1)+' MB. Importing it makes your library larger.','Import'))throw new DOMException('Cancelled','AbortError');
+     return {...await AttachmentFolder.importImage(lib,data,large,'Clipboard image'),name:'Clipboard image'};
    }
    if(/^[a-z][a-z+.-]*:/i.test(src)&&!/^https:\/\/|^file:|^[a-z]:[/\\]/i.test(src))throw Error('Choose a local file or a public HTTPS image.');
-   const image=await api.importReference(lib,src);
+   const image=await AttachmentFolder.importReference(lib,src);
    if(!image)throw new DOMException('Cancelled','AbortError');
    return image;
  }
@@ -600,7 +601,7 @@ function initManagedImageImports(){
    case 'replace':replaceTarget=block;replacePicker.value='';replacePicker.click();break;
    case 'reveal':case 'files':case 'rename':{const found=editorFileEntry(block);if(!found){toast('This picture is not in the library.');break}
      if(key==='reveal')revealItemFile(found.entry);else if(key==='files')showFileInPane(found.item,found.entry);else renameItemFile(found.item,found.entry);break}
-   case 'open':api.openImage(storage.handle.id,data.hash,db.imageAssets[data.hash]).catch(error=>toast(error.message));break;
+   case 'open':AttachmentFolder.open('image',storage.handle.id,data.hash,db.imageAssets[data.hash]).catch(error=>toast(error.message));break;
    case 'remove':remove(block);break;
    case 'copy':case 'cut':chooseRange(block);document.execCommand(key);break;
    }
@@ -646,7 +647,7 @@ function initManagedImageImports(){
 
  let importingSource=false;
  $('sourceToggle').addEventListener('click',async e=>{
-   if(!storage.handle?.sqlite||!sourceMode())return;
+   if(!storage.handle?.sqlite||!canAdd()||!sourceMode())return;
    const source=$('content'),before=source.value,refs=externalDocumentImages(before);
    if(!refs.length)return;
    e.preventDefault();e.stopImmediatePropagation();if(importingSource)return;
@@ -669,6 +670,8 @@ function initManagedImageImports(){
    const html=e.clipboardData?.getData('text/html');if(!html||!/<img\b/i.test(html))return;
    const template=document.createElement('template');template.innerHTML=html;
    const images=[...template.content.querySelectorAll('img')];if(!images.length)return;
+   // The browser version can't fetch pictures from the web: the text is pasted as usual then.
+   if(storage.handle.web&&images.some(i=>!/^data:image\//i.test(i.getAttribute('src')||'')))return;
    const dest=here();if(!dest)return;
    e.preventDefault();e.stopImmediatePropagation();
    const pending=[],key=uuid();
@@ -705,14 +708,14 @@ function initManagedImageImports(){
      const added=[];
      for(const file of files){
        const large=file.size>25*1024*1024;
-       if(large&&!await appConfirm('Attach a large file?','Attach '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)? It is copied into the library, which makes it bigger and slower to save.','Attach'))continue;
+       if(large&&!AttachmentFolder.uses()&&!await appConfirm('Attach a large file?','Attach '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)? It is copied into the library, which makes it bigger and slower to save.','Attach'))continue;
        const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(reader.result.split(',')[1]||'');reader.readAsDataURL(file)});
-       added.push(await api.importAttachment(dest.lib,data,file.name,large));
+       added.push(await AttachmentFolder.importAttachment(dest.lib,data,file.name,large));
      }
      if(!added.length)return;
      if(!valid(dest))throw Error('The document changed while attaching. Place the cursor and try again.');
      forceRichHistoryCheckpoint();db.fileAssets??={};
-     const links=added.map(a=>{db.fileAssets[a.hash]??={extension:a.extension,bytes:a.bytes,name:a.name};return attachmentMarkdown(a.name,a.hash,a.extension)});
+     const links=added.map(a=>{AttachmentFolder.record('attachment',a,a.name);return attachmentMarkdown(a.name,a.hash,a.extension)});
      if(!insertFormattedPaste(links.join(' '),dest.range))throw Error('The file could not be placed in the note. Click in the text and try again.');
      toast(added.length===1?'Attached '+added[0].name:'Attached '+added.length+' files');
    }catch(error){if(error.name!=='AbortError')toast(error.message)}
@@ -730,11 +733,13 @@ function initManagedImageImports(){
    importFiles(Array.from(e.dataTransfer.files),destination(range));
  },true);
  root.addEventListener('dblclick',e=>{
-   const block=e.target.closest('[data-mdblock=image]');if(!block||!available())return;
+   const block=e.target.closest('[data-mdblock=image]');if(!block||sourceMode()||e.target.closest('.imageAsk'))return;
    const ref=managedImageLine(block.dataset.imageSource),metadata=db.imageAssets?.[ref?.hash];
-   if(metadata){e.preventDefault();api.openImage(storage.handle.id,ref.hash,metadata).catch(error=>toast(error.message))}
+   if(metadata){e.preventDefault();AttachmentFolder.open('image',storage.handle.id,ref.hash,metadata).catch(error=>toast(error.message))}
  });
- const attempted=new WeakSet();
+ let attempted=new WeakSet();
+ // The attachment folder was chosen, allowed or changed.
+ window.reloadManagedImages=()=>{attempted=new WeakSet();refresh()};
  async function show(block){
    if(attempted.has(block))return;
    attempted.add(block);
@@ -742,10 +747,11 @@ function initManagedImageImports(){
    if(!meta||!lib||meta.extension!==ref.ext)return;
    function retry(){setTimeout(()=>{if(block.isConnected){attempted.delete(block);near.observe(block)}},15000)}
    try{
-     const bytes=await api.readImage(lib,ref.hash,meta);
+     const bytes=await AttachmentFolder.readImage(lib,ref.hash,meta);
      if(!block.isConnected||storage.handle?.id!==lib)return;
      if(!bytes){block.querySelector('.imagePixels').textContent='Image not yet available';retry();return}
      const pixels=block.querySelector('.imagePixels');if(!pixels)return;
+     if(bytes.ask){const b=document.createElement('button');b.type='button';b.className='imageAsk';b.textContent=AttachmentFolder.askText(bytes.ask,meta);b.onclick=e=>{e.preventDefault();e.stopPropagation();AttachmentFolder.answerAsk(bytes.ask,'image',ref.hash)};pixels.replaceChildren(b);return}
      if(bytes.unavailable){pixels.textContent=(meta.name||'Image')+' · Preview unavailable';return}
      const types={jpg:'jpeg',svg:'svg+xml'};
      const image=new Image();image.draggable=false;image.alt=ref.alt;const current=managedImageLine(block.dataset.imageSource);if(current?.width)image.width=current.width;image.decoding='async';image.loading='lazy';

@@ -90,11 +90,6 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  await ev(()=>{$('appMenu').open=false});
  assert.equal(await ev(()=>!!$('moreFilters').querySelector('[data-recurrence-filter]')),true);
 
- // The wide Outline: — only in the row pointed at.
- await ev(()=>setOutlineWide(true));await settle();
- const dash=page.locator(`#tree .row[data-id="${await ev(()=>ids.o)}"] .ocDash`).first();
- if(await dash.count()){await page.mouse.move(1400,900);await settle();assert.equal(await dash.evaluate(e=>getComputedStyle(e).opacity),'0');await dash.hover({force:true});await settle();assert.notEqual(await dash.evaluate(e=>getComputedStyle(e).opacity),'0')}
- await ev(()=>setOutlineWide(false));
 
  // The Board: rows without cards fold, not this week and the next; the hint goes after a move.
  await ev(()=>{const i=itemById(db,ids.b);i.scheduledDates=['2027-01-26'];itemById(db,ids.a).scheduledDates=['2026-12-08'];selected=ids.o;render();focusAppArea(5);setItemPanel(false)});

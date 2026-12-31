@@ -81,6 +81,7 @@ function makeOrderItem(title,kind='Todo',parentId=null){
  const it=createItem(db,'Todo',parentId&&itemById(db,parentId)?parentId:null);it.title=String(title||'').trim()||'(untitled)';
  if(kind==='Milestone')it.milestone={targetWeek:isoWeekKey(today())};
  if(kind==='Project'){const m=today().slice(0,7);it.target={startMonth:m,endMonth:m}}
+ if(!it.parentId)placeNewItemFirst(db,it);
  touch(db,it);return it;
 }
 function orderUnlink(from,to){return orderChange(from,to,a=>{a.precedes=(a.precedes||[]).filter(x=>x!==to)})}
@@ -177,7 +178,7 @@ document.addEventListener('click',e=>{
  orderChipMenu(chip);const m=document.querySelector('.orderMenu');if(m)m.dataset.for=chip.dataset.orderOf+chip.dataset.orderMenu;
 },true);
 document.addEventListener('dblclick',e=>{if(e.target.closest?.('[data-order-menu]')){e.preventDefault();e.stopPropagation()}},true);
-const ORDER_TIPS='.orderChip[data-tip],.orderSign[data-tip],.orderMenu [data-tip],.bvArrowItem[data-tip],.besideOrder[data-tip]';
+const ORDER_TIPS='.orderChip[data-tip],.orderSign[data-tip],.orderMenu [data-tip],.bvArrowItem[data-tip]';
 document.addEventListener('mouseover',e=>{
  const el=e.target.closest?.(ORDER_TIPS);if(!el||el.contains(e.relatedTarget))return;
  showFormatTooltip(el,el.closest('.orderMenu')?700:900); // slow enough not to pop up while the mouse passes by

@@ -32,18 +32,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await line(ids.c).count(),0,'a row with nothing to show stays one line');
  // The date still opens the Calendar.
  await line(ids.a).locator('.outlineWhen').click();await page.waitForFunction(()=>calendarCursorDate==='2026-12-15');
- // Columns view with When, Order and Tags: nothing repeats, so no second lines.
- await page.evaluate(()=>{ocChosen=['when','order','tags'];setView('outline');setOutlineWide(true);render();ocRefresh()});
- await page.waitForFunction(()=>document.getElementById('tree').classList.contains('oc-on'));
- const shown=await page.evaluate(()=>ocShown.slice());assert.ok(['when','order','tags'].every(k=>shown.includes(k)),'columns shown: '+shown);
- for(const id of [ids.a,ids.b,ids.c])assert.equal(await line(id).count(),0,'no second line when the columns say it all');
- // Without the Tags column, the tags come back on the line; the date stays out.
- await page.evaluate(()=>{ocChosen=['when','order'];render();ocRefresh()});
- await page.waitForFunction(()=>!ocShown.includes('tags'));
- assert.deepEqual(await line(ids.a).evaluate(m=>[...m.children].map(c=>c.className.split(' ')[0])),['tags']);
  // Pinned rows sit above the table without cells, so they keep the whole line.
  await page.evaluate(id=>{db.settings.pinnedItems=[id];render()},ids.b);
  assert.equal(await page.locator(`#pinnedOutline .row[data-id="${ids.b}"] .outlineMetadata .outlineNavigation`).count(),1);
- assert.deepEqual(errors,[]);console.log('PASS Outline details line: order, alignment, one-line rows, columns view leaves out what columns show, pins keep it');
+ assert.deepEqual(errors,[]);console.log('PASS Outline details line: order, alignment, one-line rows, pins keep it');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -93,7 +93,7 @@ const DailyMeetingEditor=(()=>{
   }
   function menu(e,b){
     const m=db.planner.meetings[b.key],s=PlannerMeetings.schedule(m,b.origin);
-    P.popup(e.clientX,e.clientY,[['Open meeting document',()=>open(m.id)],
+    P.popup(e.clientX,e.clientY,[['Open meeting document',()=>open(m.id)],['Add to Meetings',()=>addMeetingNote(m,b)],
       ['Edit schedule…',()=>{
         const single=!m.source&&m.versions.length===1&&!m.versions[0].recurrence&&!m.versions[0].custom;
         if(single)editSchedule(m,b.origin,s,'standalone');

@@ -341,6 +341,7 @@ function createDesktopLibraries(call) {
       }
       await activateRecord(await action('portable_adopt',{copy:reply.choice}));
     },'recoverLibrary');
+    addMenu('Attachment Folder…',async()=>{AttachmentFolder.show().catch(report)},'attachmentFolder');
     // Privacy: where this library's automatic backups go on this computer.
     addMenu('Automatic Backups…',async()=>{
       const handle=storage.handle;if(!handle?.portable){toast('Open a library file first.');return}
@@ -383,6 +384,18 @@ function createDesktopLibraries(call) {
     openAttachment:(id,hash,meta,reveal=false)=>action('open_attachment',{id,hash,bytes:meta.bytes,extension:meta.extension,name:meta.name||'',reveal}),
     openImage:(id,hash,metadata,reveal=false)=>action('open_image',{id,hash,bytes:metadata.bytes,extension:metadata.extension,reveal}),
     readImage:(id,hash,metadata)=>action('read_image',{id,hash,bytes:metadata.bytes,extension:metadata.extension}),
+    // The attachment folder of a library (`key`), as attachment-folder.js uses it.
+    folder:{
+      info:key=>action('folder_info',{key}),allow:async()=>true,choose:key=>action('folder_choose',{key}),forget:key=>action('folder_forget',{key}),
+      list:key=>action('folder_list',{key}),
+      read:async(key,name)=>{const data=await action('folder_read',{key,name});return data===null?null:AttachmentFolder.fromBase64(data)},
+      write:(key,name,bytes)=>action('folder_write',{key,name,data:AttachmentFolder.toBase64(bytes)}),
+      open:(key,name,{reveal=false}={})=>action('folder_open',{key,name,reveal}),
+      pick:async key=>{const r=await action('folder_pick',{key});return r&&(r.inside?r:{name:r.name,bytes:AttachmentFolder.fromBase64(r.data)})},
+      object:async(id,hash,bytes)=>{const data=await action('read_object',{id,hash,bytes});return data===null?null:AttachmentFolder.fromBase64(data)},
+      store:(id,bytes,name)=>action('import_attachment',{id,data:AttachmentFolder.toBase64(bytes),name,confirmed:true}),
+      archiveTexts:async handle=>{const out=[];for(const key of new Set((db.archiveIndex||[]).map(e=>e.archiveId||e.archiveFile)))out.push(await action('read_archive',{id:handle.id,archive:key}));return out}
+    },
     archive:(handle,text)=>action('archive',{id:handle.id,text}),
     async closeDecision(){
       const h=storage.handle;if(!h?.sqlite)return true;

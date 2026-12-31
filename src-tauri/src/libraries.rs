@@ -400,7 +400,7 @@ impl Store {
                 .transpose()?
                 .unwrap_or(Value::Null);
             for (hash, meta) in records {
-                if previous.get(hash) == Some(meta) {
+                if previous.get(hash) == Some(meta) || crate::attachments::check_record(meta)? {
                     continue;
                 }
                 let len = meta["bytes"].as_u64().ok_or("Missing image size")?;
@@ -417,7 +417,7 @@ impl Store {
             let records = files.as_object().ok_or("Invalid attachment inventory")?;
             let previous: Value = r.library_metadata("fileAssets")?.map(|t| serde_json::from_str(&t)).transpose()?.unwrap_or(Value::Null);
             for (hash, meta) in records {
-                if previous.get(hash) == Some(meta) { continue; }
+                if previous.get(hash) == Some(meta) || crate::attachments::check_record(meta)? { continue; }
                 let len = meta["bytes"].as_u64().ok_or("Missing attachment size")?;
                 yutanohe_library::images::read_original(&self.vault(id), hash, len)?.ok_or("New attachment is unavailable")?;
                 let ext = meta["extension"].as_str().ok_or("Missing attachment type")?;
@@ -531,6 +531,9 @@ pub async fn library_action(
 }
 
 fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
+    if op.starts_with("folder_") {
+        return crate::attachments::dispatch(&app, &op, &args);
+    }
     let portable_pick = if op == "portable_open" {
         let Some(file) = app.dialog().file().set_title("Open Library").add_filter("YTNH library", &["ytnh"]).blocking_pick_file() else { return Ok(Value::Null) };
         Some(file.into_path().map_err(|e| e.to_string())?)
@@ -842,6 +845,16 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
                 json!({"extension":rendered.0,"data":base64::engine::general_purpose::STANDARD.encode(rendered.1)}),
             )
         }
+        // A managed file's untouched bytes, to copy it to the attachment folder.
+        "read_object" => {
+            use base64::Engine;
+            store.entry(id)?;
+            let len = args["bytes"].as_u64().ok_or("Missing file size")?;
+            Ok(match store.image_bytes(id, arg(&args, "hash")?, len)? {
+                Some(bytes) => json!(base64::engine::general_purpose::STANDARD.encode(bytes)),
+                None => Value::Null,
+            })
+        }
         "clean_images" => {
             if !runtime.writable.contains(id) {
                 return Err("Verify this library before cleanup".into());
@@ -896,6 +909,7 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
             let temp = tempfile::tempdir_in(&root)?;
             yutanohe_library::images::export_files(&inventory, &store.vault(id), temp.path())?;
             yutanohe_library::images::export_attachments(&attachments, &store.vault(id), temp.path())?;
+            crate::attachments::export_outside(&app, &model, body, temp.path())?;
             transfer::immutable(
                 &temp.path().join("document.md"),
                 format!("# {title}\n\n{}", portable_markdown(body)).as_bytes(),
@@ -1170,6 +1184,29 @@ mod tests {
         assert_ne!(copy_id,id,"the backup has its own identity");
         assert_eq!(store.repo(&copy_id)?.load()?,model,"same content");
         assert_eq!(store.repo(&id)?.load()?,model,"the original library is still there");
+        Ok(())
+    }
+    #[test]
+    fn files_in_the_attachment_folder_are_not_needed_by_the_library() -> Result<()> {
+        let d=tempfile::tempdir()?;let mut store=Store::open(d.path().join("local"))?;
+        let mut model:Value=serde_json::from_slice(include_bytes!("../../crates/library/tests/fixtures/library.json"))?;model["archiveIndex"]=json!([]);
+        let master=d.path().join("Library.ytnh");let info=store.new_portable(&model,&master)?;let id=arg(&info,"id")?.to_owned();
+        let bytes=vec![7u8;50_000];let file=yutanohe_library::images::store_attachment(&store.vault(&id),&bytes,false,"Plan.pdf")?;
+        model["items"][0]["content"]=json!(format!("[Plan](attachments/{}.pdf)",file.hash));
+        model["fileAssets"]=json!({&file.hash:{"extension":"pdf","bytes":bytes.len(),"name":"Plan.pdf"}});
+        let head=store.repo(&id)?.identity()?.1.unwrap();
+        let revision=arg(&store.save(&id,&head,&model)?,"revision")?.to_owned();
+        store.portable_publish(&id,&revision,None)?;let with=fs::metadata(&master)?.len();
+        // Moved to the folder: the record names its place there, and the library file stops carrying it.
+        model["fileAssets"][&file.hash]["file"]=json!("Plan.pdf");
+        let revision=arg(&store.save(&id,&revision,&model)?,"revision")?.to_owned();
+        store.portable_publish(&id,&revision,None)?;assert!(fs::metadata(&master)?.len()+40_000<with);
+        assert_eq!(store.backup_copy(&id,&model,&d.path().join("Backup.ytnh"))?,json!(d.path().join("Backup.ytnh")));
+        // A new record needs no bytes here either, but its path must stay in the folder.
+        model["fileAssets"]["e".repeat(64)]=json!({"extension":"txt","bytes":5,"name":"a","file":"a.txt"});
+        let revision=arg(&store.save(&id,&revision,&model)?,"revision")?.to_owned();
+        model["fileAssets"]["f".repeat(64)]=json!({"extension":"txt","bytes":5,"name":"b","file":"../b.txt"});
+        assert!(store.save(&id,&revision,&model).is_err());
         Ok(())
     }
     #[test]

@@ -74,10 +74,12 @@ function checkLineNumbers(text){
  });
  return out;
 }
-function notesPreview(item){
+// whole: the full text without a heading or Show all, for a Project's overview; only its links and checkboxes react.
+function notesPreview(item,{whole=false}={}){
  const text=String(item.content||'');if(!text.trim())return null;
  const box=document.createElement('section');box.className='bpSection bpGroup bpNotes';
- const lines=text.split('\n'),all=itemNotesAll===item.id;
+ // Blank lines at the end would only leave a gap under the full text.
+ const lines=(whole?text.replace(/\n\s*$/,''):text).split('\n'),all=whole||itemNotesAll===item.id;
  box.innerHTML='<div class="bpHeading">Notes</div><div class="richEditor bpNotesText"></div><button type="button" class="bpNotesAll" hidden></button>';
  const body=box.querySelector('.bpNotesText'),more=box.querySelector('.bpNotesAll');
  body.innerHTML=markdownToEditorHTML((all?lines:lines.slice(0,NOTES_PREVIEW_LINES)).join('\n'));
@@ -90,7 +92,7 @@ function notesPreview(item){
    const over=lines.length>NOTES_PREVIEW_LINES||body.scrollHeight>body.clientHeight+4;
    body.classList.toggle('fade',!open&&over);more.hidden=!open&&!over;more.textContent=open?'Show less':'Show all';
  };
- body.classList.toggle('cut',!all);requestAnimationFrame(paint);
+ if(whole){box.className='poNoteBody';box.querySelector('.bpHeading').remove();more.remove()}else{body.classList.toggle('cut',!all);requestAnimationFrame(paint)}
  more.onclick=()=>{itemNotesAll=itemNotesAll===item.id?null:item.id;if(lines.length>NOTES_PREVIEW_LINES)box.replaceWith(notesPreview(item));else paint()};
  body.addEventListener('click',e=>{
    const check=e.target.closest('input.md-check');
@@ -100,18 +102,20 @@ function notesPreview(item){
    }
    e.preventDefault();
    const link=e.target.closest('a[href]'),ref=e.target.closest('.mdref[data-ref-id]'),todo=e.target.closest('.inlineTodo'),file=e.target.closest('.attachmentRef');
+   if(inlineMarkerHit(e)){toggleInlineTodo(todo);itemPanelRepaint();return}
    if(file)openAttachmentChip(file);
    else if(link)openEditorLink(link.getAttribute('href'));
    else if(ref&&itemById(db,ref.dataset.refId))openSelectedInFullEditor(ref.dataset.refId);
    else if(todo&&itemById(db,todo.dataset.inlineTodo))openSelectedInFullEditor(todo.dataset.inlineTodo);
-   else if(getSelection()?.isCollapsed!==false)openSelectedInFullEditor(item.id);
+   else if(!whole&&getSelection()?.isCollapsed!==false)openSelectedInFullEditor(item.id);
  });
  return box;
 }
 
 // ---- The panel's content outside the editor ----
 function itemPanelTabButtons(){return ITEM_PANEL_TABS.map(([key,label])=>({key,label}))}
-function setItemPanelTab(tab){itemPanelTab=ITEM_PANEL_TABS.some(([k])=>k===tab)?tab:'properties';itemPanelRepaint()}
+function setItemPanelTab(tab){itemPanelTab=ITEM_PANEL_TABS.some(([k])=>k===tab)?tab:'properties';
+ if(sidebarState.tab!==itemPanelTab){sidebarState.tab=itemPanelTab;applySidebarState()}itemPanelRepaint()}
 function itemHeadingList(item){
  const host=document.createElement('div');host.className='bpHeadings';const list=markdownHeadings(item.content);
  if(!list.length){host.innerHTML='<p class="bpEmpty">This item has no headings.</p>';return host}
@@ -186,13 +190,14 @@ function itemPanelRepaint(){itemPanelSignature='';refreshItemPanel();if(boardPan
  b.dataset.shortcut='Mod+Backslash';d.dataset.shortcut='Mod+Shift+D';
  for(const x of [b,d]){x.addEventListener('mouseenter',()=>showFormatTooltip(x));x.addEventListener('mouseleave',hideFormatTooltip);x.addEventListener('focus',()=>showFormatTooltip(x,0));x.addEventListener('blur',hideFormatTooltip);x.addEventListener('click',hideFormatTooltip)}}
 document.addEventListener('keydown',e=>{
- if(e.code!=='Backslash'||e.shiftKey||e.altKey||!(IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)||!itemPanelViews()||$('modalbg').classList.contains('open')||document.querySelector('dialog[open]')||$('layout').classList.contains('outline-wide'))return;
+ if(e.code!=='Backslash'||e.shiftKey||e.altKey||!(IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)||!itemPanelViews()||$('modalbg').classList.contains('open')||document.querySelector('dialog[open]'))return;
  e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggleItemPanel();
 },true);
 
 // ---- Kept up to date ----
 let itemPanelQueued=false;
-function queueItemPanel(){if(itemPanelQueued)return;itemPanelQueued=true;queueMicrotask(()=>{itemPanelQueued=false;try{syncRightPanels();renderEditorHistory()}catch(e){console.warn('The item panel could not be drawn',e)}})}
+function queueItemPanel(){if(itemPanelQueued)return;itemPanelQueued=true;queueMicrotask(()=>{itemPanelQueued=false;try{syncRightPanels();renderEditorHistory()}catch(e){console.warn('The item panel could not be drawn',e)}
+ try{withLookups(renderProjectOverview)}catch(e){console.warn('The project overview could not be drawn',e)}})}
 for(const name of ['render','edit','renderCalendar','showCalendar','paintOutlineSelection','patchRenderFinish','renderBacklinks']){
  const original=window[name];if(typeof original!=='function')continue;
  window[name]=function(...args){const result=original.apply(this,args);queueItemPanel();return result};

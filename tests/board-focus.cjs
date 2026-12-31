@@ -50,7 +50,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.ok(await outlineShown(),'back on the Board: not full screen');
  await page.click('[data-board-full]');
  await page.evaluate(()=>focusAppArea(1));await page.waitForTimeout(50);
- assert.ok(await outlineShown(),'Mod+1 shows the Outline');
+ assert.ok(await outlineShown(),'Alt+1 shows the Outline');
 
  // In the editor F11 is still the editor's Focus Mode.
  await page.evaluate(()=>{edit(pid);setView('editor')});

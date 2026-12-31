@@ -21,6 +21,8 @@ function itemFileEntries(content){
  }
  return [...found.values()];
 }
+// A linked file's own name in the Files list. Until you change one of them it is the link's text in the note.
+function itemFiles(item,content=item.content){return itemFileEntries(content).map(e=>e.kind==='file'&&item.fileInfo?.[e.key]?.name?{...e,label:item.fileInfo[e.key].name}:e)}
 function currentEditorText(item){
  if(item!==editorDocument()||!editorIsOpen())return item.content;
  try{return sourceMode()?$('content').value:editorHTMLToMarkdown()}catch{return item.content}
@@ -50,9 +52,21 @@ function recordAddedFiles(item,before,after){
  let tail=0;while(tail<max-head&&before[before.length-1-tail]===after[after.length-1-tail])tail++;
  const from=after.lastIndexOf('\n',head-1)+1,to=after.indexOf('\n',after.length-tail);
  const added=itemFileEntries(after.slice(from,to<0?after.length:to));if(!added.length)return;
+ keepListedFileNames(item,before,added,from,tail);
  const old=new Set(itemFileEntries(before).map(e=>e.key)),stamp=now();
  for(const entry of added)if(!old.has(entry.key)){
    item.fileInfo??={};const info=item.fileInfo[entry.key]??={};if(!info.added)info.added=stamp;
+ }
+}
+
+// Changing a link's text in the note leaves the file's name in the Files list as it was.
+function keepListedFileNames(item,before,added,from,tail){
+ const end=before.indexOf('\n',before.length-tail);let old=null;
+ for(const e of added){
+   if(e.kind!=='file'||item.fileInfo?.[e.key]?.name)continue;
+   old??=new Map(itemFileEntries(before.slice(from,end<0?before.length:end)).map(x=>[x.key,x]));const was=old.get(e.key);
+   if(!was||was.label===e.label)continue;
+   ((item.fileInfo??={})[e.key]??={}).name=/^file:/i.test(was.label)?fileNameFromURL(e.href):was.label;
  }
 }
 
@@ -90,7 +104,7 @@ function renderFilesPanel(host,{force=false}={}){
  const item=editorDocument();if(!host||!item)return;
  // Follow the editor as you type (a new file link, a changed link text), not only what's saved.
  // Cards taken off the list with "Remove from Files list" stay in the note and come back with "Show hidden".
- const all=itemFileEntries(currentEditorText(item)),hidden=all.filter(e=>item.fileInfo?.[e.key]?.hidden),entries=all.filter(e=>!item.fileInfo?.[e.key]?.hidden),columns=fileColumns();
+ const all=itemFiles(item,currentEditorText(item)),hidden=all.filter(e=>item.fileInfo?.[e.key]?.hidden),entries=all.filter(e=>!item.fileInfo?.[e.key]?.hidden),columns=fileColumns();
  const signature=JSON.stringify([host.id||'item-panel',selected,entries.map(e=>[e.key,e.label]),item.fileInfo||null,columns,filesCurrentKey,readFileFolds()[item.id]||[]]);
  if(!force&&signature===filesPanelSignature&&host.childElementCount)return;
  // Never redraw under a field that's being typed in.
@@ -233,10 +247,10 @@ function openItemFile(entry){
  if(entry.kind==='attachment'){openAttachment(entry.hash,entry.label);return}
  const api=window.notesDesktop?.sqlite,meta=db?.imageAssets?.[entry.hash];
  if(!api?.openImage||!meta||!storage.handle?.id){toast('Pictures open in their app in the desktop version.');return}
- api.openImage(storage.handle.id,entry.hash,meta).catch(error=>toast(error.message));
+ AttachmentFolder.open('image',storage.handle.id,entry.hash,meta).catch(error=>toast(error.message));
 }
 
-// The selected item's Files tab (Alt+3 opens it from the keyboard).
+// The selected item's Files tab (Mod+Alt+3 opens it from the keyboard).
 function openItemFiles(){if(!selected)return;if(!editorIsOpen())edit(selected);selectSidebarTab('files')}
 
 // Attached files open in their default app from a copy the desktop app writes for them.
@@ -248,7 +262,7 @@ function attachmentFileName(name,meta){
 function openAttachment(hash,name,reveal=false){
  const api=window.notesDesktop?.sqlite,meta=db?.fileAssets?.[hash];
  if(!api?.openAttachment||!meta||!storage.handle?.id){toast(reveal?'Files are shown in their folder in the desktop version.':'Attached files open in their app in the desktop version.');return}
- api.openAttachment(storage.handle.id,hash,{...meta,name:attachmentFileName(name||meta.name,meta)},reveal).catch(error=>toast(error.message));
+ AttachmentFolder.open('attachment',storage.handle.id,hash,{...meta,name:attachmentFileName(name||meta.name,meta)},reveal).catch(error=>toast(error.message));
 }
 // Finder on a Mac, File Explorer on Windows: a linked file where it is; an attached file or picture as
 // the copy the app keeps for opening it.
@@ -262,7 +276,7 @@ function revealItemFile(entry){
  if(entry.kind==='attachment'){openAttachment(entry.hash,entry.label,true);return}
  const api=window.notesDesktop?.sqlite,meta=db?.imageAssets?.[entry.hash];
  if(!api?.openImage||!meta||!storage.handle?.id){toast('Files are shown in their folder in the desktop version.');return}
- api.openImage(storage.handle.id,entry.hash,meta,true).catch(error=>toast(error.message));
+ AttachmentFolder.open('image',storage.handle.id,entry.hash,meta,true).catch(error=>toast(error.message));
 }
 // Opens the Files tab with this file's card selected and in view.
 function showFileInPane(item,entry){
@@ -278,7 +292,7 @@ function fileEntryActions(item,entry,{inEditor=false,editLink=null}={}){
    inEditor?['Show in Files pane',()=>showFileInPane(item,entry)]:['Show in note',()=>revealFileInEditor(entry)],
    ['Open',()=>openItemFile(entry)],[revealFileLabel(),()=>revealItemFile(entry)],'-',
    ...(editLink?[editLink]:[]),
-   ['Rename…',()=>renameItemFile(item,entry)],
+   ['Rename…',()=>renameItemFile(item,entry,{inEditor})],
    hidden?['Show in Files list',()=>unhideFiles(item,[entry.key])]:['Remove from Files list',()=>hideItemFile(item,entry)],'-',
    [entry.kind==='file'?'Remove link…':'Delete…',()=>deleteItemFile(item,entry),{danger:true}]
  ];
@@ -290,7 +304,7 @@ function editorFileEntry(target){
  const key=chip?'attachment:'+chip.dataset.attachment:image?'image:'+managedImageLine(image.dataset.imageSource||'')?.hash:link?'file:'+link.getAttribute('href'):null;
  if(!key)return null;
  syncModelFromRich?.();
- const entry=itemFileEntries(item.content).find(e=>e.key===key);
+ const entry=itemFiles(item).find(e=>e.key===key);
  return entry?{item,entry}:null;
 }
 function openAttachmentChip(chip){openAttachment(chip.dataset.attachment,chip.querySelector('.refTitle')?.textContent)}
@@ -326,31 +340,25 @@ function fileLinkPatterns(entry){
  return new RegExp('(!?)\\[((?:\\\\.|[^\\]\\\\])*)\\]\\(<?'+esc(entry.href)+'>?\\)|(?<![(\\[<])'+esc(entry.href)+'(?![^\\s)\\]>])','g');
 }
 const escapeLinkText=text=>String(text).replace(/[\r\n]+/g,' ').replace(/[\\\[\]]/g,'\\$&');
-async function renameItemFile(item,entry){
+// The name in the note and the name in the Files list are separate: change one of them, or both.
+async function renameItemFile(item,entry,{inEditor=false}={}){
  const stored=entry.kind==='attachment'?db.fileAssets?.[entry.hash]:entry.kind==='image'?db.imageAssets?.[entry.hash]:null;
- const current=stored?.name||entry.label,ext=stored?.extension||entry.ext||'';
- const name=await new Promise(resolve=>askFileText('Rename','Name',current,value=>resolve(value),ext&&stored?'The extension can be left off: it stays a .'+ext+' file.':''));
+ const listed=stored?.name||entry.label,current=inEditor?entry.text||listed:listed,ext=stored?.extension||entry.ext||'';
+ const name=await new Promise(resolve=>askFileText('Rename','Name',current,value=>resolve(value),stored?(ext?'The extension can be left off: it stays a .'+ext+' file.':''):'The file on the computer keeps its name.'));
  // The name is kept as typed: without an extension it only reads better, the file's type doesn't change.
  const next=String(name||'').replace(/[\r\n]+/g,' ').trim();if(!next||next===current)return;
- let inNote=true;
- if(stored){
-   const choice=await askFileChoice('Rename “'+current+'”?','It is renamed to “'+next+'” in the Files list. Change the name shown in the note too?',[['both','Rename in Note Too'],['file','Only in the Files List',true]]);
-   if(!choice)return;inNote=choice==='both';
- }else{
-   // A linked file's name is the link's text in the note, so renaming it always changes the note: ask first.
-   const choice=await askFileChoice('Rename “'+current+'”?','The link in the note will read “'+next+'”. The file on the computer keeps its name.',[['rename','Rename in Note',true]]);
-   if(choice!=='rename')return;
- }
+ const note=['note','Only in the Note',inEditor],list=['list','Only in the Files List',!inEditor],both=['both','In Both'];
+ const choice=await askFileChoice('Rename “'+current+'”?','Where should it be called “'+next+'”?',inEditor?[both,list,note]:[both,note,list]);if(!choice)return;
  checkpoint();
- if(stored)stored.name=next;
- if(inNote){
+ if(choice!=='note'){if(stored)stored.name=next;else((item.fileInfo??={})[entry.key]??={}).name=next}
+ if(choice!=='list'){
    const pattern=fileLinkPatterns(entry);
    editItemFileText(item,content=>content.replace(pattern,(whole,...groups)=>{
      if(entry.kind==='file'){const url=entry.href;return (groups[0]||'')+'['+escapeLinkText(next)+']('+url+')'}
      return whole.replace(/^(!?)\[((?:\\.|[^\]\\])*)\]/,(_,bang)=>bang+'['+escapeLinkText(next)+']');
    }));
  }
- touch(db,item);finishFileChange(item);toast(inNote?'Renamed':'Renamed in the Files list; the note is unchanged');
+ touch(db,item);finishFileChange(item);toast({both:'Renamed in the note and the Files list',note:'Renamed in the note; the Files list is unchanged',list:'Renamed in the Files list; the note is unchanged'}[choice]);
 }
 async function deleteItemFile(item,entry){
  const stored=entry.kind!=='file';

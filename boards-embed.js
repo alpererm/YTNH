@@ -1799,7 +1799,7 @@ const BoardRich = (() => {
     } catch { /* no sound */ }
   }
   const graceTimers = new Map();
-  // Changes todos' status (fn), then celebrates the ones that became Done.
+  // Changes todos' status (fn), then shows the effect on the ones that became Done, On hold or Cancelled (the sound only for Done).
   function changeStatus(ids, fn) {
     const was = new Map(ids.map(id => [id, T.statusOf(M.card(doc, id))]));
     const before = new Map(ids.map(id => [id, JSON.stringify(M.card(doc, id)?.values[T.ID.scheduled] ?? '')]));
@@ -1807,11 +1807,11 @@ const BoardRich = (() => {
     // Kept on the board while it is redrawn, so it can be seen ticked (and un-ticked within the two seconds).
     for (const id of ids) if (hiding) graceIds.add(id);
     change(fn);
-    const done = ids.filter(id => { const c = M.card(doc, id); return c && (T.statusOf(c) === 'Done' && was.get(id) !== 'Done' || (T.repeats(c) && JSON.stringify(c.values[T.ID.scheduled] ?? '') !== before.get(id))); });
+    const done = ids.filter(id => { const c = M.card(doc, id); return c && (['Done', 'On hold', 'Cancelled'].includes(T.statusOf(c)) && was.get(id) !== T.statusOf(c) || (T.repeats(c) && JSON.stringify(c.values[T.ID.scheduled] ?? '') !== before.get(id))); });
     for (const id of ids) if (!done.includes(id) || !Q.inactive(doc, M.card(doc, id))) { graceIds.delete(id); clearTimeout(graceTimers.get(id)); }
     if (hiding) renderBoard();
     if (!done.length) return;
-    playDoneSound();
+    if (done.some(id => !['On hold', 'Cancelled'].includes(T.statusOf(M.card(doc, id))))) playDoneSound();
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduce) requestAnimationFrame(() => { for (const id of done) for (const m of canvas.querySelectorAll(`.card[data-id="${CSS.escape(id)}"] .todo-mark`)) { m.classList.remove('just-done'); void m.offsetWidth; m.classList.add('just-done'); } });
     for (const id of done) if (graceIds.has(id)) {
@@ -6312,9 +6312,9 @@ const PERIOD_NAMES = { day: 'day', week: 'week', month: 'month', quarter: 'quart
       const b = base(), rule = { frequency: f, interval: b.interval, startDate: b.startDate };
       if (f === 'weekly') rule.weekDays = r?.weekDays?.length ? r.weekDays : [new Date(b.startDate + 'T00:00:00Z').getUTCDay()];
       set(rule);
-    } }, [['', 'Does not repeat'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(([v, t]) => h('option', { value: v, selected: (r?.frequency || '') === v }, t)));
+    } }, [['', 'Does not repeat'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly']].map(([v, t]) => h('option', { value: v, selected: (r?.frequency || '') === v }, t)));
     if (!r) return h('div', { class: 'field' }, h('span', { class: 'name' }, 'Repeat'), freq);
-    const unit = { daily: 'days', weekdays: 'weekdays', weekly: 'weeks', monthly: 'months' }[r.frequency];
+    const unit = { daily: 'days', weekdays: 'weekdays', weekly: 'weeks', monthly: 'months', yearly: 'years' }[r.frequency];
     const every = h('input', { type: 'number', min: 1, step: 1, value: r.interval, style: { width: '4.5em' }, 'aria-label': 'Every how many ' + unit, onchange: e => set({ ...r, interval: Math.max(1, Math.floor(+e.target.value || 1)) }) });
     const start = dateField(r.startDate, { label: 'Repeat from' });
     start.addEventListener('change', () => { const d = M.parseDate(start.value); if (d) set({ ...r, startDate: d, ...(r.frequency === 'monthly' && r.monthlyMode !== 'relative' ? { dayOfMonth: new Date(d + 'T00:00:00Z').getUTCDate() } : {}) }); });

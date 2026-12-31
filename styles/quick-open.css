@@ -85,3 +85,17 @@
 .quickOpenModal .qoDate[hidden]{display:none}
 :root body .quickOpenModal .qoDateOff{display:grid;place-items:center;width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:11px;background:transparent;box-shadow:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer}
 :root body .quickOpenModal .qoDateOff:is(:hover,:focus-visible){background:var(--qo-hover);color:var(--ink)}
+
+/* The Attachment Folder window, and what a picture shows when its folder is needed first. */
+:root body dialog.attachmentFolderDialog{width:min(560px,92vw);max-width:none}
+.attachmentFolderDialog .afRow{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.attachmentFolderDialog .afRow>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.attachmentFolderDialog .afRow strong{font-weight:600}
+.attachmentFolderDialog .afRow span,.attachmentFolderDialog .afList span{color:var(--muted)}
+.attachmentFolderDialog .afRow button,.attachmentFolderDialog .afList button{flex:none}
+.attachmentFolderDialog .afList{list-style:none;margin:0 0 8px;padding:0;max-height:180px;overflow:auto}
+.attachmentFolderDialog .afList li{display:flex;align-items:center;gap:8px;padding:3px 0}
+.attachmentFolderDialog .afList li span{flex:1;min-width:0;overflow-wrap:anywhere}
+.attachmentFolderDialog .afStatus{min-height:1.4em;margin:8px 0 0}
+#richEditor .imageSurface:has(.imageAsk) :is(.imageGrip,.imageCorner){display:none}
+#richEditor .imageAsk{display:block;max-width:100%;padding:10px 12px;white-space:normal;text-align:left;cursor:pointer}

@@ -42,9 +42,11 @@ const MOD=process.platform==='darwin'?'Meta':'Control';
  // Enter opens the selected card in the editor.
  await card('Order the valves').click();await page.keyboard.press('Enter');
  await page.waitForFunction(()=>editorIsOpen()&&selected===ids.a);
- // Back to the board: the theme follows YTNH's.
- await page.evaluate(()=>{focusAppArea(5)});
+ // Esc goes back to the board the card is on (the Board button would open the board inside the card).
+ await page.keyboard.press('Escape');
  await page.waitForFunction(()=>!document.querySelector('#calendarBody').classList.contains('hidden')&&document.querySelector('.bx-root')?.isConnected);
+ assert.equal(await page.evaluate(()=>boardViewItem()?.id===ids.p),true);
+ // The theme follows YTNH's.
  await page.evaluate(()=>applyTheme('dark'));
  assert.equal(await page.evaluate(()=>document.querySelector('.bx-root').dataset.theme),'dark');
  await page.evaluate(()=>applyTheme('light'));

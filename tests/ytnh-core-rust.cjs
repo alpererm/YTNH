@@ -22,6 +22,10 @@ const root=path.resolve(__dirname,'..'),Core=require(path.join(root,'ytnh-core.j
  const base=desktop.repo.identity().head,files=desktop.repo.inventory();
  model.items[0].title='Browser edit ü';model.items[0].explicitTags=['browser','proje/bahçe'];
  model.settings.browserScale=1.25;
+ // A picture and a file kept in the attachment folder: neither side needs their bytes.
+ const away='e'.repeat(64),pic='f'.repeat(64);
+ model.items[0].content+='\n[Plan](attachments/'+away+'.pdf)\n![Photo](assets/'+pic+'.png)';
+ model.fileAssets={[away]:{extension:'pdf',bytes:12345,name:'Plan',file:'2026/Plan.pdf'}};model.imageAssets[pic]={extension:'png',bytes:99,name:'Photo',file:'Photo.png'};
  const moved=model.items[0];moved.parentId=null;moved.rootId='009';moved.order=1;
  model.planner={settings:{dayStart:480},sessions:{[Core.uuid()]:{item:model.items[1].id,date:'2026-12-21',start:540,duration:60}},rules:{},sources:{},meetings:{}};
  const rev=await desktop.repo.save(model,base,'browser',files);
@@ -31,6 +35,7 @@ const root=path.resolve(__dirname,'..'),Core=require(path.join(root,'ytnh-core.j
  cargo('browser_compat_2_desktop_reads');
  const read=JSON.parse(fs.readFileSync(path.join(dir,'browser-as-read-by-desktop.json'),'utf8'));
  assert(Core.same(read,model));
+ assert.equal(Object.keys((await Core.openPackage(saved.bytes)).manifest.objects).length,2,'files in the attachment folder are not in the library file');
  pass('the desktop code accepts the browser file and reads the same library');
  const after=await Core.openPackage(new Uint8Array(fs.readFileSync(path.join(dir,'desktop-after.ytnh'))));
  assert.equal(after.repo.load().items[1].title,'Desktop edit after the browser');

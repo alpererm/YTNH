@@ -5,15 +5,23 @@
 :root body #layout #editor .editorDocument .editmeta{--title-first-line:calc(var(--editor-size,14px) * 1.64 * 1.3 + 6px)}
 :root body #layout #editor .editorDocument .editmeta #editorTitle{font-size:calc(var(--editor-size,14px) * 1.64);line-height:1.3;font-weight:650}
 :root body #editor #richEditor{line-height:1.6}
-:root body #editor #richEditor>:is([data-mdblock="h1"],[data-check-heading="h1"]){font-size:1.43em;font-weight:680;line-height:1.3;margin:1.1em 0 .45em}
-:root body #editor #richEditor>:is([data-mdblock="h2"],[data-check-heading="h2"]){font-size:1.21em;font-weight:660;line-height:1.35;margin:1em 0 .4em}
-:root body #editor #richEditor>:is([data-mdblock="h3"],[data-check-heading="h3"]){font-size:1.07em;font-weight:650;line-height:1.4;margin:.9em 0 .35em}
-:root body #editor #richEditor>:is([data-mdblock="h4"],[data-check-heading="h4"],[data-mdblock="h5"],[data-check-heading="h5"],[data-mdblock="h6"],[data-check-heading="h6"]){font-size:1em;font-weight:650;line-height:1.5;margin:.8em 0 .3em}
+:root body #editor #richEditor>:is([data-mdblock="h1"],[data-check-heading="h1"]){font-size:1.43em;font-weight:680;line-height:1.3;margin:1.1em 0 .385em}
+:root body #editor #richEditor>:is([data-mdblock="h2"],[data-check-heading="h2"]){font-size:1.21em;font-weight:660;line-height:1.35;margin:1em 0 .455em}
+:root body #editor #richEditor>:is([data-mdblock="h3"],[data-check-heading="h3"]){font-size:1.07em;font-weight:650;line-height:1.4;margin:.9em 0 .514em}
+:root body #editor #richEditor>:is([data-mdblock="h4"],[data-check-heading="h4"],[data-mdblock="h5"],[data-check-heading="h5"],[data-mdblock="h6"],[data-check-heading="h6"]){font-size:1em;font-weight:650;line-height:1.5;margin:.8em 0 .55em}
 :root body #editor #richEditor>:is([data-mdblock="h5"],[data-check-heading="h5"],[data-mdblock="h6"],[data-check-heading="h6"]){color:var(--muted)}
 :root body #editor #richEditor>:first-child{margin-top:0}
 
-/* Paragraph spacing (35): about half a line between paragraphs; list and checklist items stay tight. */
-:root body #editor #richEditor>[data-mdblock="p"]{margin:0 0 .55em}
+/* Spacing: the same .55 em (of the text's size) between any two blocks: paragraphs, before and after lists, tables,
+   quotes, code, pictures and rules, and under a heading. Items of a list and lines of a quote stay together. An empty
+   line is one line high and adds nothing of its own, so it gives the same space wherever it is. */
+:root body #editor #richEditor>:is([data-mdblock="p"],[data-mdblock="ul"],[data-mdblock="ol"],[data-mdblock="li"],[data-mdblock="check"],[data-mdblock="quote"],[data-mdblock="hr"],[data-mdblock="table"],[data-mdblock="image"]):not([data-check-heading]){margin-top:.55em;margin-bottom:.55em}
+:root body #editor #richEditor>:is([data-mdblock="ul"],[data-mdblock="ol"],[data-mdblock="li"],[data-mdblock="check"]):not([data-check-heading]):has(+:is([data-mdblock="ul"],[data-mdblock="ol"],[data-mdblock="li"],[data-mdblock="check"]):not([data-check-heading])){margin-bottom:0}
+:root body #editor #richEditor>:is([data-mdblock="ul"],[data-mdblock="ol"],[data-mdblock="li"],[data-mdblock="check"]):not([data-check-heading])+:is([data-mdblock="ul"],[data-mdblock="ol"],[data-mdblock="li"],[data-mdblock="check"]):not([data-check-heading]){margin-top:0}
+:root body #editor #richEditor>[data-mdblock]:has(+[data-mdblock="p"]>br:only-child){margin-bottom:0}
+:root body #editor #richEditor>[data-mdblock="p"]:has(>br:only-child),:root body #editor #richEditor>[data-mdblock="p"]:has(>br:only-child)+[data-mdblock]{margin-top:0}
+:root body #editor #richEditor>[data-mdblock="p"]:has(>br:only-child){margin-bottom:0}
+:root body #editor #richEditor>[data-mdblock]:first-child{margin-top:0}
 
 /* Consecutive quote lines read as one quote (36). */
 :root body #editor #richEditor>[data-mdblock="quote"]:has(+[data-mdblock="quote"]){margin-bottom:0;padding-bottom:0}
@@ -83,7 +91,7 @@
 :root body[data-theme="dark"] .planNow span{color:#202123;background:#e28d8d}
 
 /* Code blocks (33): a shaded monospace box; the ``` fence lines are hidden in rich mode (Source mode still shows them). */
-:root body #editor #richEditor>[data-mdblock="code"]{font-family:var(--mono);font-size:.9em;line-height:1.55;white-space:pre;overflow-x:auto;tab-size:4;background:color-mix(in srgb,var(--ink) 5%,transparent);border:0;border-radius:6px;padding:9px 12px;margin:.45em 0 .8em}
+:root body #editor #richEditor>[data-mdblock="code"]{font-family:var(--mono);font-size:.9em;line-height:1.55;white-space:pre;overflow-x:auto;tab-size:4;background:color-mix(in srgb,var(--ink) 5%,transparent);border:0;border-radius:6px;padding:9px 12px;margin:.611em 0}
 :root body[data-theme="dark"] #editor #richEditor>[data-mdblock="code"]{background:var(--panel);border:1px solid var(--line)}
 :root body #editor #richEditor>[data-mdblock="code"] .md-fence{display:none}
 
@@ -200,10 +208,10 @@ body[data-theme="dark"] #editorSidebar .documentHeading .headingDisclosure{color
    Icon-only buttons 30x30 round with 16 px SVG icons; text buttons 30 px tall; 4 px within a group.
    One hover, active (pressed/open), disabled and focus treatment. */
 :root body{--tb-size:30px;--tb-icon:16px;--tb-gap:4px}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--tb-size);min-width:var(--tb-size);height:var(--tb-size);padding:0;margin:0;border:0 solid transparent;border-radius:50%;background:transparent;box-shadow:none;color:var(--muted);font-weight:400;line-height:1;cursor:pointer;transition:background-color 120ms,color 120ms}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#outlineColumnsButton,#outlineWideToggle,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
 :root body :is(#appMenu[open]>summary,#outlineSearchButton[aria-expanded=true],#filtersToggle:is([data-active=true],[aria-expanded=true]),#outlineGroupButton:is([data-active=true],[aria-expanded=true]),#editor #formatMenu[open]>summary,#documentFindButton[aria-pressed=true],#editorFocusToggle[aria-pressed=true],#sidebarToggle[aria-pressed=true],#editorSidebar .sidebarTabs button:is([aria-selected=true],[aria-pressed=true],.active),#plannerToggle[aria-pressed=true],#itemPanelToggle[aria-pressed=true],#editorPlannerToggle[aria-pressed=true],#dailyPlanner header [data-act=pin][aria-pressed=true]){background:var(--soft);color:var(--ink)}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):disabled{opacity:.4;cursor:default;background:transparent}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
@@ -235,12 +243,13 @@ body[data-theme="dark"] #editorSidebar .documentHeading .headingDisclosure{color
 :root body #editor #richEditor>[data-mdblock="quote"]{border-left-color:color-mix(in srgb,var(--accent) 45%,transparent)}
 /* One status palette everywhere (Outline, Calendar, Daily Planner, inline Todos, pickers).
    Open items are quiet graphite; Done fills with the accent; Waiting for is amber; On hold is violet with a
-   dashed ring; Cancelled is grey and struck; meetings are teal; red only marks overdue dates.
+   dashed ring; Cancelled is grey and struck; meetings are teal; red marks overdue dates, and the wording of open inline Tasks.
    Titles keep the normal text colour; the marker carries the status. */
 :root body{--st-open:#5d6670;--st-done:var(--accent);--st-wait:#8a5d0f;--st-hold:#6f5e86;--st-cancel:#8a8f94;--st-meeting:#2f6f68;--st-overdue:#a83232;--st-muted:#6b7177}
 :root body[data-theme="dark"]{--st-open:#b9c2ca;--st-wait:#e3b866;--st-hold:#b4a3cb;--st-cancel:#8e9399;--st-meeting:#7cc4bc;--st-overdue:#f08c8c;--st-muted:#9a9fa5}
 :root body{--status-done:var(--st-muted);--status-cancelled:var(--st-cancel);--status-waiting:var(--st-wait);--status-hold:var(--st-hold);--outline-todo-ink:var(--st-open);--outline-note-ink:var(--st-open);--todo-code:var(--st-open);--note-code:var(--st-open);
- --inline-todo:var(--accent);--inline-done:var(--st-muted);--inline-wait:var(--st-wait);--inline-hold:var(--st-hold);--inline-cancel:var(--st-cancel)}
+ --inline-todo:var(--danger);--inline-done:#5f656b;--inline-wait:var(--st-wait);--inline-hold:var(--st-hold);--inline-cancel:var(--st-cancel)}
+:root body[data-theme="dark"]{--inline-done:var(--st-muted)}
 :root body :is(#app) .itemMarker{color:var(--st-open)!important}
 :root body :is(#app) .itemMarker[data-marker-status="Done"]{color:var(--st-done)!important}
 :root body :is(#app) .itemMarker[data-marker-status="Waiting for"]{color:var(--st-wait)!important}
@@ -418,7 +427,7 @@ html.no-motion .navigationFlash{outline:1px solid var(--accent)}
 :root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine{display:flex;align-items:baseline;gap:8px;width:100%}
 :root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine>.title{flex:1;min-width:0;font-size:calc(var(--interface-size,14px) * 1.1);font-weight:680;letter-spacing:-.005em;text-decoration:none}
 :root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine>.title:is(.done,.cancelled){color:var(--muted)}
-:root body :is(#tree,#pinnedOutline) .row.targetHeadingRow :is(.outlineTargetInfo,.outlineTargetState){flex:none;white-space:nowrap;font-size:calc(var(--interface-size,14px) * .86);color:var(--muted);font-variant-numeric:tabular-nums}
+:root body :is(#tree,#pinnedOutline) .row :is(.outlineTargetInfo,.outlineTargetState){flex:none;white-space:nowrap;font-size:calc(var(--interface-size,14px) * .86);color:var(--muted);font-variant-numeric:tabular-nums}
 :root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTargetState{padding:0 7px;border-radius:9px;font-weight:600;background:var(--soft)}
 :root body :is(#tree,#pinnedOutline) .row.targetHeadingRow.status-done .outlineTargetState{color:var(--st-done,#3c7a3c);background:color-mix(in srgb,var(--st-done,#3c7a3c) 14%,transparent)}
 :root body :is(#tree,#pinnedOutline) .row.targetHeadingRow .outlineTitleLine>.inlineEdit{font-size:calc(var(--interface-size,14px) * 1.1);font-weight:680}
@@ -484,23 +493,23 @@ body[data-theme="dark"]{--mark-bg:#5b4c1f;--mark-ink:#f4ead0}
 :root body{--st-done:#2b6cc4}
 body[data-theme="dark"]{--st-done:#6cabf7}
 /* #69: the Files tab, styled like Properties: muted small headings, quiet fields that show a frame on focus. */
-#sidebar-files .filesTableWrap{overflow-x:auto;margin:0 -2px}
-#sidebar-files .filesTable{border-collapse:collapse;width:100%;font-size:12px;table-layout:auto}
-#sidebar-files .filesTable th{color:var(--muted);font-weight:500;text-align:left;padding:2px 6px 6px;white-space:nowrap;border-bottom:1px solid var(--line)}
-#sidebar-files .filesTable td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
-#sidebar-files :is(th:first-child,.fileName){width:160px;min-width:160px;max-width:160px}
-#sidebar-files .fileNameInner{display:flex;align-items:flex-start;gap:5px;min-width:0}
-#sidebar-files .fileName svg{width:14px;height:14px;flex:none;color:var(--muted);margin-top:1px}
+:is(#sidebar-files,.bpFiles) .filesTableWrap{overflow-x:auto;margin:0 -2px}
+:is(#sidebar-files,.bpFiles) .filesTable{border-collapse:collapse;width:100%;font-size:12px;table-layout:auto}
+:is(#sidebar-files,.bpFiles) .filesTable th{color:var(--muted);font-weight:500;text-align:left;padding:2px 6px 6px;white-space:nowrap;border-bottom:1px solid var(--line)}
+:is(#sidebar-files,.bpFiles) .filesTable td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+:is(#sidebar-files,.bpFiles) :is(th:first-child,.fileName){width:160px;min-width:160px;max-width:160px}
+:is(#sidebar-files,.bpFiles) .fileNameInner{display:flex;align-items:flex-start;gap:5px;min-width:0}
+:is(#sidebar-files,.bpFiles) .fileName svg{width:14px;height:14px;flex:none;color:var(--muted);margin-top:1px}
 /* Long names wrap within the column's width instead of being cut off. */
-#sidebar-files .fileLink{border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;min-width:0;font:inherit;line-height:1.35}
-#sidebar-files .fileLink:hover{text-decoration:underline}
-#sidebar-files .fileDate{color:var(--muted);white-space:nowrap}
-#sidebar-files .fileField{width:100%;min-width:70px;border:1px solid transparent;border-radius:5px;background:transparent;padding:3px 5px;font:inherit;color:var(--ink)}
-#sidebar-files .fileField:hover{border-color:var(--workspace-grid,var(--line))}
-#sidebar-files .fileField:focus-visible,#sidebar-files .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
-#sidebar-files .filesAddColumn{width:1%;text-align:right}
-#sidebar-files .filesAddColumn button{border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:0 4px;cursor:pointer;border-radius:5px}
-#sidebar-files .filesAddColumn button:hover{color:var(--ink);background:var(--soft)}
+:is(#sidebar-files,.bpFiles) .fileLink{border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;min-width:0;font:inherit;line-height:1.35}
+:is(#sidebar-files,.bpFiles) .fileLink:hover{text-decoration:underline}
+:is(#sidebar-files,.bpFiles) .fileDate{color:var(--muted);white-space:nowrap}
+:is(#sidebar-files,.bpFiles) .fileField{width:100%;min-width:70px;border:1px solid transparent;border-radius:5px;background:transparent;padding:3px 5px;font:inherit;color:var(--ink)}
+:is(#sidebar-files,.bpFiles) .fileField:hover{border-color:var(--workspace-grid,var(--line))}
+:is(#sidebar-files,.bpFiles) .fileField:focus-visible,:is(#sidebar-files,.bpFiles) .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
+:is(#sidebar-files,.bpFiles) .filesAddColumn{width:1%;text-align:right}
+:is(#sidebar-files,.bpFiles) .filesAddColumn button{border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:0 4px;cursor:pointer;border-radius:5px}
+:is(#sidebar-files,.bpFiles) .filesAddColumn button:hover{color:var(--ink);background:var(--soft)}
 #richEditor .fileRevealFlash{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px;transition:outline-color 1.2s}
 /* #68: submenus in the ☰ menu look and behave like Open Recent. */
 :root body #appMenu .appSubmenu>summary{display:flex;align-items:center;gap:16px;width:100%}
@@ -517,42 +526,49 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 :root body #editorSidebar>.sidebarResize:is(:hover,:focus-visible,.dragging)::after{background:var(--accent)}
 :root body #editorSidebar>.sidebarResize:focus-visible{outline:none}
 @container editorPane (max-width:650px){:root body #editorSidebar>.sidebarResize{display:none}}
-/* Attached files: a quiet chip with a paperclip, in the note and the Files tab. */
-#richEditor .mdref.attachmentRef{display:inline-flex;align-items:center;gap:3px;padding:0 5px 0 3px;border:1px solid var(--line);border-radius:5px;background:var(--soft);color:var(--ink);cursor:default;white-space:nowrap;vertical-align:baseline}
-#richEditor .mdref.attachmentRef svg{width:13px;height:13px;flex:none;color:var(--muted)}
-#richEditor .mdref.attachmentRef .refTitle{color:var(--ink)}
+/* Files in a note's text (editor, right panel, Project overview): green, with the Files pane's icon before the name:
+   a paperclip for an attached file, a chain link for a linked one (the paths are FILE_ICONS in item-files.js). */
+:root body{--file-ink:#2e6b3f}
+:root body[data-theme="dark"]{--file-ink:#8fcb9b}
+@media (prefers-color-scheme:dark){:root body:not([data-theme="light"]){--file-ink:#8fcb9b}}
+:root body .richEditor:is(.richEditor,#richEditor,#editor) :is(.mdref.attachmentRef,a[href^="file:" i]){display:inline;position:relative;margin:0;padding:0 0 0 1.25em;border:0;border-radius:0;background:none;color:var(--file-ink);font-size:inherit;font-weight:inherit;white-space:normal;overflow-wrap:anywhere;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+:root body .richEditor:is(.richEditor,#richEditor,#editor) .mdref.attachmentRef{cursor:default}
+:root body .richEditor:is(.richEditor,#richEditor,#editor) .mdref.attachmentRef .refTitle{color:inherit}
+:root body .richEditor:is(.richEditor,#richEditor,#editor) .mdref.attachmentRef svg{position:absolute;left:0;top:.14em;width:1.1em;height:1.1em}
+:root body .richEditor:is(.richEditor,#richEditor,#editor) a[href^="file:" i]::before{content:"";position:absolute;left:0;top:.14em;width:1.1em;height:1.1em;background:currentColor;-webkit-mask:var(--file-link-shape) center/contain no-repeat;mask:var(--file-link-shape) center/contain no-repeat}
+:root body{--file-link-shape:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1%22/%3E%3C/svg%3E")}
 
 /* Files pane as cards: icon and name, then Date and the library's fields; compact, with room to breathe. */
-#sidebar-files .filesBar{display:flex;justify-content:flex-end;gap:2px;padding:0 0 4px;margin-bottom:2px;border-bottom:1px solid var(--line)}
-#sidebar-files .filesBarButton{display:grid;place-items:center;width:24px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
-#sidebar-files .filesBarButton:hover{background:var(--soft);color:var(--ink)}
-#sidebar-files .filesBarButton svg{width:15px;height:15px}
-#sidebar-files .fileCard{padding:6px 2px 7px;border-bottom:1px solid var(--line);font-size:12px}
-#sidebar-files .fileCard:last-child{border-bottom:0}
-#sidebar-files .fileCardHead{display:flex;align-items:flex-start;gap:4px}
-#sidebar-files .fileChevron{display:grid;place-items:center;width:16px;height:18px;padding:0;border:0;background:transparent;color:var(--muted);flex:none;cursor:pointer}
-#sidebar-files .fileChevron svg{width:13px;height:13px}
-#sidebar-files .fileKindIcon{width:15px;height:15px;flex:none;margin-top:1px;color:var(--muted)}
-#sidebar-files .fileCard .fileLink{flex:1;min-width:0;border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;font:inherit;font-weight:500;line-height:1.35}
-#sidebar-files .fileCard .fileLink:hover{text-decoration:underline}
-#sidebar-files .fileFields{display:grid;gap:3px;margin:5px 0 0 39px}
-#sidebar-files .fileFieldRow{display:grid;grid-template-columns:minmax(44px,max-content) 1fr 14px;gap:6px;align-items:center;font-size:11px}
-#sidebar-files .fileFieldLabel{color:var(--muted);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#sidebar-files .fileFieldValue{min-width:0}
-#sidebar-files .fileFieldValue .dayFirstField{max-width:132px}
-#sidebar-files .fileFieldValue .field,#sidebar-files .fileField{font-size:11px;padding:2px 5px;min-width:0;width:100%}
-#editorSidebar #sidebar-files .fileField{display:block;border:1px solid transparent;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.35;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0}
-#sidebar-files .fileField::placeholder{color:var(--muted)}
-#editorSidebar #sidebar-files .fileField:hover{border-color:var(--workspace-grid,var(--line))}
-#editorSidebar #sidebar-files .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
-#sidebar-files .fileFieldRow{align-items:start}
-#sidebar-files .fileFieldLabel,#sidebar-files .fieldRemove{margin-top:3px}
+:is(#sidebar-files,.bpFiles) .filesBar{display:flex;justify-content:flex-end;gap:2px;padding:0 0 4px;margin-bottom:2px;border-bottom:1px solid var(--line)}
+:is(#sidebar-files,.bpFiles) .filesBarButton{display:grid;place-items:center;width:24px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
+:is(#sidebar-files,.bpFiles) .filesBarButton:hover{background:var(--soft);color:var(--ink)}
+:is(#sidebar-files,.bpFiles) .filesBarButton svg{width:15px;height:15px}
+:is(#sidebar-files,.bpFiles) .fileCard{padding:6px 2px 7px;border-bottom:1px solid var(--line);font-size:12px}
+:is(#sidebar-files,.bpFiles) .fileCard:last-child{border-bottom:0}
+:is(#sidebar-files,.bpFiles) .fileCardHead{display:flex;align-items:flex-start;gap:4px}
+:is(#sidebar-files,.bpFiles) .fileChevron{display:grid;place-items:center;width:16px;height:18px;padding:0;border:0;background:transparent;color:var(--muted);flex:none;cursor:pointer}
+:is(#sidebar-files,.bpFiles) .fileChevron svg{width:13px;height:13px}
+:is(#sidebar-files,.bpFiles) .fileKindIcon{width:15px;height:15px;flex:none;margin-top:1px;color:var(--muted)}
+:is(#sidebar-files,.bpFiles) .fileCard .fileLink{flex:1;min-width:0;border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;font:inherit;font-weight:500;line-height:1.35}
+:is(#sidebar-files,.bpFiles) .fileCard .fileLink:hover{text-decoration:underline}
+:is(#sidebar-files,.bpFiles) .fileFields{display:grid;gap:3px;margin:5px 0 0 39px}
+:is(#sidebar-files,.bpFiles) .fileFieldRow{display:grid;grid-template-columns:minmax(44px,max-content) 1fr 14px;gap:6px;align-items:center;font-size:11px}
+:is(#sidebar-files,.bpFiles) .fileFieldLabel{color:var(--muted);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#sidebar-files,.bpFiles) .fileFieldValue{min-width:0}
+:is(#sidebar-files,.bpFiles) .fileFieldValue .dayFirstField{max-width:132px}
+:is(#sidebar-files,.bpFiles) .fileFieldValue .field,:is(#sidebar-files,.bpFiles) .fileField{font-size:11px;padding:2px 5px;min-width:0;width:100%}
+:is(#editorSidebar #sidebar-files,.bpFiles) .fileField{display:block;border:1px solid transparent;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.35;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0}
+:is(#sidebar-files,.bpFiles) .fileField::placeholder{color:var(--muted)}
+:is(#editorSidebar #sidebar-files,.bpFiles) .fileField:hover{border-color:var(--workspace-grid,var(--line))}
+:is(#editorSidebar #sidebar-files,.bpFiles) .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
+:is(#sidebar-files,.bpFiles) .fileFieldRow{align-items:start}
+:is(#sidebar-files,.bpFiles) .fileFieldLabel,:is(#sidebar-files,.bpFiles) .fieldRemove{margin-top:3px}
 /* A field's × shows only while the pointer is over that field (or it has keyboard focus). */
-#sidebar-files .fieldRemove{visibility:hidden;width:14px;height:16px;padding:0;border:0;background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer}
-#sidebar-files .fileFieldRow:hover .fieldRemove,#sidebar-files .fieldRemove:focus-visible{visibility:visible}
-#sidebar-files .fieldRemove:hover{color:var(--danger)}
-#sidebar-files .addFileField{justify-self:start;margin-top:2px;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;cursor:pointer}
-#sidebar-files .addFileField:hover{text-decoration:underline}
+:is(#sidebar-files,.bpFiles) .fieldRemove{visibility:hidden;width:14px;height:16px;padding:0;border:0;background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer}
+:is(#sidebar-files,.bpFiles) .fileFieldRow:hover .fieldRemove,:is(#sidebar-files,.bpFiles) .fieldRemove:focus-visible{visibility:visible}
+:is(#sidebar-files,.bpFiles) .fieldRemove:hover{color:var(--danger)}
+:is(#sidebar-files,.bpFiles) .addFileField{justify-self:start;margin-top:2px;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;cursor:pointer}
+:is(#sidebar-files,.bpFiles) .addFileField:hover{text-decoration:underline}
 /* Due dates: the Outline flag (grey, amber when due today or tomorrow, red when overdue) and the
    Calendar's Due strip under the days, drawn like the Milestone strip. */
 :root body .outlineNavigation button.due-soon{color:var(--st-wait);opacity:1}
@@ -759,50 +775,6 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #layout #editorSidebar{container:editorside / inline-size}
 @container editorside (max-width:290px){:root body #layout #editorSidebar .sidebarTabs{margin:0 14px;gap:2px;justify-content:space-between}:root body #layout #editorSidebar .sidebarTabs button{flex:none;font-size:12px}}
 
-/* The Outline with columns: ⤢ fills the window with the Outline; columns follow each row's title when it is wide. */
-:root body #layout.outline-wide{grid-template-columns:minmax(0,1fr)!important}
-:root body #layout.outline-wide:not(.outline-beside)>.mainpanel,:root body #layout.outline-wide>:is(#splitter,#dailyPlanner){display:none!important}
-:root body #layout.outline-wide:not(.outline-beside)>.treepanel{grid-column:1/-1}
-/* An item open beside the wide Outline: the list keeps about five eighths of the window. */
-:root body #layout.outline-wide.outline-beside{grid-template-columns:minmax(0,63fr) minmax(340px,37fr)!important}
-:root body #layout.outline-beside>.treepanel{grid-column:1}
-:root body #layout.outline-beside>.mainpanel{grid-column:2;display:flex}
-:root body #outlineIconActions #outlineColumnsButton[hidden]{display:none!important}
-#outlineIconActions #outlineWideToggle[aria-pressed="true"]{background:var(--soft);color:var(--ink)}
-.treepanel .ocHead{display:flex;align-items:center;gap:0;min-height:30px;padding-left:14px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);flex:none;font-size:12px;color:var(--muted);box-sizing:border-box}
-.treepanel .ocHead[hidden]{display:none}
-.ocHead .ocHeadCell{all:unset;box-sizing:border-box;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 8px;border-radius:5px;font:inherit;color:inherit}
-.ocHead .ocHeadCell:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
-.ocHead .ocHeadCell:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.ocHead .ocHeadCell.sorted{color:var(--ink);font-weight:600}
-.ocHead .ocHeadTitle{flex:1 1 auto;min-width:0}
-.ocHead .ocHeadCells{display:flex;flex:none;margin-right:6px}
-.ocHead .ocHeadWrap{position:relative;display:flex}
-.ocHead .ocHeadCell.ocCell{margin-left:8px}
-/* The line before each column resizes it: columns sit at the right, so that line is the one that moves. */
-.ocHead .ocGrip{position:absolute;left:0;top:4px;bottom:4px;width:8px;cursor:col-resize;z-index:1}
-.ocHead .ocGrip::after{content:"";position:absolute;left:3px;top:3px;bottom:3px;width:1px;background:var(--line)}
-#tree.oc-on .row{align-items:center}
-#tree.oc-on .row .outlineText{flex:1 1 auto;min-width:0}
-#tree.oc-on .row .outlineTitleLine .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* In the columns view the line under a title leaves out what a shown column already says (outline-view.js). */
-#tree .ocCells{display:flex;flex:none;align-items:center;margin-left:auto;margin-right:6px;font-size:12.5px}
-#tree .ocCell{box-sizing:border-box;margin-left:8px;padding:2px 8px;min-height:24px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);border-radius:5px}
-#tree .ocCell[data-oc-edit]{cursor:pointer}
-#tree .ocCell[data-oc-edit]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-#tree .ocCell:focus{outline:2px solid var(--accent);outline-offset:-2px}
-#tree .ocCell.ocSummary,#tree .ocCell .ocMuted,#tree .ocCell .ocNone,#tree .ocCell .ocMore,#tree .ocCount{color:var(--muted)}
-#tree .ocCell .ocNone{opacity:.7}
-#tree .ocCell.ocWarn{color:var(--danger,#b5462f)}
-#tree .ocCell.ocNumber{justify-content:flex-end;font-variant-numeric:tabular-nums}
-#tree .ocCell .orderChip{flex:none}
-#tree .ocCell .outlineTag{margin:0}
-#tree .ocStatus{display:inline-block;padding:1px 8px;border-radius:10px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:12px;line-height:18px}
-#tree .ocStatus.status-done{background:color-mix(in srgb,#2f7a4f 14%,transparent);color:#2f6a43}
-#tree .ocStatus.status-waiting-for{background:color-mix(in srgb,#c79a2a 20%,transparent)}
-#tree .ocStatus:is(.status-cancelled,.status-on-hold){color:var(--muted)}
-#tree .ocBar{display:inline-block;flex:none;width:40px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
-#tree .ocBar i{display:block;height:100%;width:0;background:color-mix(in srgb,var(--accent) 65%,transparent)}
 .ocMenu{position:fixed;z-index:1000;min-width:160px;max-height:min(70vh,440px);overflow:auto;padding:5px;background:var(--panel,var(--bg));border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 28px rgba(0,0,0,.18);font-size:13px}
 .ocMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;padding:5px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;color:var(--ink)}
 .ocMenu button:is(:hover,:focus){background:color-mix(in srgb,var(--ink) 8%,transparent)}
@@ -819,12 +791,6 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 .orderMenu button>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orderMenu button:is(:hover,:focus){background:var(--soft)}
 .orderMenu button .itemMarker,.orderMenu button svg{flex:none}
-/* Columns: pinned items are left out of the table; + at the end of the headings chooses the columns. */
-.treepanel.oc-on #pinnedOutline{display:none!important}
-.treepanel .ocHead{position:relative}
-.ocHead .ocHeadMore{all:unset;z-index:2;box-sizing:border-box;position:absolute;right:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;color:var(--muted);font-size:16px;line-height:1}
-.ocHead .ocHeadMore:hover{background:var(--soft);color:var(--ink)}
-.ocHead .ocHeadMore:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .orderChip .orderChipText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* The Boards app's board in the Board view (board-view.js, boards-host.js): it fills the view and scrolls itself. */
@@ -839,47 +805,46 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #calendarBody .bx-root .chip{display:inline-flex;align-items:center;width:auto;flex:none;font-size:12px;min-height:26px;padding:0 9px;border-radius:13px;white-space:nowrap}
 /* YTNH's Card tab inside the board's panel, built like the editor's Properties (#editorSidebar): labels above
    full-width fields, 18 px between them, the quiet date fields, tags inside one field, bold group headings. */
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard{display:flex;flex-direction:column;gap:18px;padding-top:6px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpSection{display:flex;flex-direction:column;gap:0;margin:0}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpLabel{font-size:calc(var(--interface-size,14px) * .86);color:var(--yt-muted);margin:0 0 5px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(input.field,select.field){width:100%;height:30px;min-height:30px;padding:0 10px;font:inherit;font-size:11px;border-radius:6px;box-sizing:border-box;border:1px solid var(--yt-border);background:var(--yt-field);color:var(--yt-ink);box-shadow:none}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard select.field{padding-right:28px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard input.field:focus,:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard select.field:focus{border-color:var(--yt-accent);outline:0}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitleRow{display:flex;align-items:center;gap:8px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitle{flex:1;min-width:0;font-weight:600;font-size:12px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpActions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpActions button{border:0;padding:0;background:transparent;color:var(--yt-accent);font:inherit;font-size:12px;cursor:pointer;min-height:0;height:auto;box-shadow:none}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpActions button:hover{text-decoration:underline}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard{display:flex;flex-direction:column;gap:18px;padding-top:6px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpSection{display:flex;flex-direction:column;gap:0;margin:0}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpLabel{font-size:calc(var(--interface-size,14px) * .86);color:var(--yt-muted);margin:0 0 5px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(input.field,select.field){width:100%;height:30px;min-height:30px;padding:0 10px;font:inherit;font-size:11px;border-radius:6px;box-sizing:border-box;border:1px solid var(--yt-border);background:var(--yt-field);color:var(--yt-ink);box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard select.field{padding-right:28px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard input.field:focus,:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard select.field:focus{border-color:var(--yt-accent);outline:0}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitleRow{display:flex;align-items:center;gap:8px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitle{flex:1;min-width:0;font-weight:600;font-size:12px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpActions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpActions button{border:0;padding:0;background:transparent;color:var(--yt-accent);font:inherit;font-size:12px;cursor:pointer;min-height:0;height:auto;box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpActions button:hover{text-decoration:underline}
 /* Dates: the editor's "Add date" field with a calendar; set dates as chips below it. */
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField{position:relative;display:flex;align-items:center;width:150px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstText{height:28px;min-height:28px;padding:5px 24px 5px 6px;border-radius:8px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox input[type=date]{position:absolute;opacity:0;width:0;height:0;padding:0;border:0;pointer-events:none}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText{border-color:transparent;background:transparent;padding-left:2px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText::placeholder{color:var(--yt-muted);opacity:1}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayPickerGlyph{opacity:.6}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDateBox.late .dayFirstText{color:var(--yt-danger)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .datechip{display:inline-flex;align-items:center;gap:3px;padding:4px 6px;border-radius:6px;background:var(--yt-soft);font-size:10px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(.dateJumpBtn,.dateRemoveBtn){min-height:0;height:auto;border:0;background:transparent;box-shadow:none;padding:1px 3px;color:var(--yt-ink);cursor:pointer}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dateJumpBtn{font-size:calc(var(--interface-size,14px) * .86);text-decoration:underline dotted;text-underline-offset:2px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dateRemoveBtn{font-weight:800;opacity:.6}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .dateRemoveBtn:hover{opacity:1;color:var(--yt-danger)}
-:root body[data-theme="dark"] :is(#calendarBody .bx-root,#itemPanel) .bxCard .datechip{border:1px solid var(--yt-border)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox .dayFirstField{position:relative;display:flex;align-items:center;width:150px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox .dayFirstText{height:28px;min-height:28px;padding:5px 24px 5px 6px;border-radius:8px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox input[type=date]{position:absolute;opacity:0;width:0;height:0;padding:0;border:0;pointer-events:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText{border-color:transparent;background:transparent;padding-left:2px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayFirstText::placeholder{color:var(--yt-muted);opacity:1}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayPickerGlyph{opacity:.6}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox.late .dayFirstText{color:var(--yt-danger)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .datechip{display:inline-flex;align-items:center;gap:3px;padding:4px 6px;border-radius:6px;background:var(--yt-soft);font-size:10px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(.dateJumpBtn,.dateRemoveBtn){min-height:0;height:auto;border:0;background:transparent;box-shadow:none;padding:1px 3px;color:var(--yt-ink);cursor:pointer}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .dateJumpBtn{font-size:calc(var(--interface-size,14px) * .86);text-decoration:underline dotted;text-underline-offset:2px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .dateRemoveBtn{font-weight:800;opacity:.6}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .dateRemoveBtn:hover{opacity:1;color:var(--yt-danger)}
+:root body[data-theme="dark"] :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .datechip{border:1px solid var(--yt-border)}
 /* Tags: the chips inside the field, as in the editor. */
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagField{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px;padding:4px 6px;cursor:text;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--yt-border) 42%,transparent);border-radius:8px;background:var(--yt-field)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagField:focus-within{border-color:var(--yt-accent)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--yt-accent) 14%,var(--yt-bg));color:var(--yt-ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip.inTextTag{padding-right:8px;opacity:.85}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--yt-muted);font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .tagChip button:hover{background:color-mix(in srgb,var(--yt-ink) 10%,transparent);color:var(--yt-ink)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTagInput{flex:1 1 70px;min-width:70px;height:auto;min-height:0;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:12px;color:var(--yt-ink);box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagField{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px;padding:4px 6px;cursor:text;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--yt-border) 42%,transparent);border-radius:8px;background:var(--yt-field)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagField:focus-within{border-color:var(--yt-accent)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--yt-accent) 14%,var(--yt-bg));color:var(--yt-ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip.inTextTag{padding-right:8px;opacity:.85}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--yt-muted);font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip button:hover{background:color-mix(in srgb,var(--yt-ink) 10%,transparent);color:var(--yt-ink)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTagInput{flex:1 1 70px;min-width:70px;height:auto;min-height:0;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:12px;color:var(--yt-ink);box-shadow:none}
 /* Board fields and Order: the editor's bold heading over a thin line. */
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpGroup{padding-top:14px;border-top:1px solid color-mix(in srgb,var(--yt-border) 55%,transparent)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpHeading{font-weight:700;font-size:13px;color:var(--yt-ink);margin:0 0 9px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpGroup{padding-top:14px;border-top:1px solid color-mix(in srgb,var(--yt-border) 55%,transparent)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpHeading{font-weight:700;font-size:13px;color:var(--yt-ink);margin:0 0 9px}
 
 /* Group by When: Overdue in red. */
 :root body #tree .outlineGroup[data-group-key="1-overdue"] .outlineGroupHead .groupHeadTitle{color:var(--danger,#b5462f)!important}
-.ocLate{color:var(--danger,#b5462f);white-space:nowrap}
 
 /* Limit editor width narrows what is written, not the editor's top row: its icons stay at the right edge,
    where the other views have theirs. */
@@ -934,7 +899,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* The resize handle shows only on hover, so the panel's edge is one thin line, as the editor's. */
 :root body #calendarBody .bx-root.bx-ytnh .pane-resize::after{background:transparent}
 :root body #calendarBody .bx-root.bx-ytnh .pane-resize:is(:hover,.active)::after{background:var(--yt-accent)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard input.field.bpTitle{font-weight:600;font-size:12px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard input.field.bpTitle{font-weight:600;font-size:12px}
 
 /* The board's Board and Arrows tabs in the editor's design (the rows are the board's: board-ui-pane.js names them
    with data-k and marks the short ones data-half). Labels above full-width fields, two short fields to a line,
@@ -1032,26 +997,25 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #layout #itemPanel .itemPanelTabs button:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
 #itemPanel .itemPanelScroll{flex:1;min-height:0;overflow:auto;padding:10px 14px 24px}
 :root body #layout.board-focus:has(#calendarBody:not(.hidden))>.mainpanel>#itemPanel{display:none}
-:root body #layout.outline-wide #itemPanel{display:none}
 @media (prefers-reduced-motion:no-preference){:root body:not(.no-motion) #itemPanel:not([hidden]){animation:ytnhSlideIn var(--t-panel) var(--ease-out)}}
 
 /* Title row: reads as a heading, and is a field when you click it. */
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitleRow{align-items:flex-start}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpTitleRow>.itemMarker{height:20px;min-height:0;margin:3px 0 0;flex:none}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard textarea.bpTitle{flex:1;min-width:0;min-height:0;box-sizing:border-box;padding:2px 5px;margin-left:-5px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--yt-ink);box-shadow:none;font:inherit;font-size:15px;font-weight:650;line-height:1.35;resize:none;overflow:hidden}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard textarea.bpTitle:hover{background:var(--yt-soft)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard textarea.bpTitle:focus{border-color:var(--yt-accent);background:var(--yt-field);outline:0}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(.bpOpen,.bpNotesAll,.bpAddProperty){min-height:0;height:auto;padding:4px 0;border:0;background:transparent;box-shadow:none;color:var(--yt-accent);font:inherit;font-size:12.5px;cursor:pointer}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard :is(.bpOpen,.bpNotesAll):hover{text-decoration:underline}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpAddProperty{align-self:flex-start;color:var(--yt-muted)}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpAddProperty:hover{color:var(--yt-ink)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitleRow{align-items:flex-start}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitleRow>.itemMarker{height:20px;min-height:0;margin:3px 0 0;flex:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard textarea.bpTitle{flex:1;min-width:0;min-height:0;box-sizing:border-box;padding:2px 5px;margin-left:-5px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--yt-ink);box-shadow:none;font:inherit;font-size:15px;font-weight:650;line-height:1.35;resize:none;overflow:hidden}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard textarea.bpTitle:hover{background:var(--yt-soft)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard textarea.bpTitle:focus{border-color:var(--yt-accent);background:var(--yt-field);outline:0}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(.bpOpen,.bpNotesAll,.bpAddProperty){min-height:0;height:auto;padding:4px 0;border:0;background:transparent;box-shadow:none;color:var(--yt-accent);font:inherit;font-size:12.5px;cursor:pointer}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(.bpOpen,.bpNotesAll):hover{text-decoration:underline}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpAddProperty{align-self:flex-start;color:var(--yt-muted)}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpAddProperty:hover{color:var(--yt-ink)}
 .bxCard .bpEmpty{color:var(--muted);font-size:13px;margin:4px 0}
 
 /* The first lines of the item's text. */
-:root body :is(#calendarBody,#itemPanel) .bxCard .bpNotesText.richEditor{min-height:0;height:auto;padding:0!important;margin:0!important;max-width:none;width:auto;border:0;border-radius:0;background:transparent;color:var(--ink);font-family:inherit;font-size:13px;line-height:1.5;cursor:pointer;overflow-wrap:anywhere}
+:root body :is(#calendarBody,#itemPanel,#ptSide) .bxCard .bpNotesText.richEditor{min-height:0!important;height:auto;padding:0!important;margin:0!important;max-width:none;width:auto;border:0;border-radius:0;background:transparent;color:var(--ink);font-family:inherit;font-size:13px;line-height:1.5;cursor:pointer;overflow-wrap:anywhere}
 :root body .bxCard .bpNotesText [data-mdblock]{cursor:pointer}
-:root body :is(#calendarBody,#itemPanel) .bxCard .bpNotesText.richEditor.cut{max-height:12em;overflow:hidden}
-:root body :is(#calendarBody,#itemPanel) .bxCard .bpNotesText .mdref:not(.embedref):not(.brokenref):not(.attachmentRef){display:inline;padding:0;border:0;background:none;color:var(--accent);font-weight:inherit}
+:root body :is(#calendarBody,#itemPanel,#ptSide) .bxCard .bpNotesText.richEditor.cut{max-height:12em;overflow:hidden}
+:root body :is(#calendarBody,#itemPanel,#ptSide) .bxCard .bpNotesText .mdref:not(.embedref):not(.brokenref):not(.attachmentRef){display:inline;padding:0;border:0;background:none;color:var(--accent);font-weight:inherit}
 :root body .bxCard .bpNotesText .mdref .itemMarker{display:inline-flex;height:1em;min-height:0;vertical-align:-2px}
 :root body .bxCard .bpNotesText.cut.fade{-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 :root body .bxCard .bpNotesText>:first-child{margin-top:0}
@@ -1168,15 +1132,17 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body .toast .toastAction:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:3px}
 .libraryName{flex:none;padding:0 14px 3px;color:var(--muted);font-size:11px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .libraryName[hidden]{display:none}
-#tree .ocCell .ocDash{opacity:0}
-#tree .row:hover .ocCell .ocDash,#tree .ocCell:focus .ocDash{opacity:.7}
 :root body #editorSidebar .editorPropertyRow.datesEmpty{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px}
 :root body #editorSidebar .editorPropertyRow.datesEmpty>:not(.scheduledDateBox){grid-column:1/-1}
 .bpDatePair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-:root body :is(#calendarBody .bx-root,#itemPanel) .bxCard .bpDatePair .dayFirstField{width:100%}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDatePair .dayFirstField{width:100%}
 :root body .orderList.orderNone{display:flex;justify-content:flex-start}
 :root body .orderList.orderNone>.link{min-height:0;height:auto;padding:2px 0;border:0;background:transparent;box-shadow:none;color:var(--muted);cursor:pointer;font-size:13px}
 :root body .orderList.orderNone>.link:hover{color:var(--ink)}
 .moreFilterControls .filterRecurrenceSection{margin-top:0!important}
 /* A date that can't be read isn't saved. */
 :root body .dayFirstText[aria-invalid=true]{border-color:var(--danger)!important}
+
+/* Ticked checklist lines of the item's text, under its title. */
+:root body :is(#tree,#pinnedOutline) .outlineChecks{display:inline-flex;align-items:baseline;gap:3px;font-size:calc(var(--interface-size,14px)*.86);line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}
+.outlineChecks svg{width:1em;height:1em;align-self:center}

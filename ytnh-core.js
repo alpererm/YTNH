@@ -323,7 +323,7 @@
       items.forEach((item, n) => {
         const id = item.id;
         if (prior.has(id) && same(prior.get(id), item)) { this.run('UPDATE items SET sequence=? WHERE id=? AND sequence<>?', [n, id, n]); return; }
-        writeItem(this, item, n, physical, places, portable);
+        writeItem(this, item, n, physical, portable);
         this.run("INSERT INTO changes VALUES(?,'item',?,0)", [rev, id]);
         this.run("INSERT OR REPLACE INTO changes VALUES(?,'placement',?,0)", [rev, physical.get(id)]);
       });
@@ -348,7 +348,8 @@
     if (has(item, 'locationId')) return 'linked:' + str(item.locationId);
     return places.get(str(field(item, 'id'))) ?? fail('Missing placement');
   }
-  function writeItem(repo, i, n, physical, places, portable) {
+  // `physical`: the placement each item really has now (a linked one when its first place was removed), as in lib.rs.
+  function writeItem(repo, i, n, physical, portable) {
     const extra = { ...obj(i) }, id = str(field(i, 'id'));
     for (const k of ['id', 'type', 'title', 'content', 'status', 'createdAt', 'updatedAt', 'archived', 'parentId', 'order', 'rootId', 'collapsed']) delete extra[k];
     for (const k of ARRAYS) if (has(extra, k)) extra[k] = [];
@@ -357,10 +358,10 @@
     repo.run('INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,title=excluded.title,body=excluded.body,status=excluded.status,created=excluded.created,updated=excluded.updated,archived=excluded.archived,sequence=excluded.sequence,extras=excluded.extras',
       [id, str(field(i, 'type')), str(field(i, 'title')), str(field(i, 'content')), str(field(i, 'status')), str(field(i, 'createdAt')), str(field(i, 'updatedAt')), archived, n, canonical(extra)]);
     const parent = typeof field(i, 'locationParent') === 'string' ? (portable.get(i.locationParent) ?? fail('Missing parent location'))
-      : field(i, 'parentId') === null ? null : (places.get(str(i.parentId)) ?? fail('Missing parent'));
+      : field(i, 'parentId') === null ? null : (physical.get(str(i.parentId)) ?? fail('Missing parent'));
     const collapsed = bool(field(i, 'collapsed')); if (collapsed === null) fail('Invalid collapsed flag');
     repo.run('INSERT INTO placements VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET parent=excluded.parent,ordering=excluded.ordering,root_code=excluded.root_code,collapsed=excluded.collapsed',
-      [places.get(id), id, parent, i64(field(i, 'order')), typeof field(i, 'rootId') === 'string' ? i.rootId : null, collapsed]);
+      [physical.get(id), id, parent, i64(field(i, 'order')), typeof field(i, 'rootId') === 'string' ? i.rootId : null, collapsed]);
     for (const table of ['item_values', 'occurrence_states', 'targets', 'milestones', 'recurrence']) repo.run(`DELETE FROM ${table} WHERE item=?`, [id]);
     for (const f of ARRAYS) if (has(i, f)) arr(i[f]).forEach((v, index) => repo.run('INSERT INTO item_values VALUES(?,?,?,?)', [id, f, index, str(v)]));
     for (const [day, status] of Object.entries(obj(field(i, 'occurrenceStates')))) repo.run('INSERT INTO occurrence_states VALUES(?,?,?)', [id, day, str(status)]);
@@ -437,7 +438,7 @@
       if (positions.has(i.id)) fail('This version requires one placement per item');
       positions.set(i.id, items.length); items.push(i);
     }
-    const at = id => items[positions.get(id) ?? fail('Missing item')];
+    const at = id => items[positions.get(id) ?? fail('Missing item (' + id + ')')];
     for (const [id, f, , value] of repo.rows('SELECT * FROM item_values ORDER BY item,field,position')) arr(at(id)[f]).push(value);
     for (const [id, day, status] of repo.rows('SELECT * FROM occurrence_states')) at(id).occurrenceStates[day] = status;
     for (const [id, a, b, extras] of repo.rows('SELECT * FROM targets')) { const o = JSON.parse(extras); o.startMonth = a; o.endMonth = b; at(id).target = o; }
@@ -462,6 +463,8 @@
   }
 
   // ---- Managed files a library needs (images.rs, portable.rs required) ---------------------------------------
+  // A file kept in the attachment folder (its record has `file`): not part of the library file.
+  const outside = meta => typeof field(meta, 'file') === 'string' && meta.file !== '';
   function references(text, prefix, catalog, out, strict) {
     let at = text.indexOf(prefix);
     for (; at >= 0; at = text.indexOf(prefix, at + 1)) {
@@ -473,12 +476,14 @@
         const meta = field(catalog, hash); if (meta === null) fail('Managed image has no inventory record');
         if (field(meta, 'extension') !== suffix) fail('Image reference has an incorrect file extension');
         if (!['png', 'gif', 'jpg', 'svg', 'webp', 'heif'].includes(meta.extension)) fail('Invalid managed image type');
+        if (outside(meta)) continue;
         const bytes = u64(field(meta, 'bytes')); if (bytes === null) fail('Missing image size');
         out.set(hash, [meta.extension, bytes]);
       } else {
         const meta = field(catalog, hash); if (meta === null) continue;
         const ext = field(meta, 'extension'); if (typeof ext !== 'string') fail('Missing attachment type');
         if (!/^[a-z0-9]{1,10}$/.test(ext) || ext !== suffix) fail('Attachment reference has an incorrect file extension');
+        if (outside(meta)) continue;
         const bytes = u64(field(meta, 'bytes')); if (bytes === null) fail('Missing attachment size');
         out.set(hash, [ext, bytes]);
       }

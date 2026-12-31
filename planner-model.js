@@ -12,7 +12,7 @@ const PlannerModel = (() => {
     const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
     const flags=o=>{for(const k of ['enabled','done','removed','allDay','postponed'])if(o[k]!==undefined&&typeof o[k]!=='boolean')fail(k)};
     const recurrence=r=>{
-      if(!record(r)||!['daily','weekdays','weekly','monthly'].includes(r.frequency)||!integer(r.interval,1,Number.MAX_SAFE_INTEGER)||!validDate(r.startDate))fail('recurrence');
+      if(!record(r)||!['daily','weekdays','weekly','monthly','yearly'].includes(r.frequency)||!integer(r.interval,1,Number.MAX_SAFE_INTEGER)||!validDate(r.startDate))fail('recurrence');
       if(r.weekDays!==undefined&&(!Array.isArray(r.weekDays)||!r.weekDays.length||r.weekDays.some(d=>!integer(d,0,6))||new Set(r.weekDays).size!==r.weekDays.length))fail('weekdays');
       if(r.monthlyMode!==undefined&&!['date','relative'].includes(r.monthlyMode))fail('monthly pattern');
       if(r.dayOfMonth!==undefined&&!integer(r.dayOfMonth,1,31))fail('monthly day');

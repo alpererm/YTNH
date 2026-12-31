@@ -59,7 +59,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.match(await page.locator('.toast').last().textContent(),/Not scheduled: shown by its created date/);
  assert.deepEqual(await page.evaluate(id=>itemById(db,id).scheduledDates,ids_note),[]);
  await chip().click({button:'right'});
- const menu=await page.evaluate(()=>[...document.querySelectorAll('.itemMenu button,[role=menu] button')].map(b=>b.textContent));
+ const menu=await page.evaluate(()=>[...document.querySelectorAll('.itemMenu button,[role=menu] button')].map(b=>b.querySelector('span')?.textContent??b.textContent));
  assert(menu.includes('Open')&&!menu.includes('Remove this date'),JSON.stringify(menu));
  await page.keyboard.press('Escape');
  // Dragging it onto a day schedules it there.

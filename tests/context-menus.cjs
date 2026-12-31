@@ -23,7 +23,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  // Each status icon has a tooltip with its name, shown above the menu.
  await menu().locator('.menuStatusRow button[aria-label="Done"]').hover();
  await page.waitForFunction(()=>!$('formatTooltip').classList.contains('hidden'));
- assert.equal(await page.locator('#formatTooltip').textContent(),'Done');
+ assert.match(await page.locator('#formatTooltip').textContent(),/^Done(⌘↩|Ctrl\+Enter)$/); // with its shortcut
  assert.ok(await page.evaluate(()=>{const t=$('formatTooltip').getBoundingClientRect();return document.elementFromPoint(t.left+t.width/2,t.top+t.height/2)?.closest('#formatTooltip')||getComputedStyle($('formatTooltip')).pointerEvents==='none'}));
  await menu().locator('.menuStatusRow button[aria-label="Waiting for"]').hover();
  await page.waitForFunction(()=>$('formatTooltip').textContent==='Waiting for');

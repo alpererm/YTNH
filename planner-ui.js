@@ -73,7 +73,7 @@ const DailyPlanner = (() => {
       if(c==='-'){const sep=document.createElement('div');sep.className='menuSep';sep.setAttribute('role','separator');container.append(sep);continue}
       if(c?.row){
         const row=document.createElement('div');row.className='menuStatusRow';row.setAttribute('role','group');if(c.label)row.setAttribute('aria-label',c.label);container.append(row);
-        for(const o of c.row){const b=button(o.icon||'',()=>{closeMenu();o.act()},row);if(o.svg)b.innerHTML=o.svg;b.dataset.tip=o.label;
+        for(const o of c.row){const b=button(o.icon||'',()=>{closeMenu();o.act()},row);if(o.svg)b.innerHTML=o.svg;b.dataset.tip=o.label;if(o.shortcut)b.dataset.shortcut=o.shortcut;
           // The app's own tooltip (plain title tooltips are removed app-wide): on hover, and on keyboard focus.
           b.addEventListener('mouseenter',()=>showFormatTooltip(b));b.addEventListener('mouseleave',hideFormatTooltip);b.addEventListener('blur',hideFormatTooltip);b.addEventListener('focus',()=>{if(b.closest('.planMenu')?.dataset.keyboard)showFormatTooltip(b,0)});b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',String(!!o.on));b.setAttribute('aria-label',o.label);b.title=o.label;if(o.on)b.classList.add('on');if(!nested)b.onpointerenter=closeSub}
         continue;
@@ -202,7 +202,7 @@ const DailyPlanner = (() => {
       ...['Note','Todo'].map(type=>['Create '+typeLabel(type),()=>form('Create '+typeLabel(type),[['title','Title','text','']],v=>{if(!v.title.trim())throw Error('Enter a title.');
         // The title reads the same marks as Quick Open (^ < > @ ! #); the preview under it shows the result.
         const plan=parseCaptureTitle(v.title,type,capturePicksOf(createField));if(!plan.title)throw Error('Enter a title.');let id;
-        mutate(()=>{const i=createItem(db,type);id=i.id;i.title=plan.title;applyCapturePlan(i,plan);M.session(db,i,date,start,15,null)});if(zoomRootItem()){branchZoomRoot=branchZoomLocation=null;branchZoomHistory=[];branchZoomCollapsed=false}if($('search').value)closeOutlineSearch(false);revealOutlineItem(id,{focus:true})},(inputs,f)=>{createField=inputs.title;planCreateField(inputs.title,f,type,date,start)})]),
+        mutate(()=>{const i=createItem(db,type);placeNewItemFirst(db,i);id=i.id;i.title=plan.title;applyCapturePlan(i,plan);M.session(db,i,date,start,15,null)});if(zoomRootItem()){branchZoomRoot=branchZoomLocation=null;branchZoomHistory=[];branchZoomCollapsed=false}if($('search').value)closeOutlineSearch(false);revealOutlineItem(id,{focus:true})},(inputs,f)=>{createField=inputs.title;planCreateField(inputs.title,f,type,date,start)})]),
       ['Create meeting',()=>DailyMeetingEditor.create(date,start)]
     ]);
   }

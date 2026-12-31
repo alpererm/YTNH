@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod attachments;
 mod files;
 mod fonts;
 mod close_probe;

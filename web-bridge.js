@@ -237,6 +237,43 @@
   function setSync(handle, label) { handle.syncLabel = label; if (storage.handle === handle) paintSaveState(); }
   class ChangedElsewhere extends Error {}
   let publishing = null;
+  // A picture or file that a note points to but whose data is gone (its note was pasted or undone after a reopen, or
+  // text came from another library) must not stop the whole library from being saved. Its data is taken from another
+  // library in this browser if one has it; otherwise the record is marked `lost` and the library is saved without it.
+  async function settleMissingFiles(handle) {
+    if (!db || storage.handle !== handle) return [];
+    const C = await core(), objects = await objectsOf(handle), archives = [...(await archiveTextsOf(handle)).values()], lost = [];
+    const live = [...db.items, ...Object.values(db.planner?.meetings || {})], seen = new Set(), added = []; let changed = false;
+    for (const [kind, catalog, pattern] of [['image', 'imageAssets', /(?<![\w])assets\/([0-9a-f]{64})\.(gif|jpg|png|heif|webp|svg)(?![A-Za-z0-9])/g], ['attachment', 'fileAssets', /attachments\/([0-9a-f]{64})\.([a-z0-9]{1,10})(?![A-Za-z0-9])/g]]) {
+      for (const [n, text] of [...live.map(x => String(x.content || '')), ...archives].entries()) for (const [whole, hash, extension] of text.matchAll(pattern)) {
+        let meta = db[catalog]?.[hash];
+        if (!meta && kind === 'attachment') continue;            // shown as a name only, and not needed by the file
+        if (meta && meta.extension !== extension && n < live.length) { live[n].content = String(live[n].content).split(whole).join(whole.slice(0, -extension.length) + meta.extension); changed = true; }
+        if (seen.has(kind + hash) || meta?.file) continue; seen.add(kind + hash);
+        const data = objects.get(hash), good = async d => d && (!meta || d.length === meta.bytes) && await C.digest(d) === hash;
+        if (meta && await good(data)) continue;
+        let found = await good(data) ? data : null;
+        if (!found) for (const l of await libraries()) { const o = await get('objects', [l.id, hash]); if (o && await good(o.data)) { found = o.data; break; } }
+        const catalogNow = db[catalog] ??= {}, name = meta?.name || (kind === 'image' ? 'Picture' : 'Attachment');
+        if (found) { added.push([hash, found]); objects.set(hash, found); sessions.get(handle.id)?.objects.set(hash, found); if (!meta) { catalogNow[hash] = { extension, bytes: found.length, name }; changed = true; } continue; }
+        catalogNow[hash] = { extension, bytes: 0, ...meta, name, file: AttachmentFolder.fileName(name, meta?.extension || extension), lost: true }; lost.push(name); changed = true;
+      }
+    }
+    if (added.length) await write(['objects'], s => { for (const [hash, data] of added) s('objects').put({ library: handle.id, hash, data }); });
+    if (changed) { markDirty(); await flush(); }
+    if (lost.length) toast((lost.length === 1 ? '“' + lost[0] + '” is' : lost.length + ' files are') + ' missing from this library. Everything else is saved; the note shows what is missing.', 9000);
+    return lost;
+  }
+  // Writes bytes to a picked file and reads them back. A refusal by the browser is an error to show, not a cancel.
+  async function writeOut(fileHandle, bytes) {
+    const C = await core();
+    try {
+      const stream = await fileHandle.createWritable();
+      try { await stream.write(bytes); await stream.close(); } catch (error) { try { await stream.abort(); } catch {} throw error; }
+    } catch (error) { throw new Error('The browser could not write “' + fileHandle.name + '”: ' + (error.message || error.name)); }
+    const there = await readFile(fileHandle);
+    if (there.length !== bytes.length || await C.digest(there) !== await C.digest(bytes)) throw new Error('“' + fileHandle.name + '” is not complete after saving (' + there.length + ' of ' + bytes.length + ' bytes).');
+  }
   // Writes the working copy to the library file. Without `interactive`, never asks for permission.
   async function publish(handle, { interactive = false } = {}) {
     if (publishing) { await publishing.catch(() => {}); }
@@ -252,11 +289,11 @@
       }
       let current;
       try { current = await readFile(record.handle); } catch (error) { setSync(handle, LABEL.unreachable); throw new Error('The library file “' + record.name + '” can’t be read: ' + (error.message || error.name) + ' Your changes are kept in this browser; use Save As… to save them to a new file.'); }
-      if (!sameFingerprint(await fingerprint(current), record.base)) { handle.conflict = true; setSync(handle, LABEL.conflict); throw new ChangedElsewhere('The library file changed outside YTNH after it was opened here.'); }
+      // An empty file holds nobody's work (an earlier save stopped, or a sync service left it): write it again.
+      if (current.length && !sameFingerprint(await fingerprint(current), record.base)) { handle.conflict = true; setSync(handle, LABEL.conflict); throw new ChangedElsewhere('The library file changed outside YTNH after it was opened here.'); }
+      await settleMissingFiles(handle);
       const head = session.head, pkg = await C.writePackage(session.repo, session.objects);
-      const stream = await record.handle.createWritable();
-      try { await stream.write(pkg.bytes); await stream.close(); } catch (error) { try { await stream.abort(); } catch {} throw error; }
-      if (!sameFingerprint(await fingerprint(await readFile(record.handle)), pkg.fingerprint)) throw new Error('The library file changed while saving. Your changes are kept in this browser; save again.');
+      await writeOut(record.handle, pkg.bytes);
       const fresh = await get('libraries', handle.id);
       await write(['libraries'], s => s('libraries').put({ ...fresh, base: pkg.fingerprint, baseRevision: head, unpublished: session.head !== head }));
       handle.conflict = false;
@@ -320,8 +357,7 @@
   }
   async function writeNewFile(fileHandle, session) {
     const C = await core(), pkg = await C.writePackage(session.repo, session.objects);
-    const stream = await fileHandle.createWritable();
-    try { await stream.write(pkg.bytes); await stream.close(); } catch (error) { try { await stream.abort(); } catch {} throw error; }
+    await writeOut(fileHandle, pkg.bytes);
     return pkg.fingerprint;
   }
   async function forgetRecord(id) {
@@ -481,19 +517,29 @@
     const handle = reply.choice === 'file' ? await createLibraryFile(createEmptyDatabase(), reply.value || 'My Library') : await createBrowserLibrary(createEmptyDatabase(), reply.value);
     await activate(handle, 'Created ' + handle.name);
   }
-  async function createLibraryFile(model, name, archives = new Map(), objects = new Map()) {
-    const fileHandle = await window.showSaveFilePicker({ suggestedName: safeName(name) + '.ytnh', types: YTNH_TYPES, id: 'ytnh-library' });
-    const session = await buildRepository(model, archives, objects);
-    try { return await rememberFile(fileHandle, session, await writeNewFile(fileHandle, session)); }
-    catch (error) { session.repo.close(); throw error; }
+  const pickNewLibrary = name => window.showSaveFilePicker({ suggestedName: safeName(name) + '.ytnh', types: YTNH_TYPES, id: 'ytnh-library' });
+  async function createLibraryFile(model, name, archives = new Map(), objects = new Map(), fileHandle = null) {
+    fileHandle ??= await pickNewLibrary(name);
+    let session = null;
+    try { session = await buildRepository(model, archives, objects); return await rememberFile(fileHandle, session, await writeNewFile(fileHandle, session)); }
+    catch (error) {
+      session?.repo.close();
+      // The picker has already made the file: don't leave an empty one that looks like a saved library.
+      try { if (!(await fileHandle.getFile()).size) await fileHandle.remove?.(); } catch {}
+      await ask('The library file was not saved', (error.message || error.name) + '\n\nNothing is lost: your library is still open here. Keep this window open and save a copy of your notes with Export as JSON… until saving works again.', [['ok', 'OK', true]]);
+      throw cancel();
+    }
   }
   // Save As…: the current library into a new library file (Chrome, Edge) or a downloaded copy (other browsers).
   async function saveAs() {
     const handle = storage.handle; if (!handle?.web || !db) throw new Error('Open a library first.');
-    await flush();
+    try { await flush(); } catch { flushPendingInputs(); } // a failed save must not block writing a fresh copy
+    if (!canPickFiles) await settleMissingFiles(handle);
+    const fileHandle = canPickFiles ? await pickNewLibrary(handle.name) : null; // first, while the click still counts
+    if (fileHandle) await settleMissingFiles(handle);
     const archives = await archiveTextsOf(handle), objects = await objectsOf(handle);
     if (!canPickFiles) { await downloadPackage(handle.name, db, archives, objects); toast('The library file is in your downloads'); return; }
-    const next = await createLibraryFile(db, handle.name, archives, objects);
+    const next = await createLibraryFile(db, handle.name, archives, objects, fileHandle);
     const old = handle;
     await activate(next, 'Saved as ' + next.name);
     if (old.file) closeSession(old.id);
@@ -505,7 +551,7 @@
   }
   async function exportJson(handle = storage.handle, model = db) {
     if (!handle?.web || !model) throw new Error('Open a library first.');
-    await flush();
+    try { await flush(); } catch { flushPendingInputs(); } // the way out when saving fails, so it must not need a save
     return download(safeName(handle.name) + ' ' + today() + '.json', JSON.stringify(model, null, 2));
   }
   async function restoreEarlier() {
@@ -588,6 +634,7 @@
       if (h?.file) exclusive(() => saveToFile(h)).catch(report);
     };
     addMenu('Save As…', saveAs, 'saveAsFile', 'afterSave');
+    addMenu('Attachment Folder…', async () => { AttachmentFolder.show().catch(report); }, 'attachmentFolder');
     addMenu('Import JSON…', async () => { if (!await beforeSwitch()) return; const handle = await importJson(); await activate(handle, 'Imported ' + handle.name); }, 'importJson');
     addMenu('Export as JSON…', async () => { await exportJson(); toast('JSON export saved to your downloads'); }, 'exportJson');
     const restore = addMenu('Restore Earlier Version…', restoreEarlier, 'restoreBackup');
@@ -704,7 +751,7 @@
   async function announceCopy(folder, name, lead = '') {
     if (folder.path) {
       const full = folder.path + (folder.path.includes('/') && !folder.path.includes('\\') ? '/' : '\\') + name;
-      try { await copyTextQuietly(full); toast(lead + 'Path copied. Press Win+R, then Ctrl+V and Enter to open “' + name + '”.', 7000); return; } catch {}
+      try { await copyTextQuietly(name); toast(lead + 'File name “' + name + '” copied. It is in “' + folder.path + '”.', 7000); return; } catch {}
     }
     toast(lead + '“' + name + '” is in your “' + folder.handle.name + '” folder. Open it from there.', 7000);
   }
@@ -754,16 +801,95 @@
     })().catch(error => { if (error.name !== 'AbortError') throw error; });
   }
 
+  // ---- Attachment folder (attachment-folder.js): files of a library kept in a folder on this computer ----------
+  const folderKey = key => 'attachmentFolder|' + key;
+  async function attachmentDir(key) {
+    const folder = await get('meta', folderKey(key)); if (!folder) throw new Error('Choose the attachment folder first.');
+    return folder;
+  }
+  async function entryOf(dir, name, create = false) {
+    const parts = String(name).split('/'); if (parts.some(p => !p || p === '.' || p === '..')) throw new Error('Invalid file name');
+    try { for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p); return await dir.getFileHandle(parts.at(-1), { create }); }
+    catch (error) { if (['NotFoundError', 'TypeMismatchError'].includes(error.name)) return null; throw error; }
+  }
+  const folderInfo = async folder => folder && { name: folder.handle.name, path: folder.path || '', allowed: await folder.handle.queryPermission({ mode: 'readwrite' }) === 'granted' };
+  const attachments = {
+    info: async key => folderInfo(await get('meta', folderKey(key))),
+    async allow(key) { return await (await attachmentDir(key)).handle.requestPermission({ mode: 'readwrite' }) === 'granted'; },
+    async choose(key) {
+      let handle; try { handle = await window.showDirectoryPicker({ id: 'ytnh-attachments', mode: 'readwrite', startIn: 'documents' }); } catch (error) { if (error.name === 'AbortError') return null; throw error; }
+      const old = await get('meta', folderKey(key)), again = old && await old.handle.isSameEntry(handle).catch(() => false);
+      const reply = await ask('The folder’s path', 'The browser doesn’t tell YTNH where “' + handle.name + '” is. Paste its full path here, and YTNH can show it to you and copy a file’s name for opening it in its app. You can leave it empty.', [['skip', 'Skip'], ['save', 'Save', true]], { field: 'Path', value: again ? old.path : '' });
+      const folder = { handle, path: reply.choice === 'save' ? reply.value.replace(/[\\/]+$/, '') : again ? old.path : '' };
+      await write(['meta'], s => s('meta').put(folder, folderKey(key)));
+      return folderInfo(folder);
+    },
+    forget: key => write(['meta'], s => s('meta').delete(folderKey(key))),
+    async list(key, sizes = true) {
+      const out = [], walk = async (dir, prefix, depth) => {
+        for await (const [name, handle] of dir.entries()) {
+          if (name.startsWith('.') || name.endsWith('.crswap')) continue;
+          if (handle.kind === 'directory') { if (depth < 6) await walk(handle, prefix + name + '/', depth + 1); }
+          else out.push({ name: prefix + name, size: sizes ? (await handle.getFile()).size : 0 });
+          if (out.length > 20000) throw new Error('This folder has too many files. Choose a folder of its own for attachments.');
+        }
+      };
+      await walk((await attachmentDir(key)).handle, '', 0);
+      return out;
+    },
+    async read(key, name) { const file = await entryOf((await attachmentDir(key)).handle, name); return file ? new Uint8Array(await (await file.getFile()).arrayBuffer()) : null; },
+    async write(key, name, bytes) {
+      const dir = (await attachmentDir(key)).handle;
+      if (await entryOf(dir, name)) throw new Error('“' + name + '” already exists in the attachment folder.');
+      const file = await entryOf(dir, name, true), stream = await file.createWritable();
+      try { await stream.write(bytes); await stream.close(); } catch (error) { try { await stream.abort(); } catch {} await dir.removeEntry(name).catch(() => {}); throw error; }
+    },
+    // What the browser can show opens in a tab, taken now while the click still counts; for the rest it says where it is.
+    async open(key, name, { meta = {}, reveal = false } = {}) {
+      const type = !reveal && VIEWABLE[String(meta.extension || '').toLowerCase()], tab = type ? window.open('', '_blank') : null;
+      try {
+        const folder = await attachmentDir(key), file = await entryOf(folder.handle, name);
+        if (!file) { tab?.close(); return false; }
+        if (type && !tab) { toast('The browser blocked the new tab. Open the file again.'); return true; }
+        if (!tab) { await announceCopy(folder, name); return true; }
+        const url = URL.createObjectURL(new Blob([await (await file.getFile()).arrayBuffer()], { type }));
+        tab.opener = null; tab.location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return true;
+      } catch (error) { tab?.close(); throw error; }
+    },
+    async pick(key) {
+      const folder = await attachmentDir(key); let file;
+      try { [file] = await window.showOpenFilePicker({ id: 'ytnh-attachments' }); } catch (error) { if (error.name === 'AbortError') return null; throw error; }
+      const inside = await folder.handle.resolve(file);
+      return inside ? { inside: inside.join('/') } : { name: file.name, bytes: new Uint8Array(await (await file.getFile()).arrayBuffer()) };
+    },
+    async object(id, hash) { return storage.handle?.id === id && (await objectsOf(storage.handle)).get(hash) || null; },
+    async store(id, data) {
+      const handle = storage.handle, hash = await (await core()).digest(data); if (handle?.id !== id) throw new Error('Open this library first.');
+      await write(['objects'], s => s('objects').put({ library: id, hash, data }));
+      if (handle.file) sessions.get(id)?.objects.set(hash, data);
+      return { hash };
+    },
+    archiveTexts: async handle => [...(await archiveTextsOf(handle)).values()]
+  };
+
   const sqlite = {
     setup, get busy() { return busy; },
-    imageEditing: false,
+    web: true,
+    imageEditing: true,
+    async readImage(id, hash, meta) {
+      const handle = storage.handle; if (handle?.id !== id) return null;
+      if (!(await objectsOf(handle)).has(hash)) return null;
+      return { extension: meta.extension, data: AttachmentFolder.toBase64(await managedBytes(handle, hash)) };
+    },
+    folder: canPickFolder ? attachments : undefined,
     async last() { const id = await get('meta', 'last'); const record = id && await get('libraries', id); return record ? handleFor(record) : null; },
     async recent() { return (await libraries()).map(r => ({ name: r.name, handle: handleFor(r) })); },
     remember: id => write(['meta'], s => id ? s('meta').put(id, 'last') : s('meta').delete('last')),
     newLibrary: (model, name) => exclusive(async () => { if (!await beforeSwitch()) return; const handle = await createBrowserLibrary(model, name); await activate(handle); }).catch(report),
     exportModel: (handle, model) => exportJson(handle, model),
     // Back Up Library… downloads a complete .ytnh copy that Open Library can open again.
-    backupCopy: () => exclusive(async () => { const handle = storage.handle; if (!handle?.web) return null; await flush(); return downloadPackage(safeName(handle.name) + ' backup', db, await archiveTextsOf(handle), await objectsOf(handle)); }),
+    backupCopy: () => exclusive(async () => { const handle = storage.handle; if (!handle?.web) return null; await flush(); await settleMissingFiles(handle); return downloadPackage(safeName(handle.name) + ' backup', db, await archiveTextsOf(handle), await objectsOf(handle)); }),
     itemHistory,
     openAttachment: (id, hash, meta, reveal = false) => openManaged(id, hash, meta, 'attachment', reveal),
     openImage: (id, hash, meta, reveal = false) => openManaged(id, hash, meta, 'image', reveal),

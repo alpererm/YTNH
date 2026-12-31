@@ -101,9 +101,17 @@ function projectMilestones(target){
  return items;
 }
 function milestoneCounter(target){const items=projectMilestones(target);return items.length?`${items.filter(i=>i.status==='Done').length}/${items.length}`:''}
-// One way to count a Project everywhere: the Todos directly in it (cancelled ones don't count), and its milestones.
+// Everything inside a Project, at any depth, in the Outline's order (an item shown in two places counts once).
+function projectContents(item){
+ const g=db.locations?locationsForRead(db):null,out=[],seen=new Set([item.id]);
+ const add=(child,place)=>{if(child.archived||seen.has(child.id))return;seen.add(child.id);out.push(child);walk(child,place)};
+ const walk=(parent,place)=>{if(g)for(const p of g.siblings(place))add(p.item,p.id);else for(const c of childrenOf(db,parent.id))add(c)};
+ walk(item,g?.primary(item)?.id);return out;
+}
+// One way to count a Project everywhere: the Todos inside it at any depth (repeating ones never finish, and
+// cancelled ones don't count, as in the Outline's columns), and its milestones.
 function projectProgress(item){
- const g=db.locations?locationsForRead(db):null,kids=g?g.siblings(g.primary(item)?.id).map(p=>p.item):childrenOf(db,item.id),[done,total]=outlineTargetProgress(kids.filter(i=>!i.archived));
+ const [done,total]=outlineTargetProgress(ocTodos(projectContents(item)));
  return {done,total,milestones:projectMilestones(item).sort((a,b)=>a.milestone.targetWeek.localeCompare(b.milestone.targetWeek))};
 }
 let milestoneSelection=null,milestoneDraggedId=null;
@@ -190,7 +198,7 @@ function validateItem(i){
  if(i.target!==undefined&&(!validTarget(i.target)||(i.type!=="Todo"&&i.target!==null)))throw new Error("Invalid project months: Tasks only, with start month no later than end month.");
  if(i.milestone!==undefined&&(!validMilestone(i.milestone)||(i.type!=="Todo"&&i.milestone!==null)))throw new Error("Invalid milestone: Tasks only, with a valid ISO Target Week (YYYY-Www).");
  const r=i.recurrence;
- if(r&&(!["daily","weekdays","weekly","monthly"].includes(r.frequency)||!Number.isSafeInteger(r.interval)||r.interval<1||!validDate(r.startDate)))throw new Error("Invalid recurrence.");
+ if(r&&(!["daily","weekdays","weekly","monthly","yearly"].includes(r.frequency)||!Number.isSafeInteger(r.interval)||r.interval<1||!validDate(r.startDate)))throw new Error("Invalid recurrence.");
  if(r?.weekDays!==undefined&&(!Array.isArray(r.weekDays)||!r.weekDays.length||r.weekDays.some(d=>!Number.isInteger(d)||d<0||d>6)||new Set(r.weekDays).size!==r.weekDays.length))throw new Error("Select at least one valid weekday.");
  if(r?.monthlyMode!==undefined&&!['date','relative'].includes(r.monthlyMode))throw new Error("Invalid monthly pattern.");
  if(r?.dayOfMonth!==undefined&&(!Number.isInteger(r.dayOfMonth)||r.dayOfMonth<1||r.dayOfMonth>31))throw new Error("Invalid monthly day.");
@@ -349,7 +357,7 @@ function applyTodoStatus(item,status,{date=null,row=null}={}){
  if(date&&isRecurringTodo(item)?occurrenceStatus(item,date)===status:item.status===status&&!(status==='Done'&&isRecurringTodo(item)))return true;
  if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,status);renderTree()}
  else if(row){selected=item.id;selectedLocation=row.dataset.location;setOutlineCompletion(item,status)}
- else {checkpoint();setItemCompletionStatus(item,status);if(status==='Done'&&!showDoneItems()&&!isRecurringTodo(item))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
+ else {checkpoint();setItemCompletionStatus(item,status);if(fadesOut(item,status))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
  document.querySelector('#refSearch')?.dispatchEvent(new Event('input'));
  return true;
 }
@@ -361,11 +369,11 @@ function markerAction(marker){
  // and the calendar stay where they are.
  if(row&&item.id===selected)setOutlineCompletion(item,toggledTodoStatus(item));
  else if(row){const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);touch(db,item);
-   if(next==='Done'&&!isRecurringTodo(item)&&!showDoneItems())startCompletionGrace(item,{stay:true});else{cancelCompletionGrace(item.id);if(!patchRender([item.id]))render()}}
+   if(fadesOut(item,next))startCompletionGrace(item,{stay:true});else{cancelCompletionGrace(item.id);if(!patchRender([item.id]))render()}}
  // On a board card the board is redrawn at once: the card stays (struck through, in its new column).
  else if(marker.closest('[data-board-card]')){const next=toggledTodoStatus(item);checkpoint();selected=item.id;setItemCompletionStatus(item,next);touch(db,item);cancelCompletionGrace(item.id);render();if(next==='Done')playCompletionSound();if(editorIsOpen()&&selected===item.id)edit(item.id)}
  else if(date&&isRecurringTodo(item)){setOccurrenceCalendarStatus(item,date,toggledOccurrenceStatus(item,date));renderTree()}
- else {const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);if(next==='Done'&&!showDoneItems()&&!isRecurringTodo(item))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
+ else {const next=toggledTodoStatus(item);checkpoint();setItemCompletionStatus(item,next);if(fadesOut(item,next))startCompletionGrace(item);else{cancelCompletionGrace(item.id);render();if(editorIsOpen()&&selected===item.id)edit(item.id)}}
  document.querySelector('#refSearch')?.dispatchEvent(new Event('input'));
  return true;
 }
@@ -426,6 +434,7 @@ function mergeConflictingCopy(db,other,changedIds,source){
    if(local.has(o.id))copy.title=(o.title||'(untitled)')+' (other computer)';
    clones.set(o.id,copy);
    for(const [hash,asset] of Object.entries(other.imageAssets||{}))if(String(o.content||'').includes(hash)){db.imageAssets??={};db.imageAssets[hash]??=structuredClone(asset)}
+   for(const [hash,asset] of Object.entries(other.fileAssets||{}))if(String(o.content||'').includes(hash)){db.fileAssets??={};db.fileAssets[hash]??=structuredClone(asset)}
  }
  for(const o of picked){const links=[...new Set((o.precedes||[]).map(id=>clones.get(id)?.id).filter(Boolean))];if(links.length)clones.get(o.id).precedes=links}
  if(typeof orderInvalidate==='function')orderInvalidate();
@@ -688,7 +697,7 @@ function openEditorLink(href){
  // The browser can't start the file's app, and handing it the link only downloads a copy. Copy the path and say
  // how to open the original instead; the window with the path is the fallback when copying isn't allowed.
  const name=path.split(/[\\/]/).pop()||path;
- copyTextQuietly(path).then(()=>toast(windowsPath?'Path copied. Press Win+R, then Ctrl+V and Enter to open “'+name+'”.':IS_MAC?'Path copied. In Finder press ⌘⇧G, paste it and press Return to find “'+name+'”.':'Path copied. Open “'+name+'” from your file manager.',7000),()=>showLocalFileDialog(href,path,windowsPath));
+ copyTextQuietly(name).then(()=>toast('File name “'+name+'” copied. Right-click the link and choose Copy path if you need the full path.',7000),()=>showLocalFileDialog(href,path,windowsPath));
 }
 function copyTextQuietly(text){
  if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(text);

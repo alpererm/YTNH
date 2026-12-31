@@ -8,7 +8,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const page=await (await browser.newContext({viewport:{width:1600,height:900}})).newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.clock.setFixedTime(new Date(2026,11,26,12)); // a Saturday
- await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
+ await page.addInitScript(()=>{try{localStorage.setItem('ytnh-outline-sections','off')}catch{}});/* the plain Outline, without its groups */await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
  const ev=(f,a)=>page.evaluate(f,a),settle=()=>page.waitForTimeout(120);
  const titles=()=>ev(()=>childrenOf(db,null).map(i=>i.title||'?'));
 

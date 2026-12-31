@@ -66,7 +66,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  const menu=await page.locator('.plannerPopup button, .dpPopup button, [role="menu"] button').allTextContents().catch(()=>[]);
  const labels=menu.length?menu:await evalp(()=>[...document.querySelectorAll('body > div button')].filter(b=>b.offsetParent).map(b=>b.textContent));
  assert.ok(labels.some(t=>t==='Move 2 items to…'),'group menu shown: '+labels.join(' | '));
- assert.ok(labels.some(t=>t==='Delete 2 items…'));
+ assert.ok(labels.some(t=>t.startsWith('Delete 2 items…')));
  await page.keyboard.press('Escape');
 
  // 3b. Cmd/Ctrl+click on a title adds it to the selection; Shift+click selects a range and the clicked row keeps the selection background.

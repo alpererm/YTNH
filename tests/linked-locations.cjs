@@ -3,7 +3,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
  const browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{});
  const p=await browser.newPage({viewport:{width:1450,height:950}});p.setDefaultTimeout(3500);const errors=[];p.on('pageerror',e=>errors.push(e.message));
- await p.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
+ await p.addInitScript(()=>{try{localStorage.setItem('ytnh-outline-sections','off')}catch{}});/* the plain Outline, without its groups */await p.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
  await p.evaluate(()=>{
    installDatabase(createEmptyDatabase());db.settings.hideWeekends=false;const a=createItem(db,'Note'),b=createItem(db,'Todo'),t=createItem(db,'Todo',a.id),kid=createItem(db,'Note',t.id);
    a.title='Operations';b.title='Planning';b.target={startMonth:'2026-01',endMonth:'2027-01'};t.title='Quote';t.scheduledDates=[today()];kid.title='Vendor';
