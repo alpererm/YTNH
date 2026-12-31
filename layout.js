@@ -30,7 +30,8 @@ function initSplitter(){
  window.addEventListener("pointermove",e=>{
    if(!resizingSplit)return;
    const rect=$("layout").getBoundingClientRect();
-   const pct=Math.max(22,Math.min(55,((e.clientX-rect.left)/rect.width)*100));
+   const minPct=Math.min(40,200/rect.width*100),maxPct=Math.max(minPct,100-Math.max(320,rect.width*.12)/rect.width*100);
+   const pct=Math.max(minPct,Math.min(maxPct,((e.clientX-rect.left)/rect.width)*100));
    resizedPct=pct;
    $("layout").style.setProperty("--outline-pct",pct+"%");
  });
@@ -44,7 +45,6 @@ function initSplitter(){
 function editorIsOpen(){return !$("editor").classList.contains("hidden")}
 function closeRightEditor(){
   if(!editorIsOpen())return false;
-  if(outlineBeside)return closeOutlineBeside();
   if(appearance.defaultView==='editor'&&!focusLayout){focusOutlineItem(selected);return true;}
   // Editor-first: Esc in Focus Mode returns to the normal editor layout, never to the Calendar or Projects.
   if(appearance.defaultView==='editor'&&focusLayout){
@@ -77,6 +77,9 @@ function quickCreateRoot(type,{heading=false,plan=null,setup=null,message=null,a
   // With a heading selected, a new item becomes its first item, and a new heading goes after it. With an
   // item under a heading selected, a new heading starts a section there: the items below move into it.
   let first=null,split=null;
+  // The Outline's groups (Projects, Areas, Meetings, Other) don't follow one order of top-level items, so a new
+  // one goes to the top, where you see it, instead of after the selected one.
+  const atTop=!heading&&!after&&!branchZoomRoot&&!sibling?.heading&&!sibling?.parentId&&outlineSectionsOn()&&!currentGroupBy();
   if(sibling?.heading&&!heading&&sibling.id!==branchZoomRoot)first=sibling;
   else if(heading&&itemById(db,sibling?.parentId)?.heading&&sibling.parentId!==branchZoomRoot){const h=itemById(db,sibling.parentId),kids=childrenOf(db,h.id);split=kids.slice(kids.findIndex(x=>x.id===sibling.id)+1);sibling=h}
   const parentId=first?first.id:sibling?.id===branchZoomRoot?branchZoomRoot:sibling?.parentId||null;
@@ -87,7 +90,8 @@ function quickCreateRoot(type,{heading=false,plan=null,setup=null,message=null,a
   if(plan==='milestone')i.milestone={targetWeek:isoWeekKey(today())};
   if(plan==='target'){const m=today().slice(0,7);i.target={startMonth:m,endMonth:m}}
   setup?.(i);
-  if(spot&&spot.item.id!==branchZoomRoot){const after=new OutlineLocations(db);after.move(after.primary(i),spot.parent,graph.siblings(spot.parent).indexOf(spot)+1);after.commit(false)}
+  if(atTop)placeNewItemFirst(db,i);
+  else if(spot&&spot.item.id!==branchZoomRoot){const after=new OutlineLocations(db);after.move(after.primary(i),spot.parent,graph.siblings(spot.parent).indexOf(spot)+1);after.commit(false)}
   else if(!graph&&!first&&sibling&&sibling.id!==branchZoomRoot){const siblings=childrenOf(db,parentId).filter(x=>x.id!==i.id);moveItem(db,i.id,parentId,siblings.findIndex(x=>x.id===sibling.id)+1)}
   // Nothing selected (or zoomed in with the branch itself selected, or a heading): the top of the level.
   // A new heading goes at the end instead, so it doesn't take in everything below it.
@@ -266,7 +270,7 @@ function selectAndReveal(id){
 // Status row for a Todo's menu, in the order people reach for them.
 const STATUS_ICON_PATHS={'Todo':'<circle cx="12" cy="12" r="7"/>','Done':'<path d="m5 12.5 4.5 4.5L19 7.5"/>','Waiting for':'<circle cx="12" cy="12" r="8"/><path d="M12 8v4.2l2.8 1.8"/>','On hold':'<path d="M9.5 6v12M14.5 6v12"/>','Cancelled':'<path d="m7 7 10 10M17 7 7 17"/>'};
 const STATUS_ICONS=Object.fromEntries(Object.entries(STATUS_ICON_PATHS).map(([k,p])=>[k,'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>']));
-function statusMenuRow(current,apply){return {label:'Status',row:['Todo','Done','Waiting for','On hold','Cancelled'].map(status=>({svg:STATUS_ICONS[status],label:status,on:current===status,act:()=>apply(status)}))}}
+function statusMenuRow(current,apply){return {label:'Status',row:['Todo','Done','Waiting for','On hold','Cancelled'].map(status=>({svg:STATUS_ICONS[status],label:status,shortcut:status==='Done'&&current!=='Done'||status==='Todo'&&current==='Done'?'Mod+Enter':'',on:current===status,act:()=>apply(status)}))}}
 // "New" choices beside an Outline row: below it, inside it, or planned as a Milestone or Project.
 function newItemChoices(id){
  const at=fn=>()=>{selected=id;selectedLocation=locationRow(id)?.dataset.location||selectedLocation;fn()};
@@ -288,13 +292,13 @@ function itemMenuActions(item,{date=null,row=null,inOutline=false,inCalendar=fal
    const current=date&&isRecurringTodo(item)?occurrenceStatus(item,date):item.status;
    actions.push(statusMenuRow(current,status=>applyTodoStatus(item,status,{date,row})),'-');
  }
- actions.push(['Open',()=>live?openSelectedInFullEditor(item.id):toast('Restore this archived item to edit it.')]);
+ actions.push(['Open',()=>live?openSelectedInFullEditor(item.id):toast('Restore this archived item to edit it.'),{hint:menuKeys('Shift+Enter')}]);
  if(live&&item.type==='Todo'&&!item.heading&&inlineTodoHosts(item.id).length)actions.push(['Show in note',()=>showInlineTodoInEditor(item.id),{hint:shortcutText('Alt+I')}]);
  const show=[];
- if(!inOutline&&live)show.push(['Outline',()=>selectAndReveal(item.id)]);
- if(live&&!inCalendar&&relevantCalendarDate(item))show.push(['Calendar',()=>{selected=item.id;showItemInCalendar(item)}]);
+ if(!inOutline&&live)show.push(['Outline',()=>selectAndReveal(item.id),{hint:menuKeys('Mod+Left')}]);
+ if(live&&!inCalendar&&relevantCalendarDate(item))show.push(['Calendar',()=>{selected=item.id;showItemInCalendar(item)},{hint:menuKeys('Mod+Right')}]);
  if(live&&itemPlannerBlocks(item,upcomingItemSessions()).length)show.push(['Daily Planner',()=>{selected=item.id;showItemInPlanner(item)}]);
- if(show.length===1)actions.push(['Show in '+show[0][0],show[0][1]]);else if(show.length)actions.push(['Show in',show]);
+ if(show.length===1)actions.push(['Show in '+show[0][0],show[0][1],show[0][2]]);else if(show.length)actions.push(['Show in',show]);
  if(live&&inOutline)actions.push(['New',newItemChoices(item.id)]);
  if(live&&inOutline){const place=row?.dataset.location||new OutlineLocations(db).primary(item)?.id;if(place&&new OutlineLocations(db).siblings(place).length>1)actions.push(['Sort children',sortChoicesFor(place)])}
  const dates=item.scheduledDates||[],dateChoices=[];
@@ -303,7 +307,7 @@ function itemMenuActions(item,{date=null,row=null,inOutline=false,inCalendar=fal
    if(item.dueDate)dateChoices.push(['Remove due date',()=>setDueDates([item.id],null)]);
  }
  if(live&&!item.heading)dateChoices.push(['Schedule on…',()=>pickDateAt(x,y,date||today(),d=>{if(dates.includes(d))return toast('Already scheduled on '+displayDay(d)+'.');const ask=orderDateWatch([item.id]);checkpoint();item.scheduledDates=[...dates,d].sort();touch(db,item);render();if(editorIsOpen()&&selected===item.id)edit(item.id);toast('Scheduled on '+displayDay(d));ask()},'Schedule on')]);
- if(live&&removeDate&&date&&dates.includes(date))dateChoices.push(['Remove this date',()=>unscheduleExplicit(item,date)]);
+ if(live&&removeDate&&date&&dates.includes(date))dateChoices.push(['Remove this date',()=>unscheduleExplicit(item,date),{hint:inCalendar?menuKeys('Delete'):''}]);
  if(live&&dates.length&&!(removeDate&&date&&dates.length===1&&dates[0]===date))dateChoices.push(['Unschedule all dates',()=>unscheduleExplicit(item)]);
  if(dateChoices.length)actions.push(['Dates',dateChoices]);
  if(live&&typeof orderMenuActions==='function')actions.push(...orderMenuActions(item));
@@ -314,7 +318,7 @@ function itemMenuActions(item,{date=null,row=null,inOutline=false,inCalendar=fal
  if(live&&typeof boardFields==='function'&&boardFields().length)actions.push(['Board fields…',()=>openBoardValuesDialog(item)]);
  actions.push(...extra);
  // Every item action lives here, the same in every view; destructive ones last.
- if(live)actions.push('-',['Archive…',()=>askAboutItem(item.id,'archive')],['Delete…',()=>askAboutItem(item.id,'delete'),{danger:true}]);
+ if(live)actions.push('-',['Archive…',()=>askAboutItem(item.id,'archive')],['Delete…',()=>askAboutItem(item.id,'delete'),{danger:true,hint:inOutline?menuKeys('Delete'):''}]);
  return actions;
 }
 
@@ -322,6 +326,7 @@ function itemMenuActions(item,{date=null,row=null,inOutline=false,inCalendar=fal
 // headings in place and sorting each heading's section on its own. Undo puts the old order back, and the new
 // order is ordinary manual order you can keep changing.
 const SORT_CHOICES=[['title','Title A–Z'],['title-desc','Title Z–A'],['due','Due date'],['scheduled','Scheduled date'],['created','Date created'],['changed','Last changed'],['status','Status']];
+const SORT_LABELS={...Object.fromEntries(SORT_CHOICES),newest:'Newest first',oldest:'Oldest first'};
 const STATUS_SORT=['Todo','Waiting for','On hold','Done','Cancelled'];
 function sortKeyCompare(key){
  const title=(a,b)=>String(a.title||'').localeCompare(String(b.title||''),undefined,{numeric:true,sensitivity:'base'});
@@ -331,6 +336,7 @@ function sortKeyCompare(key){
    title,'title-desc':(a,b)=>title(b,a),
    due:(a,b)=>dated(i=>canHaveDueDate(i)&&validDate(i.dueDate)?i.dueDate:'',a,b),
    scheduled:(a,b)=>dated(firstDate,a,b),
+   newest:(a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')),oldest:(a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')),
    created:(a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||title(a,b),
    changed:(a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))||title(a,b),
    status:(a,b)=>{const r=i=>i.type==='Todo'?STATUS_SORT.indexOf(i.status):STATUS_SORT.length;return r(a)-r(b)||title(a,b)}
@@ -338,7 +344,11 @@ function sortKeyCompare(key){
 }
 function sortOutlineLevel(parentLocation,key){
  if(!db)return;if(currentGroupBy()){toast('Set Group by to None to see the sorted order.')}
- const g=new OutlineLocations(db),nodes=g.siblings(parentLocation).slice().sort((a,b)=>a.order-b.order);
+ const g=new OutlineLocations(db);sortOutlineNodes(g.siblings(parentLocation),key,parentLocation&&g.nodes.get(parentLocation)?.item);
+}
+// Sorts these rows among themselves: together they keep the places they have now.
+function sortOutlineNodes(list,key,parent=null){
+ const nodes=list.slice().sort((a,b)=>a.order-b.order);
  if(nodes.length<2){toast('Nothing to sort here.');return}
  const compare=sortKeyCompare(key),slots=nodes.map(n=>n.order),sorted=[];
  // Headings stay where they are (their items are sorted with Sort section); the other items are sorted.
@@ -347,7 +357,7 @@ function sortOutlineLevel(parentLocation,key){
  if(sorted.every((n,i)=>n===nodes[i])){toast('Already in that order.');return}
  checkpoint();
  sorted.forEach((n,i)=>{if(n.primary)n.item.order=slots[i];else db.locations[n.id].order=slots[i]});
- const parent=parentLocation&&g.nodes.get(parentLocation)?.item;if(parent)touch(db,parent);else{db.updatedAt=now();markDirty()}
+ if(parent)touch(db,parent);else{db.updatedAt=now();markDirty()}
  render();toast('Sorted by '+(SORT_CHOICES.find(([k])=>k===key)?.[1]||key).replace(/^\w/,c=>c.toLowerCase()));
 }
 function sortChoicesFor(parentLocation){return SORT_CHOICES.map(([key,label])=>[label,()=>sortOutlineLevel(parentLocation,key)])}
@@ -357,14 +367,14 @@ function outlineGroupMenu(e,ids,returnFocus=document.activeElement){
  const roots=ids.filter(id=>!ids.some(other=>other!==id&&isDescendant(db,id,other))),items=ids.map(id=>itemById(db,id)).filter(i=>i&&!i.archived);
  if(items.length<2)return false;e?.preventDefault?.();e?.stopPropagation?.();
  const n=items.length,actions=[],todos=items.filter(i=>i.type==='Todo');
- const setAll=status=>{if(editorIsOpen())syncModelFromRich();checkpoint();for(const i of todos)setItemCompletionStatus(i,status);multiSelected.clear();render();if(editorIsOpen()&&selected)edit(selected)};
+ const setAll=status=>{if(editorIsOpen())syncModelFromRich();checkpoint();for(const i of todos)setItemCompletionStatus(i,status);multiSelected.clear();for(const i of todos)if(fadesOut(i,status))startCompletionGrace(i,{stay:true,keep:true,draw:false});else cancelCompletionGrace(i.id);render();for(const i of todos)if(completionGrace.has(i.id))markJustCompleted(i.id);if(status==='Done')playCompletionSound();if(editorIsOpen()&&selected)edit(selected)};
  if(todos.length){const shared=todos.every(i=>i.status===todos[0].status)?todos[0].status:null,row=statusMenuRow(shared,setAll);row.label=`Status of ${todos.length} Tasks`;actions.push(row,'-')}
  const dateChoices=groupDateChoices(items,e?.clientX??0,e?.clientY??0);if(dateChoices.length)actions.push(['Dates',dateChoices]);
  const pins=pinnedIds(),allPinned=items.every(i=>pins.includes(i.id));
  actions.push([allPinned?`Unpin ${n} items`:`Pin ${n} items to top`,()=>savePins(allPinned?pins.filter(id=>!ids.includes(id)):[...pins,...items.map(i=>i.id).filter(id=>!pins.includes(id))])]);
  actions.push([`Move ${n} items to…`,()=>moveItemsTo(roots)]);
  actions.push('-',[`Archive ${n} items…`,()=>modal(`Archive ${n} items?`,'Archive the selected items and all their descendants?','Archive',()=>{checkpoint();let done=0;for(const id of roots)if(archiveSubtree(db,id,true)!==false)done++;selected=null;multiSelected.clear();completeSearchAction(null);render();showCalendar();if(done<roots.length)toast('Some items were not archived.')})]);
- actions.push([`Delete ${n} items…`,()=>deleteOutlineSelection(),{danger:true}]);
+ actions.push([`Delete ${n} items…`,()=>deleteOutlineSelection(),{danger:true,hint:menuKeys('Delete')}]);
  DailyPlanner.popup(e?.clientX??0,e?.clientY??0,actions,returnFocus);
  return true;
 }

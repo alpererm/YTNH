@@ -18,7 +18,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  // Rename in the note too.
  await menu().getByRole('menuitem',{name:'Rename…'}).click();
  await page.locator('#modalExtra input').fill('Agreement');await page.keyboard.press('Enter');
- await choose('Rename in Note Too');
+ await choose('In Both');
  // The name is kept as typed, without the extension; the file stays a PDF.
  assert.equal(await content(),'See [Agreement](attachments/'+A+'.pdf) and [Plan](file:///Users/me/Plan.pdf) here.');
  assert.equal(await evalp(A=>db.fileAssets[A].name,A),'Agreement');
@@ -38,16 +38,19 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.equal(await page.locator('dialog[open] button',{hasText:'Only Remove from Files List'}).count(),1);
  await choose('Delete from Note');
  assert.equal(await content(),'See and [Plan](file:///Users/me/Plan.pdf) here.');
- // A link to a computer file: Rename changes only the link text; Remove link… removes the link.
+ // A link to a computer file: the same choice. Its name in the list and the link's text are separate.
+ const rename=async(from,to,how)=>{await card(from).locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill(to);await page.keyboard.press('Enter');await choose(how);await page.waitForTimeout(50)};
  await card('Plan').locator('.fileLink').click({button:'right'});
- assert.equal(await menu().getByRole('menuitem',{name:'Remove link…'}).count(),1);
- await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill('Floor plan');await page.keyboard.press('Enter');
- // It asks first, since the note changes; Cancel leaves the link as it was.
- await page.locator('dialog[open]',{hasText:'The link in the note will read “Floor plan”'}).waitFor();
- await choose('Cancel');await page.waitForTimeout(50);
- assert.equal(await content(),'See and [Plan](file:///Users/me/Plan.pdf) here.');
- await card('Plan').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Rename…'}).click();await page.locator('#modalExtra input').fill('Floor plan');await page.keyboard.press('Enter');
- await choose('Rename in Note');await page.waitForTimeout(50);
+ assert.equal(await menu().getByRole('menuitem',{name:'Remove link…'}).count(),1);await page.keyboard.press('Escape');
+ await rename('Plan','Listed','Cancel');assert.equal(await content(),'See and [Plan](file:///Users/me/Plan.pdf) here.');assert.equal(await card('Plan').count(),1);
+ await rename('Plan','Listed','Only in the Files List');assert.equal(await content(),'See and [Plan](file:///Users/me/Plan.pdf) here.');assert.equal(await card('Listed').count(),1);
+ await rename('Listed','In note','Only in the Note');assert.equal(await content(),'See and [In note](file:///Users/me/Plan.pdf) here.');assert.equal(await card('Listed').count(),1);
+ // From the link in the note the default is the note only, and the name offered is the link's text.
+ await page.locator('#richEditor a[href]').click({button:'right'});await menu().getByRole('menuitem',{name:'Rename…'}).click();
+ assert.equal(await page.locator('#modalExtra input').inputValue(),'In note');await page.locator('#modalExtra input').fill('Words');await page.keyboard.press('Enter');
+ assert.equal(await page.locator('dialog[open] button.primary').textContent(),'Only in the Note');await page.keyboard.press('Enter');await page.waitForTimeout(50);
+ assert.equal(await content(),'See and [Words](file:///Users/me/Plan.pdf) here.');assert.equal(await card('Listed').count(),1);
+ await rename('Listed','Floor plan','In Both');
  assert.equal(await content(),'See and [Floor plan](file:///Users/me/Plan.pdf) here.');
  await card('Floor plan').locator('.fileLink').click({button:'right'});await menu().getByRole('menuitem',{name:'Remove link…'}).click();await choose('Remove Link');
  assert.equal(await content(),'See and here.');

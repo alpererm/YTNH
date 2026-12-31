@@ -2,6 +2,38 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.22.0 — 2026-12-31
+
+- **Fixed in the browser version: a library that could no longer be saved.** After Remove from this location on the first place of an item shown in several places, every save, Save As and backup failed (“Missing item”, “Unknown linked placement”), and Save As left an empty file. Such libraries now save again. The desktop app was not affected.
+- **The browser version never leaves an empty library file behind:** it checks each file after writing it and says when saving failed. Export as JSON works even when saving doesn't, and a picture or file that is missing no longer stops the rest of the library from being saved.
+- **Attachment folder:** pictures and attached files can be kept as ordinary files in a folder you choose, so the library file stays small. ☰ → Attachment Folder… sets the folder, moves the files out of the library (after a backup, checking each one), brings them back, and lists files that are missing or that no note uses. Once a library uses a folder, older versions of YTNH can’t open it.
+- **The browser version shows the pictures in your notes,** and with an attachment folder (Chrome and Edge) you can add pictures and files there too.
+- **Project tasks is now a full table,** as in the Boards app, and has a shortcut: ⌥6 / Alt+6. Sort, move, resize, add and hide its columns, your own fields too. Rows show the Tasks inside a Task, what it comes after (⧗) and before (→), and a ⚠ when the dates clash. Change status, dates, order and fields in the row, choose several Tasks at once, filter and save filters, search, and see a Task beside the list. It opens full screen. Group by Structure shows them nested as in the Outline.
+- **Counts in the Outline:** a top-level item with Tasks below it shows how many are done (1/3) and how many are late, like a Project. An item with a checklist in its text shows the ticked lines under its title (☑ 1/3), at every level.
+- **The Outline remembers what you fold,** also after you close YTNH.
+- **Areas are saved in the library:** the tags you choose for Areas now come along to every computer, and Undo works on the choice. Areas stand above Meetings.
+- **New top-level items go to the top of their group** in the Outline, also when another item is selected.
+- **New shortcuts for views and tabs:** ⌥1–6 / Alt+1–6 switch between Outline, Editor, Calendar, Projects, Board and Project tasks (instead of ⌘ / Ctrl). ⌘⌥1–3 / Ctrl+Alt+1–3 open Properties, Headings and Files. Headings in the text are now ⌥⇧1–6 / Alt+Shift+1–6. Focus Mode keeps F11.
+- **Right-click a group in the Outline** (Projects, Areas, Meetings, Other) to sort it, add an item to it, or fold it and the others.
+- **One right-panel tab for the whole session:** Properties at first, then the one you last chose, in the editor and everywhere else.
+- **A file’s name in the note and in the Files list are separate again,** also for linked files: Rename asks whether to change one or both, and editing a link’s text leaves the list alone.
+- **Dividers:** pasting just above a divider no longer lands below it, and deleting the last line below one no longer removes it.
+- **Files in the right panel** of the Calendar and Projects look like the editor’s Files again (they had lost their styling).
+- **The wide Outline with columns is gone;** Project tasks does this now.
+- **Shortcuts are shown** in more tooltips and in the right-click menus.
+- **The space between paragraphs, lists and other blocks is the same everywhere** in the editor. An empty line adds exactly one line.
+- **Repeating Tasks can repeat yearly** in the Board's panel too.
+- **Fixed:** Show in Outline works when the item is in a folded group: Projects, Meetings, Areas, Recurring or Other.
+- **A Project shows how it stands** when you open it. A line under the title says how many Tasks are done, how many are late and what is next. Below its text are its open Tasks by when (Late, This week, Later, No date, On hold) and the notes of the items inside it: click one to read it there, or Read all notes. Both lists fold and stay as you left them. Focus Mode and Source hide them.
+- **A Project counts all its Tasks,** also those inside its Notes and Tasks, in the Outline, Projects and Properties. It used to count only the ones directly under it. Repeating Tasks don't count, since they never finish.
+- **Inline Tasks show their status in the text:** each has the Outline's marker before it (Todo, Waiting for, On hold, Done or Cancelled). Click the marker to mark the Task done, and again to undo it; right-click for the other statuses. The wording is red, late or not, and grey once the Task is Done, On hold or Cancelled.
+- **Files show their icon in the text,** the same as on the Files tab: a paperclip before an attached file and a chain link before a linked one, both in green, also in the right panel.
+- **Delete a heading from its right-click menu:** Delete… asks whether to keep its items or delete them with it.
+- **On hold and Cancelled fade out like Done:** the Task stays for two seconds with its new marker, then fades out of the Outline and Calendar, and the message at the bottom has Undo. This now also happens when you choose the status in the editor, the right panel or for several items.
+- **Board from an open item** opens the board inside that item, also when it has no items yet. It used to open the level above.
+- **Fixed:** a short note in the right panel no longer leaves an empty space under its text.
+- **Fixed:** a new Task that you make repeating leaves the Outline when a filter hides repeating Tasks. A message says why; the editor stays open.
+
 ## 11.21.0 — 2026-12-27
 
 - **Fixed: a library that wouldn't open again.** Restoring an item from Recently deleted while its parent was archived saved a library YTNH then refused to open. The item now moves up to the nearest active parent (or the top level), and libraries saved that way open again.

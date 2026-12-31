@@ -443,7 +443,7 @@ const BoardModel = (() => {
   // A YTNH repeat rule, cleaned (null when it is not valid): daily, weekdays, weekly (on some weekdays) or
   // monthly (on a day of the month, or e.g. "the last weekday"), every `interval`, from `startDate`.
   function cleanRecurrence(r) {
-    if (!r || typeof r !== 'object' || !['daily', 'weekdays', 'weekly', 'monthly'].includes(r.frequency)) return null;
+    if (!r || typeof r !== 'object' || !['daily', 'weekdays', 'weekly', 'monthly', 'yearly'].includes(r.frequency)) return null;
     const startDate = parseDate(r.startDate);
     const interval = Math.floor(Number(r.interval) || 1);
     if (!startDate || interval < 1) return null;

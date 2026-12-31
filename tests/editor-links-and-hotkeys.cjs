@@ -39,7 +39,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
 
  // Alt+1-3 pick the side panel tab, also while typing.
  await page.locator('#richEditor').click();
- for(const [key,tab] of [['3','files'],['1','properties'],['2','headings']]){await page.keyboard.press('Alt+Digit'+key);assert.equal(await evalp(()=>sidebarState.tab),tab,'Alt+'+key)}
+ for(const [key,tab] of [['3','files'],['1','properties'],['2','headings']]){await page.keyboard.press('ControlOrMeta+Alt+Digit'+key);assert.equal(await evalp(()=>sidebarState.tab),tab,'Alt+'+key)}
  assert.equal(await evalp(()=>itemById(db,nid).content.includes('¡')),false);
 
  // Mod+Enter in the editor marks the open Todo done, and back.

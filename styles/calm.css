@@ -55,26 +55,43 @@
 :root body :is(#dailyPlanner,#itemPanel,#layout #editorSidebar),:root body .mainpanel .bx-root #bx-pane{background:color-mix(in srgb,var(--ink) 3.5%,var(--bg));border-left-color:transparent;border-inline-start-color:transparent}
 :root body #layout #editorSidebar .sidebarPanel{background:transparent}
 
-/* The columns view: a plain Todo's Status cell is empty; the word shows when you point at the cell or go to it. */
-:root body #tree .ocStatusPlain{opacity:0;color:var(--muted)}
-:root body #tree .ocCell:is(:hover,:focus,:focus-within)>.ocStatusPlain{opacity:1}
 
-/* An item open beside the wide Outline: Status, dates and Order under the title. */
-#besideProps{display:grid;grid-template-columns:84px minmax(0,1fr);gap:7px 10px;align-items:baseline;box-sizing:border-box;flex:none;margin:2px 24px 14px 44px;padding:0 0 14px;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent);font-size:var(--interface-size,14px)}
-#besideProps[hidden],#layout:not(.outline-beside) #besideProps{display:none}
-#besideProps .besideLabel{color:var(--muted)}
-#besideProps .besideText{color:var(--muted);padding:2px 0}
-#besideProps .besideValue{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-:root body #besideProps .besidePill{max-width:100%;padding:2px 10px;border:1px solid transparent;border-radius:99px;background:color-mix(in srgb,var(--ink) 8%,transparent);box-shadow:none;color:var(--ink);font:inherit;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-:root body #besideProps .besidePill:hover{background:color-mix(in srgb,var(--ink) 14%,transparent)}
-:root body #besideProps .besidePill:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-:root body #besideProps .besideAdd{padding-inline:6px;margin-left:-6px;background:transparent;color:var(--muted)}
-:root body #besideProps .besidePill+.besideAdd{margin-left:0}
-:root body #besideProps .besideAdd:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
-:root body #besideProps .besideOrder{border-color:color-mix(in srgb,var(--ink) 24%,transparent);background:transparent}
-:root body #besideProps .besideLate{color:var(--st-overdue)}
-/* The open item's row is shaded, so the list and the pane read as one. */
-:root body #layout.outline-beside #tree .row.currentItem{background:var(--soft)}
+/* A Project's overview in the editor: a line under the title, and Tasks and notes below the text. */
+#projectSummary{flex:none;display:flex;flex-wrap:wrap;margin:0 24px 8px 44px;color:var(--muted);font-size:13px}
+#projectSummary[hidden],#projectOverview[hidden],#editor .source-document>#projectOverview,#layout.editor-focus :is(#projectSummary,#projectOverview){display:none}
+#projectSummary>*+*::before{content:"·";display:inline-block;margin:0 6px;color:var(--muted);text-decoration:none}
+:root body :is(#projectSummary,#projectOverview) button{min-width:0;min-height:0;height:auto;margin:0;padding:0;border:0;border-radius:3px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+:root body :is(#projectSummary button,#projectOverview :is(.poTitle,.poFrom)):hover{color:var(--accent);text-decoration:underline}
+:root body :is(#projectSummary,#projectOverview) button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root body #editor.hasOverview #richEditor{height:auto;min-height:64px!important}
+#projectOverview{margin:26px 16px 24px 44px}
+#projectOverview .poPart{padding:12px 0 4px;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+#projectOverview .poPart+.poPart{margin-top:22px}
+:root body #projectOverview .poFold{display:flex;align-items:center;gap:6px;margin-left:-22px;font-size:15px;font-weight:650}
+#projectOverview .poFold span{color:var(--muted);font-size:13px;font-weight:400}
+#projectOverview .poChevron{flex:none;width:16px;height:16px;color:var(--muted)}
+#projectOverview [aria-expanded=false]>.poChevron{transform:rotate(-90deg)}
+#projectOverview .poGroup{margin:12px 0 2px;color:var(--muted);font-size:12.5px;font-weight:600}
+#projectOverview .poTask{display:grid;grid-template-columns:24px minmax(0,1fr) auto;column-gap:4px;align-items:start;padding:3px 6px 3px 0;border-radius:4px}
+#projectOverview .poTask .itemMarker{height:21px;min-height:0;margin-left:-3px;cursor:pointer}
+#projectOverview .poText{overflow-wrap:anywhere}
+:root body #projectOverview .poFrom{margin-left:8px;color:var(--muted);font-size:12.5px}
+#projectOverview .poDay{color:var(--muted);font-size:13px;white-space:nowrap}
+:root body :is(#projectOverview,#projectSummary) .poLate{color:var(--danger)}
+:root body #projectOverview .poDone .poTitle{color:var(--muted);text-decoration:line-through}
+:root body #projectOverview .poMore{display:block;margin:8px 0 6px 28px;color:var(--accent)}
+:root body #projectOverview .poMore:hover{text-decoration:underline}
+:root body #projectOverview .poNote{display:grid;grid-template-columns:24px minmax(80px,max-content) minmax(0,1fr) auto;column-gap:4px;align-items:center;width:100%;padding:4px 6px 4px 0}
+#projectOverview .poNote .poChevron{margin-left:1px}
+#projectOverview .poNoteTitle{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#projectOverview .poNoteLine{overflow:hidden;padding:0 10px;color:var(--muted);text-overflow:ellipsis;white-space:nowrap}
+#projectOverview :is(.poTask,.poNote):hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+#projectOverview .poNoteText{margin:2px 0 12px 28px}
+:root body #editor #projectOverview .bpNotesText.richEditor{min-height:0!important;height:auto;width:auto;max-width:none;margin:0!important;padding:0!important;border:0;background:none;color:var(--ink);font-size:inherit;line-height:1.55;overflow-wrap:anywhere}
+#projectOverview .bpNotesText{--check-size:clamp(12px,.8em,18px)}
+#projectOverview .bpNotesText .md-fence{display:none}
+#projectOverview .bpNotesText .bpNotesPicture{color:var(--muted);font-style:italic}
+#projectOverview .poNoteText .poMore{margin-left:0!important}
 
 /* Move the Todos that come after it? */
 dialog.orderPush{width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);box-shadow:0 14px 44px rgba(0,0,0,.24);font-size:14px;line-height:1.45}

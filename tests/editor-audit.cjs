@@ -63,9 +63,9 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await setup('word here','word',0);await select('word');await page.keyboard.press(M+'+Shift+x');assert.equal(await md(),'~~word~~ here');
  await setup('word here','word',0);await select('word');await page.keyboard.press(M+'+Shift+h');assert.equal(await md(),'==word== here');
  await page.keyboard.press(M+'+Shift+h');assert.equal(await md(),'word here');
- await setup('title','title','end');await page.keyboard.press(M+'+Alt+2');assert.equal(await md(),'## title');
- await page.keyboard.press(M+'+Alt+2');assert.equal(await md(),'title');
- await page.keyboard.press(M+'+Alt+1');await page.keyboard.press(M+'+Alt+0');assert.equal(await md(),'title');
+ await setup('title','title','end');await page.keyboard.press('Alt+Shift+Digit2');assert.equal(await md(),'## title');
+ await page.keyboard.press('Alt+Shift+Digit2');assert.equal(await md(),'title');
+ await page.keyboard.press('Alt+Shift+Digit1');await page.keyboard.press('Alt+Shift+Digit0');assert.equal(await md(),'title');
  assert.equal(await page.locator('#formatMenu [data-format="highlight"]').count(),1);
  assert.deepEqual(await page.evaluate(()=>{const i=itemById(db,nid);i.content='a ==b== c';syncRichFromModel(i);return [$('richEditor').querySelector('mark')?.textContent,(syncModelFromRich(),i.content)]}),['b','a ==b== c']);
 

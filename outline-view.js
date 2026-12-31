@@ -75,7 +75,10 @@ function syncTypeFilter(){const types=selectedItemTypes();document.querySelector
 function showDoneItems(){return !!$('showDone')?.checked}
 // Completion feedback (43): a just-completed Todo stays visible for a short grace period.
 const completionGrace=new Map();
-function doneIsVisible(status,_statuses,item){return !['Done','Cancelled','On hold'].includes(status)||showDoneItems()||!!(item&&completionGrace.has(item.id))}
+// The statuses "Show inactive" hides. Setting one shows the same effect: the Task stays for two seconds, then fades.
+const INACTIVE_STATUSES=['Done','Cancelled','On hold'];
+function fadesOut(item,status){return INACTIVE_STATUSES.includes(status)&&!showDoneItems()&&!(status==='Done'&&isRecurringTodo(item))}
+function doneIsVisible(status,_statuses,item){return !INACTIVE_STATUSES.includes(status)||showDoneItems()||!!(item&&completionGrace.has(item.id))}
 let outlineDayFilter=null,outlineRevealId=null;
 function weekendsHidden(){return db?.settings?.hideWeekends!==false}
 // Hidden weekends: on a Saturday the Saturdays show all the same (on a Sunday the Sundays), so today is never missing.
@@ -92,8 +95,8 @@ function setCalendarNoteDates(mode){
  checkpoint();db.settings=db.settings||{};if(mode)db.settings.calendarNoteDates=mode;else delete db.settings.calendarNoteDates;markDirty();render();
 }
 function displayFilterActive(){return !!(weekendsHidden()||db?.settings?.hideRecurring)}
-function statusFilterActive(){
- return !!(selectedStatusFilters().length||orderReadyFilter()||statusRecurringOnly()||selectedItemTypes().length||outlineDayFilter||statusNotRecurring()||displayFilterActive());
+function statusFilterActive({display=true}={}){
+ return !!(selectedStatusFilters().length||orderReadyFilter()||statusRecurringOnly()||selectedItemTypes().length||outlineDayFilter||statusNotRecurring()||(display&&displayFilterActive()));
 }
 function isWeekendDateString(ds){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds||""))return false;
@@ -235,7 +238,19 @@ function headingContextPath(item){
  return parts.join(' › ');
 }
 const GROUP_BY_VALUES=["","when","created","scheduled","due","type","tag","status","target"];
-const collapsedOutlineGroups=new Set();
+// What is folded in the Outline: sections, areas and groups (items keep their own fold in the library). Remembered on this computer.
+const OUTLINE_FOLDS_KEY='ytnh-outline-folds';
+class RememberedFolds extends Set{
+ constructor(){super();this.reload()}
+ // As last left: also when a library opens.
+ reload(){super.clear();let saved=null;try{saved=JSON.parse(localStorage.getItem(OUTLINE_FOLDS_KEY))}catch{}if(Array.isArray(saved))for(const k of saved)if(typeof k==='string')super.add(k)}
+ // At most 500, oldest first out: groups of dates and tags that are long gone don't pile up.
+ save(){try{localStorage.setItem(OUTLINE_FOLDS_KEY,JSON.stringify([...this].slice(-500)))}catch{}}
+ add(k){if(!this.has(k)){super.add(k);this.save?.()}return this}
+ delete(k){const had=super.delete(k);if(had)this.save();return had}
+ clear(){super.clear();this.save()}
+}
+const collapsedOutlineGroups=new RememberedFolds();
 // ---- When: the day a Todo is planned for, and the Outline's When groups (as in the Boards app's Tasks) ----
 // A Todo's When is its Due date once that has passed, else its next Scheduled date (today or later; else its
 // last one), else its Due date, else the end of its Milestone week, else the end of its Project's last month; a done Todo's is the day it was done.
@@ -430,11 +445,13 @@ function outlineGroups(items,mode){
  return groups;
 }
 function currentDisclosureKey(){return JSON.stringify([$("search").value,selectedStatusFilters(),selectedItemTypes(),showDoneItems(),outlineDayFilter,$("filterRecurrence").value,db?.settings?.hideWeekends,db?.settings?.hideRecurring,...["createdFrom","createdTo","scheduledFrom","scheduledTo"].map(id=>$(id).value)])}
-function outlineFiltering(){return !!($("search").value||statusFilterActive()||["createdFrom","createdTo","scheduledFrom","scheduledTo"].some(id=>$(id).value))}
+// A search or a filter opens everything until you fold it there. Hidden weekends or repeating items are how the
+// Outline normally looks, so your own folds, kept with the library, still count.
+function outlineFiltering(){return !!($("search").value||statusFilterActive({display:false})||["createdFrom","createdTo","scheduledFrom","scheduledTo"].some(id=>$(id).value))}
 function outlineCollapsed(item){if(item.id===branchZoomRoot)return branchZoomCollapsed;return outlineFiltering()?(filterDisclosure.get(item.id)??false):!!item.collapsed}
 function setOutlineCollapsed(item,value){if(item.id===branchZoomRoot){branchZoomCollapsed=value;return}item.collapsed=value;if(outlineFiltering())filterDisclosure.set(item.id,value)}
 function renderTree(){
- renderOutlineTree();ocPaintBars();ocPaintHead();
+ renderOutlineTree();
  // HTML style attributes are rejected by the packaged nonce-based CSP.
  for(const container of [$('tree'),$('pinnedOutline')]){
    container.querySelectorAll('[data-hierarchy-depth]').forEach(row=>row.style.setProperty('--hierarchy-depth',Number(row.dataset.hierarchyDepth)||0));
@@ -474,7 +491,226 @@ function unwrapHeadingChildren(h){
  const at=childrenOf(db,h.parentId||null).findIndex(x=>x.id===h.id)+1;
  delete h.heading;kids.forEach((x,n)=>moveItem(db,x.id,h.parentId||null,at+n));
 }
-function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const navigationSessions=upcomingItemSessions();locationIndex=null;queueMicrotask(updateOutlinePaneMarker);refreshInlineTodos();paintTargetSelection();
+// ---- Outline sections: PROJECTS (every item marked as a Project, nested ones too), RECURRING (repeating Tasks by
+// how often they repeat) and OTHER (everything else, headings included, in its usual order). ----
+var outlineSectionCtx=null;
+const OUTLINE_TASKS_KEY='ytnh-outline-tasks-hidden',OUTLINE_SECTIONS_KEY='ytnh-outline-sections';
+function outlineSectionsOn(){try{return localStorage.getItem(OUTLINE_SECTIONS_KEY)!=='off'}catch{return true}}
+function outlineTasksHidden(){try{return localStorage.getItem(OUTLINE_TASKS_KEY)!=='shown'}catch{return true}}
+function setOutlineTasksHidden(hide){try{localStorage.setItem(OUTLINE_TASKS_KEY,hide?'hidden':'shown')}catch{}}
+function isOutlineProject(i){return !!i&&i.type==='Todo'&&!!i.target&&!i.heading&&!i.archived}
+function outlineCountableTask(x){return !!x&&x.type==='Todo'&&!x.heading&&!x.target&&!isMilestone(x)&&!isRecurringTodo(x)&&!x.archived&&!['Done','Cancelled'].includes(x.status)}
+function outlineOpenCounts(hide){
+ const m=new Map(),add=(host,id)=>{let set=m.get(host);if(!set)m.set(host,set=new Set());set.add(id)};
+ for(const src of activeItems(db)){
+   if(src.content?.includes('data-inline-todo'))for(const ref of inlineTodoRecords(src.content))if(ref.id!==src.id&&outlineCountableTask(itemById(db,ref.id)))add(src.id,ref.id);
+   if(hide&&src.parentId&&outlineCountableTask(src)&&nearestOutlineProject(src))add(src.parentId,src.id);
+ }
+ return m;
+}
+// A root item with Tasks below it (at any depth, or written in its text) counts them like a Project: 1/3. Headings
+// aren't a level of their own, so an item under a root heading is a root item too. null: no count.
+function outlineRootItem(i){for(let p=i.parentId&&itemById(db,i.parentId),seen=new Set();p&&!seen.has(p.id);seen.add(p.id),p=p.parentId&&itemById(db,p.parentId))if(!p.heading)return false;return true}
+function outlineRootTasks(i){
+ if(!i||i.heading||isOutlineProject(i)||!outlineRootItem(i))return null;
+ const all=new Map(projectContents(i).map(x=>[x.id,x]));
+ if(i.content?.includes('data-inline-todo'))for(const ref of inlineTodoRecords(i.content)){const x=itemById(db,ref.id);if(x&&!x.archived&&x.id!==i.id)all.set(x.id,x)}
+ const tasks=ocTodos([...all.values()]);return tasks.length?tasks:null;
+}
+function outlineRowProgress(i){
+ if(isOutlineProject(i))return projectProgress(i);
+ const [done,total]=outlineTargetProgress(outlineRootTasks(i)||[]);return {done,total};
+}
+// The ticked and all checklist lines in an item's own text, shown under its title at every level.
+const outlineCheckCache=new WeakMap();
+function outlineCheckCount(i){
+ const text=i.content||'';if(!text.includes('- ['))return null;
+ let c=outlineCheckCache.get(i);if(c?.text!==text){const lines=text.split('\n'),all=checkLineNumbers(text);c={text,total:all.length,done:all.filter(n=>/^[ \t]*- \[[xX]\]/.test(lines[n])).length};outlineCheckCache.set(i,c)}
+ return c.total?c:null;
+}
+function outlineCheckHTML(i){
+ const c=!i.heading&&outlineCheckCount(i);
+ return c?`<span class="outlineChecks" role="img" aria-label="${c.done} of ${c.total} checklist items ticked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12.5 2.8 2.8L16 9.5"/></svg>${c.done}/${c.total}</span>`:'';
+}
+// While you type or tick in the editor only this part of the row changes.
+function paintOutlineChecks(i){
+ const html=outlineCheckHTML(i);
+ for(const r of document.querySelectorAll(`:is(#tree,#pinnedOutline) .row[data-id="${CSS.escape(i.id)}"]`)){
+   const old=r.querySelector('.outlineChecks');if((old?.outerHTML||'')===html||old&&html&&old.textContent===`${outlineCheckCount(i).done}/${outlineCheckCount(i).total}`)continue;
+   if(old){const line=old.parentElement;if(html)old.outerHTML=html;else{old.remove();if(!line.childNodes.length)line.remove()}continue}
+   let line=r.querySelector('.outlineMetadata');if(!line){const text=r.querySelector('.outlineText');if(!text)continue;line=document.createElement('div');line.className='outlineMetadata';text.append(line)}
+   const before=line.querySelector(':scope > .tags,:scope > .targetGroupCount');if(before)before.insertAdjacentHTML('beforebegin',html);else line.insertAdjacentHTML('beforeend',html);
+ }
+}
+function outlineLateBadge(tasks){
+ const late=tasks.filter(x=>!['Done','Cancelled'].includes(x.status)&&whenGroupOf(x)==='1-overdue').length;
+ return late?`<span class="outlineOpenCount late" aria-label="${late} late Task${late===1?'':'s'} below">${late} late</span>`:'';
+}
+function outlineCountBadge(i){
+ const c=outlineSectionCtx;if(!c||i.heading)return '';
+ if(c.locId&&c.locId===i.id){const where=outlineLocationText(i),keep=c.locId;c.locId=null;const rest=outlineCountBadge(i);c.locId=keep;return (where?`<span class="osLoc" title="${esc(where)}">${esc(where)}</span>`:'')+rest}
+ if(isOutlineProject(i)){
+   if(['Done','Cancelled'].includes(i.status))return '';
+   return outlineLateBadge(ocTodos(projectContents(i)));
+ }
+ const own=outlineRootTasks(i);
+ if(own)return ['Done','Cancelled'].includes(i.status)?'':outlineLateBadge(own);
+ const ids=c.counts.get(i.id);if(!ids?.size)return '';
+ const late=[...ids].filter(id=>whenGroupOf(itemById(db,id))==='1-overdue').length,n=ids.size;
+ const title=`${n} open Task${n===1?'':'s'} ${c.hideTasks?'written here or inside':'written here'}${late?' · '+late+' late':''}`;
+ return `<span class="outlineOpenCount${late?' late':''}" title="${esc(title)}" aria-label="${esc(title)}">${n}${late?' · '+late+'!':''}</span>`;
+}
+function outlineSectionHead(key,label,count,{overview=false,tasks=false,depth=0,inverted=false,extra=''}={}){
+ const closed=inverted?!collapsedOutlineGroups.has(key):collapsedOutlineGroups.has(key),hidden=outlineTasksHidden();
+ return `<div class="outlineSectionHead outlineGroupHeader${depth?' sub':''}" data-section="${esc(key)}"><button type="button" class="osChevron" data-group-toggle="${esc(key)}" aria-expanded="${!closed}" aria-label="${closed?'Expand':'Collapse'} ${esc(label)}">${disclosureIcon(!closed)}</button>`
+  +(overview?`<button type="button" class="osTitle osLink" data-projects-overview data-tip="All projects’ Tasks in one list" data-shortcut="Alt+6">${esc(label)}</button>`:`<button type="button" class="osTitle" data-group-toggle="${esc(key)}" tabindex="-1">${esc(label)}</button>`)
+  +`<span class="osCount">${count}</span>`+extra
+  +(tasks?`<button type="button" class="osTasks${hidden?'':' on'}" data-outline-tasks aria-pressed="${!hidden}" data-tip="${hidden?'Show':'Hide'} Tasks in the Outline">${hidden?'Tasks hidden':'Tasks shown'}</button>`:'')+`</div>`;
+}
+// Opens the section (and area or repeat group) of the Outline that shows this item, so that going to an item always
+// finds its row. An item belongs to the Projects around it, else to Meetings, an Area or Recurring by itself or by the
+// nearest item above it that is listed there, else to Other.
+function openOutlineSectionOf(item){
+ if(!item||zoomRootItem()||currentGroupBy()||!outlineSectionsOn())return;
+ const open=k=>collapsedOutlineGroups.delete(k);
+ if(isOutlineProject(item)||nearestOutlineProject(item)){open('sec|projects');return}
+ const roots=areaRoots(),under=(t,r)=>t===r||t.startsWith(r+'/');
+ for(let i=item,seen=new Set();i&&!seen.has(i.id);seen.add(i.id),i=itemById(db,i.parentId)){
+   const tags=itemOwnTagsSafe(i);
+   if(tags.some(t=>under(t,'meetings'))){open('sec|meetings');return}
+   const tag=tags.find(t=>roots.some(r=>under(t,r)));
+   if(tag){
+     const parts=tag.split('/'),root=roots.find(r=>under(tag,r));open('sec|areas');
+     for(let n=root.split('/').length;n<=parts.length;n++)open('area|'+parts.slice(0,n).join('/'));
+     return;
+   }
+   if(isRecurringTodo(i)){collapsedOutlineGroups.add('sec|recurring-open');open('rec|'+i.recurrence.frequency);return}
+ }
+ open('sec|other');
+}
+function outlineProjectList(){
+ const out=[],seen=new Set(),walk=list=>{for(const x of list){if(seen.has(x.id))continue;seen.add(x.id);if(isOutlineProject(x))out.push(x);walk(childrenOf(db,x.id))}};
+ walk(activeItems(db).filter(x=>!x.parentId).sort((a,b)=>a.order-b.order));
+ for(const x of activeItems(db))if(isOutlineProject(x)&&!seen.has(x.id))out.push(x); // under an archived item, or only linked
+ return out;
+}
+const RECURRING_GROUPS=[['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['monthly','Monthly'],['yearly','Yearly']];
+// ---- MEETINGS (notes tagged #meetings) and AREAS (the tags you choose, nested tags as nested groups) ----
+const AREA_ROOTS_KEY='ytnh-area-roots';
+// Meetings and Areas list items from anywhere, so their order is a choice of the library, not a move of the items.
+const SECTION_SORTS={areas:['title','title-desc','newest','oldest','changed'],meetings:['newest','oldest','title','changed']};
+function outlineSectionSort(section){const v=db?.settings?.outlineSort?.[section],list=SECTION_SORTS[section];return list.includes(v)?v:list[0]}
+function setOutlineSectionSort(section,key){
+ if(outlineSectionSort(section)===key)return;checkpoint();(db.settings=db.settings||{}).outlineSort={...db.settings.outlineSort,[section]:key};db.updatedAt=now();markDirty();keepOutlineScroll(renderTree);
+}
+// A top-level item made from a group's menu: it doesn't follow the selected item, and goes to the top of its group.
+function newInOutlineSection(type,options={}){selected=null;selectedLocation=null;quickCreateRoot(type,options)}
+// Projects and Other hold top-level items: these are the ones their Sort puts in order.
+function outlineSectionNodes(section){
+ const g=new OutlineLocations(db),claimed=outlineSectionCtx?.claimed||new Set();
+ return g.siblings(null).filter(n=>section==='projects'?isOutlineProject(n.item):!isOutlineProject(n.item)&&!claimed.has(n.item.id));
+}
+// Right-click on a group's heading (Projects, Areas and each area, Meetings, Other, Recurring).
+function outlineSectionMenu(head,x,y){
+ const key=head.dataset.section,recurring=key==='sec|recurring-open',shut=recurring?!collapsedOutlineGroups.has(key):collapsedOutlineGroups.has(key);
+ const redraw=()=>keepOutlineScroll(renderTree),fold=(k,on)=>{(k==='sec|recurring-open'?!on:on)?collapsedOutlineGroups.add(k):collapsedOutlineGroups.delete(k)};
+ const once=section=>outlineSectionNodes(section).length>1?[['Sort',SORT_CHOICES.map(([k,label])=>[label,()=>sortOutlineNodes(outlineSectionNodes(section),k)])]]:[];
+ const kept=section=>[['Sort',SECTION_SORTS[section].map(k=>[(outlineSectionSort(section)===k?'✓ ':'   ')+SORT_LABELS[k],()=>setOutlineSectionSort(section,k)])]];
+ const actions=[];
+ if(key==='sec|projects')actions.push(['New Project',()=>newInOutlineSection('Todo',{plan:'target'})],['Open Project tasks',()=>ProjectTasks.show(),{hint:shortcutText('Alt+6')}],...once('projects'),[outlineTasksHidden()?'Show Tasks in the Outline':'Hide Tasks in the Outline',()=>{setOutlineTasksHidden(!outlineTasksHidden());redraw()}]);
+ else if(key==='sec|areas')actions.push(['Choose area tags…',()=>areasMenu($('tree').querySelector('[data-areas-edit]')||head)],...kept('areas'));
+ else if(key.startsWith('area|')){
+   const tag=key.slice(5),setup=i=>{i.explicitTags=normalizeTagList([tag])};
+   actions.push(['New Note here',()=>newInOutlineSection('Note',{setup})],['New Task here',()=>newInOutlineSection('Todo',{setup})],...kept('areas'),['Copy tag',()=>copyPlainText('#'+tag)]);
+   if(areaRoots().includes(tag))actions.push(['Remove from Areas',()=>{setAreaRoots(areaRoots().filter(t=>t!==tag));redraw();toast('#'+tag+' is no longer an area; its items keep the tag')}]);
+ }
+ else if(key==='sec|meetings')actions.push(['New meeting note',()=>newInOutlineSection('Note',{setup:i=>{i.explicitTags=normalizeTagList(['meetings'])}})],...kept('meetings'));
+ else if(key==='sec|other')actions.push(['New Note',()=>newInOutlineSection('Note'),{hint:shortcutText(NEW_ITEM_KEYS.Note)}],['New Task',()=>newInOutlineSection('Todo'),{hint:shortcutText(NEW_ITEM_KEYS.Todo)}],['New heading',()=>newInOutlineSection('Note',{heading:true})],...once('other'));
+ // Fold: this group, the groups inside it, or all of them.
+ const inner=[...head.closest('.outlineAreaGroup,.outlineSection').querySelectorAll('.outlineSectionHead')].map(h=>h.dataset.section).filter(k=>k!==key),all=['sec|projects','sec|areas','sec|meetings','sec|other','sec|recurring-open'];
+ if(actions.length)actions.push('-');
+ actions.push([shut?'Unfold':'Fold',()=>{fold(key,!shut);redraw()}]);
+ if(!shut&&inner.length){const open=inner.some(k=>!collapsedOutlineGroups.has(k));actions.push([open?'Fold the groups inside':'Unfold the groups inside',()=>{inner.forEach(k=>fold(k,open));redraw()}])}
+ if(!key.startsWith('area|')&&!key.startsWith('rec|'))actions.push(['Fold all other groups',()=>{for(const k of all)fold(k,k!==key);redraw()}],['Unfold all groups',()=>{for(const k of all)fold(k,false);redraw()}]);
+ DailyPlanner.popup(x,y,actions,head.querySelector('.osChevron'));
+}
+// The chosen tags belong to the library, so every computer shows the same Areas. They used to be kept in the browser:
+// a library that has such tags and no choice of its own takes them over, and saves them with its next change.
+function areaRoots(){
+ const clean=v=>Array.isArray(v)?[...new Set(v.filter(t=>typeof t==='string').map(normalizeTag).filter(Boolean))]:[];
+ if(!db)return [];if(Array.isArray(db.settings?.areaRoots))return clean(db.settings.areaRoots);
+ let old=[];try{old=clean(JSON.parse(localStorage.getItem(AREA_ROOTS_KEY)))}catch{}
+ if(old.length&&activeItems(db).some(i=>itemOwnTagsSafe(i).some(t=>old.some(r=>t===r||t.startsWith(r+'/')))))(db.settings=db.settings||{}).areaRoots=old;
+ return old;
+}
+function setAreaRoots(list){
+ const next=[...new Set(list.map(normalizeTag).filter(Boolean))];checkpoint();(db.settings=db.settings||{}).areaRoots=next;db.updatedAt=now();markDirty();
+}
+function itemOwnTagsSafe(i){try{return ownTags(i)}catch{return normalizeTagList(i.explicitTags||[])}}
+// Where an item really lives, shown in grey next to it in Meetings and Areas.
+function outlineLocationText(i){if(isOutlineProject(i))return '';const p=nearestOutlineProject(i);return p?(p.title||'(untitled)'):''}
+function nearestOutlineProject(i){for(let p=itemById(db,i.parentId),seen=new Set();p&&!seen.has(p.id);seen.add(p.id),p=itemById(db,p.parentId))if(isOutlineProject(p))return p;return null}
+// A tagged item is drawn with everything under it. One outside the Projects leaves Other for its Meetings/Areas place;
+// one inside a Project stays there too, so its project is named next to it.
+function sectionRow(row,i,depth=0){const c=outlineSectionCtx;if(isOutlineProject(i))return row(i,depth,{grouped:true});c.locId=c.claimed.has(i.id)?null:i.id;c.forceId=i.id;try{return row(i,depth)}finally{c.locId=null;c.forceId=null}}
+function outlineSectionsHTML(row,roots,filtering,match,graph){
+ const shown=i=>{if(!match)return true;if(match.locations)return !!graph?.byItem.get(i.id)?.some(l=>match.locations.has(l.id));return !filtering||match.has(i.id)};
+ const live=i=>shown(i)&&(i.type!=='Todo'||doneIsVisible(i.status,null,i));
+ // PROJECTS
+ const projects=outlineProjectList();
+ const pClosed=collapsedOutlineGroups.has('sec|projects');
+ let html=`<section class="outlineSection" data-section-key="projects">${outlineSectionHead('sec|projects','Projects',projects.filter(p=>!['Done','Cancelled'].includes(p.status)).length,{overview:true,tasks:true})}${pClosed?'':(outlineSectionCtx.inProjects=true,(()=>{try{return projects.map(p=>row(p,0)).join('')}finally{outlineSectionCtx.inProjects=false}})())||'<div class="outlineSectionEmpty">Mark an item as a Project and it shows here.</div>'}</section>`;
+ const items=activeItems(db),tagsOf=new Map(items.map(i=>[i.id,itemOwnTagsSafe(i)]));
+ const rootsList=areaRoots(),isMeeting=i=>tagsOf.get(i.id).some(t=>t==='meetings'||t.startsWith('meetings/')),inArea=i=>tagsOf.get(i.id).some(t=>rootsList.some(r=>t===r||t.startsWith(r+'/')));
+ outlineSectionCtx.claimed=new Set(items.filter(i=>!isOutlineProject(i)&&!nearestOutlineProject(i)&&(isMeeting(i)||inArea(i)||isRecurringTodo(i))).map(i=>i.id));
+ // MEETINGS (drawn below Areas): no time groups, newest first
+ const meetings=items.filter(i=>live(i)&&isMeeting(i)).sort(sortKeyCompare(outlineSectionSort('meetings')));
+ const mClosed=collapsedOutlineGroups.has('sec|meetings');
+ const meetingsHTML=`<section class="outlineSection" data-section-key="meetings">${outlineSectionHead('sec|meetings','Meetings',meetings.length)}${mClosed?'':meetings.map(i=>sectionRow(row,i)).join('')||'<div class="outlineSectionEmpty">Tag a note #meetings, or right-click a meeting in the Daily Planner.</div>'}</section>`;
+ // AREAS
+ const aClosed=collapsedOutlineGroups.has('sec|areas'),areaSort=sortKeyCompare(outlineSectionSort('areas'));
+ const tree=new Map(),node=path=>{let n=tree.get(path);if(!n)tree.set(path,n={path,items:[],kids:new Set()});return n};
+ const all=new Set();
+ for(const i of items){if(!live(i))continue;for(const t of tagsOf.get(i.id)){const root=rootsList.find(r=>t===r||t.startsWith(r+'/'));if(!root)continue;all.add(i.id);
+   const parts=t.split('/');for(let k=root.split('/').length;k<=parts.length;k++){const p=parts.slice(0,k).join('/');node(p);if(k>root.split('/').length)node(parts.slice(0,k-1).join('/')).kids.add(p)}
+   node(t).items.push(i)}}
+ const subtreeCount=path=>{const ids=new Set(),walk=p=>{const n=tree.get(p);if(!n)return;n.items.forEach(i=>ids.add(i.id));n.kids.forEach(walk)};walk(path);return ids.size};
+ const label=path=>{const last=path.split('/').pop();const own=[...items].find(i=>i.type==='Note'&&normalizeTag(i.title||'')===last);return own?.title||last.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase())};
+ const drawNode=(path,depth)=>{const n=tree.get(path);if(!n)return '';const key='area|'+path,closed=collapsedOutlineGroups.has(key),name=label(path);
+   let h=`<div class="outlineAreaGroup osDepth${Math.min(depth,5)}">${outlineSectionHead(key,name,subtreeCount(path),{depth:1})}`;
+   if(!closed){
+     const last=path.split('/').pop(),seen=new Set(),list=[...n.items].filter(i=>!seen.has(i.id)&&seen.add(i.id));
+     // A note named like its group (the organisation or person itself) comes first.
+     list.sort((a,b)=>(normalizeTag(b.title||'')===last)-(normalizeTag(a.title||'')===last)||areaSort(a,b));
+     h+=list.map(i=>{const r=sectionRow(row,i,depth);return normalizeTag(i.title||'')===last&&i.type==='Note'?r.replace('class="row ','class="row areaEntityRow '):r}).join('');
+     h+=[...n.kids].sort((a,b)=>label(a).localeCompare(label(b))).map(k=>drawNode(k,depth+1)).join('');
+   }
+   return h+'</div>'};
+ const edit=`<button type="button" class="osEdit" data-areas-edit data-tip="Choose the tags shown in Areas" aria-label="Choose the tags shown in Areas">⋯</button>`;
+ html+=`<section class="outlineSection" data-section-key="areas">${outlineSectionHead('sec|areas','Areas',all.size,{extra:edit})}`;
+ if(!aClosed)html+=rootsList.length?rootsList.map(r=>tree.has(r)?drawNode(r,0):`<div class="outlineSectionEmpty">#${esc(r)}: nothing tagged yet.</div>`).join(''):'<div class="outlineSectionEmpty">Choose tags with ⋯ (for example #stakeholders). Nested tags such as #stakeholders/customers/akzo become nested groups.</div>';
+ html+='</section>'+meetingsHTML;
+ // OTHER
+ const oClosed=collapsedOutlineGroups.has('sec|other');
+ let otherRows='',otherCount=0;
+ if(graph){const locs=graph.siblings(null).filter(l=>!isOutlineProject(l.item)&&!outlineSectionCtx.claimed.has(l.item.id));otherCount=locs.filter(l=>!match?.locations||match.locations.has(l.id)).length;if(!oClosed)otherRows=locs.map(l=>row(l.item,0,{location:l})).join('')}
+ else{const others=roots.filter(r=>!isOutlineProject(r)&&!outlineSectionCtx.claimed.has(r.id));otherCount=others.filter(shown).length;if(!oClosed)otherRows=others.map(r=>row(r,0)).join('')}
+ html+=`<section class="outlineSection" data-section-key="other">${outlineSectionHead('sec|other','Other',otherCount)}${otherRows}</section>`;
+ // RECURRING: last, closed until you open it
+ const rec=items.filter(i=>isRecurringTodo(i)&&shown(i)&&doneIsVisible(i.status,null,i));
+ if(rec.length){
+   const rOpen=collapsedOutlineGroups.has('sec|recurring-open');
+   html+=`<section class="outlineSection" data-section-key="recurring">${outlineSectionHead('sec|recurring-open','Recurring',rec.length,{inverted:true})}`;
+   if(rOpen)for(const [f,lab] of RECURRING_GROUPS){
+     const list=rec.filter(i=>i.recurrence.frequency===f).sort((a,b)=>(a.recurrence.interval||1)-(b.recurrence.interval||1)||String(a.title||'').localeCompare(String(b.title||'')));if(!list.length)continue;
+     const key='rec|'+f,closed=collapsedOutlineGroups.has(key);
+     html+=`<div class="outlineRecurringGroup">${outlineSectionHead(key,lab,list.length,{depth:1})}${closed?'':list.map(i=>sectionRow(row,i,0)).join('')}</div>`;
+   }
+   html+='</section>';
+ }
+ return html;
+}
+function renderOutlineTree(){outlineSectionCtx=null;invalidateInlineHosts();orderInvalidate();const navigationSessions=upcomingItemSessions();locationIndex=null;queueMicrotask(updateOutlinePaneMarker);refreshInlineTodos();paintTargetSelection();
  updateBranchZoomBar();
  const previousScrollTop=$("tree").scrollTop;
  rememberFocusedItem();
@@ -493,9 +729,10 @@ function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const nav
    const current=selected===i.id&&(!graph||location?.id===chosen?.id);
    if(allowed&&!allowed.has(graph&&hierarchy?location.id:i.id))return '';
    if(!grouped&&(filtering||graph)&&!(match?.locations?match.locations.has(location.id):match.has(i.id)))return '';
-   const kids=graph?graph.siblings(location.id):childrenOf(db,i.id),ks=outlineColumnsSort(kids);
-   const renderChild=(child,depth)=>row(graph?child.item:child,depth,{grouped,hierarchy,allowed,location:graph?child:undefined});
+   const kids=graph?graph.siblings(location.id):childrenOf(db,i.id),ks=kids;
+   const renderChild=(child,depth)=>outlineSectionCtx&&!grouped&&(isOutlineProject(graph?child.item:child)||outlineSectionCtx.claimed?.has((graph?child.item:child).id))?'':row(graph?child.item:child,depth,{grouped,hierarchy,allowed,location:graph?child:undefined});
    if(!shortcut&&i.type==='Todo'&&!doneIsVisible(i.status,null,i))return heading?'':ks.map(k=>renderChild(k,d)).join('');
+   if(!shortcut&&!grouped&&outlineSectionCtx?.hideTasks&&outlineSectionCtx.inProjects&&outlineSectionCtx.forceId!==i.id&&!(outlineRevealId===i.id&&selected===i.id)&&i.type==='Todo'&&!i.target&&!i.heading)return ks.map(k=>renderChild(k,d)).join('');
    // A Note follows its nearest Todo, Project or Milestone: hidden with it when that is finished (its own
    // unfinished Todos stay visible), shown dimmed with "Show inactive".
    const followsInactive=i.type==='Note'&&!!inactiveTodoAbove(i);
@@ -522,26 +759,24 @@ function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const nav
    const target=i.type==='Todo'&&!!i.target&&!i.heading;
    let targetInfo='';
    if(target){
-     const finished=i.status==='Done'||i.status==='Cancelled',[done,total]=outlineTargetProgress(kids.map(k=>graph?k.item:k));
+     const finished=i.status==='Done'||i.status==='Cancelled',{done,total}=projectProgress(i);
      targetInfo=finished?`<span class="outlineTargetState">${esc(i.status)}</span>`:total&&!heading?`<span class="outlineTargetInfo"><span class="outlineTargetProgress" aria-label="${done} of ${total} Tasks done">${done}/${total}</span></span>`:'';
+   }else if(!heading){
+     const {done,total}=outlineRowProgress(i);
+     if(total)targetInfo=`<span class="outlineTargetInfo"><span class="outlineTargetProgress" aria-label="${done} of ${total} Tasks done">${done}/${total}</span></span>`;
    }
    // The line under the title: the date (with the planned dot), Milestone week or Project, before/after signs, then tags.
-   // In the columns view (⤢), whatever a shown column already says is left out: When covers the date, week and Project,
-   // Scheduled and Due the date of their own kind,
-   // Order the signs, Tags the tags; a row with nothing left has no second line.
-   // Pinned rows (shortcut) sit above the table without cells, so they keep everything.
-   const cols=!shortcut&&outlineColumnsOn()&&typeof ocShown!=='undefined'?ocShown:[],byWhen=cols.includes('when');
-   const rowWhen=byWhen?'':outlineNavigationIndicators(i,navigationSessions),ownColumn=/data-outline-navigation="(calendar|due)"/.exec(rowWhen)?.[1];
-   const whenHtml=ownColumn&&cols.includes(ownColumn==='due'?'due':'scheduled')?'':rowWhen,signsHtml=cols.includes('order')||typeof orderOutlineSign!=='function'?'':orderOutlineSign(i);
+   const whenHtml=outlineNavigationIndicators(i,navigationSessions),signsHtml=typeof orderOutlineSign!=='function'?'':orderOutlineSign(i);
    const metadata=[
      whenHtml,
-     !byWhen&&isMilestone(i)?`<span class="outlineMilestone" aria-label="Milestone ${esc(weekLabel(i.milestone.targetWeek))}">${esc(weekLabel(i.milestone.targetWeek))}</span>`:'',
-     !byWhen&&target?`<span class="outlineTargetMonths" aria-label="Project ${esc(i.target.startMonth)} to ${esc(i.target.endMonth)}">${esc(outlineTargetMonths(i.target))}</span>`:'',
+     isMilestone(i)?`<span class="outlineMilestone" aria-label="Milestone ${esc(weekLabel(i.milestone.targetWeek))}">${esc(weekLabel(i.milestone.targetWeek))}</span>`:'',
+     target?`<span class="outlineTargetMonths" aria-label="Project ${esc(i.target.startMonth)} to ${esc(i.target.endMonth)}">${esc(outlineTargetMonths(i.target))}</span>`:'',
      signsHtml,
-     !i.heading&&tags.length&&outlineTagsShown()&&!cols.includes('tags')?`<span class="tags">${tags.map(tag=>`<span class="outlineTag">#${esc(tag)}</span>`).join('')}</span>`:'',
+     outlineCheckHTML(i),
+     !i.heading&&tags.length&&outlineTagsShown()?`<span class="tags">${tags.map(tag=>`<span class="outlineTag">#${esc(tag)}</span>`).join('')}</span>`:'',
      heading?`<span class="targetGroupCount" aria-label="${heading.count} items">${heading.count}</span>`:''
    ].filter(Boolean).join('');
-   return `<div class="row ${icons?'hasInlineMarker':''} ${i.heading?'headingRow':''} ${target?'targetRow targetHeadingRow':''} ${followsInactive?'inactiveNoteRow':''} ${current?'currentItem':''} ${grouped?'grouped-row':''} ${outlineDayFilter&&!scheduledGroupingDates(i).includes(outlineDayFilter)&&calendarDatedDay(i)!==outlineDayFilter?'day-context-row':''} ${heading?'targetGroupRow':''} ${current||(graph&&multiLocations.size?multiLocations.has(location.id):multiSelected.size>1&&multiSelected.has(i.id))?'sel':''} ${i.type==='Todo'?statusClass(i.status||'Todo'):''}" data-id="${esc(i.id)}" data-location="${esc(location?.id||i.id)}" data-item-type="${i.type}" draggable="true" tabindex="-1" role="treeitem" aria-level="${visualDepth+1}" aria-selected="${current?'true':'false'}" data-indent="${indent}" data-hierarchy-depth="${visualDepth}" ${groupArrow||showArrow?`aria-expanded="${heading?!heading.collapsed:!collapsed}"`:''}>${groupArrow?`<button type="button" class="targetGroupToggle outlineChevron" data-group-toggle="${esc(heading.key)}" aria-label="${heading.collapsed?'Expand':'Collapse'} Project group" aria-expanded="${!heading.collapsed}">${disclosureIcon(!heading.collapsed)}</button>`:!shortcut&&(!grouped||hierarchy)?(i.heading?`<button type="button" tabindex="-1" class="outlineChevron headingToggle" data-heading-toggle="${esc(i.id)}" aria-label="${collapsed?'Expand':'Collapse'} section" aria-expanded="${!collapsed}">${disclosureIcon(!collapsed)}</button>`:showArrow?disclosureButton(!collapsed,'treeExpand'):'<span class="chevronSpace" aria-hidden="true"></span>'):''}${i.heading||target?'':itemMarker(i,{code:true,outline:true})}${icons}<div class="outlineText"><div class="outlineTitleLine"><span class="title ${cl}">${esc(i.title||'(untitled)')}</span>${targetInfo}</div>${searching?imageSearchResult(i,$("search").value):''}${metadata?`<div class="outlineMetadata">${metadata}</div>`:''}</div>${link}${outlineColumnCells(i)}</div>${heading||(grouped&&!hierarchy)||collapsed?'':ks.map(k=>renderChild(k,i.heading&&!grouped?d:d+1)).join('')}`;
+   return `<div class="row ${icons?'hasInlineMarker':''} ${i.heading?'headingRow':''} ${target?'targetRow targetHeadingRow':''} ${followsInactive?'inactiveNoteRow':''} ${current?'currentItem':''} ${grouped?'grouped-row':''} ${outlineDayFilter&&!scheduledGroupingDates(i).includes(outlineDayFilter)&&calendarDatedDay(i)!==outlineDayFilter?'day-context-row':''} ${heading?'targetGroupRow':''} ${current||(graph&&multiLocations.size?multiLocations.has(location.id):multiSelected.size>1&&multiSelected.has(i.id))?'sel':''} ${i.type==='Todo'?statusClass(i.status||'Todo'):''}" data-id="${esc(i.id)}" data-location="${esc(location?.id||i.id)}" data-item-type="${i.type}" draggable="true" tabindex="-1" role="treeitem" aria-level="${visualDepth+1}" aria-selected="${current?'true':'false'}" data-indent="${indent}" data-hierarchy-depth="${visualDepth}" ${groupArrow||showArrow?`aria-expanded="${heading?!heading.collapsed:!collapsed}"`:''}>${groupArrow?`<button type="button" class="targetGroupToggle outlineChevron" data-group-toggle="${esc(heading.key)}" aria-label="${heading.collapsed?'Expand':'Collapse'} Project group" aria-expanded="${!heading.collapsed}">${disclosureIcon(!heading.collapsed)}</button>`:!shortcut&&(!grouped||hierarchy)?(i.heading?`<button type="button" tabindex="-1" class="outlineChevron headingToggle" data-heading-toggle="${esc(i.id)}" aria-label="${collapsed?'Expand':'Collapse'} section" aria-expanded="${!collapsed}">${disclosureIcon(!collapsed)}</button>`:showArrow?disclosureButton(!collapsed,'treeExpand'):'<span class="chevronSpace" aria-hidden="true"></span>'):''}${i.heading||target?'':itemMarker(i,{code:true,outline:true})}${icons}<div class="outlineText"><div class="outlineTitleLine"><span class="title ${cl}">${esc(i.title||'(untitled)')}</span>${targetInfo}${outlineCountBadge(i)}</div>${searching?imageSearchResult(i,$("search").value):''}${metadata?`<div class="outlineMetadata">${metadata}</div>`:''}</div>${link}</div>${heading||(grouped&&!hierarchy)||collapsed?'':ks.map(k=>renderChild(k,i.heading&&!grouped?d:d+1)).join('')}`;
  };
  // Remember how every row was built so one changed row can be rebuilt alone (patchRender).
  const rowArgs=new Map();
@@ -586,8 +821,10 @@ function renderOutlineTree(){invalidateInlineHosts();orderInvalidate();const nav
    paintHierarchy(t,hierarchyViews.outline,row,false);t.scrollTop=previousScrollTop;
    return;
  }
- const roots=zoomRootItem()?[zoomRootItem()]:outlineColumnsSort(activeItems(db).filter(x=>!x.parentId).sort((a,b)=>a.order-b.order));
- t.innerHTML=(graph?(zoomRootItem()?[graph.nodes.get(branchZoomLocation)||graph.primary(zoomRootItem())]:outlineColumnsSort(graph.siblings(null))).map(location=>row(location.item,0,{location})):roots.map(r=>row(r,0))).join("")||outlineEmptyHTML();
+ const roots=zoomRootItem()?[zoomRootItem()]:activeItems(db).filter(x=>!x.parentId).sort((a,b)=>a.order-b.order);
+ const useSections=!zoomRootItem()&&outlineSectionsOn();
+ if(useSections){outlineSectionCtx={hideTasks:outlineTasksHidden(),counts:outlineOpenCounts(outlineTasksHidden())};t.innerHTML=outlineSectionsHTML(row,roots,filtering,match,graph)}
+ else t.innerHTML=(graph?(zoomRootItem()?[graph.nodes.get(branchZoomLocation)||graph.primary(zoomRootItem())]:graph.siblings(null)).map(location=>row(location.item,0,{location})):roots.map(r=>row(r,0))).join("")||outlineEmptyHTML();
  if(roots.length)t.insertAdjacentHTML('beforeend',outlineNewLineHTML());
  t.querySelectorAll('[data-indent]').forEach(el=>el.style.paddingLeft=Number(el.dataset.indent)+'px');
  paintHierarchy(t,hierarchyViews.outline,row,false);applyHeadingSections(t);t.scrollTop=previousScrollTop;
@@ -605,7 +842,7 @@ function outlinePatchable({finishingEdit=false}={}){
  const c=outlineRowContext;
  return !!(c&&db&&c.db===db&&!c.searching&&!c.mode&&!db.locations&&!hierarchyViews.outline&&!branchZoomRoot
    &&!$('search').value&&!selectedStatusFilters().length&&!selectedItemTypes().length
-   &&c.filtersKey===outlineFilterKey()&&!outlineColumnsOn()&&(finishingEdit||!$('tree').querySelector('.inlineEdit')));
+   &&c.filtersKey===outlineFilterKey()&&(finishingEdit||!$('tree').querySelector('.inlineEdit')));
 }
 function outlineRowDepth(r){return Number(r.dataset.hierarchyDepth)}
 function patchOutlineRow(id){
@@ -616,11 +853,19 @@ function patchOutlineRow(id){
  // The row's visible children follow it in the flat list; their number must stay the same.
  let shown=0;for(let r=old.nextElementSibling;r?.matches?.('.row')&&outlineRowDepth(r)>outlineRowDepth(old);r=r.nextElementSibling)shown++;
  if(shown!==tpl.content.querySelectorAll('.row').length-1)return false;
- fresh.style.paddingLeft=fresh.dataset.indent+'px';old.replaceWith(fresh);ocPaintBars(fresh);return true;
+ fresh.style.paddingLeft=fresh.dataset.indent+'px';old.replaceWith(fresh);return true;
 }
 // The Calendar only shows items with dates, recurrence, a target or a milestone.
 function onCalendar(item){return !!(item&&((item.scheduledDates||[]).length||isRecurringTodo(item)||item.target||isMilestone(item)))}
-function patchRenderFinish(ids){window.dailyPlanner?.refresh();if(!editorIsOpen()&&ids.some(id=>onCalendar(itemById(db,id))))renderCalendar();renderStatus();refreshInlineTodos();paintOutlineSelection()}
+// A Task's change also changes the count on the Projects around it, whose rows aren't drawn again.
+function paintProjectCounts(){
+ for(const el of $('tree').querySelectorAll('.outlineTargetProgress')){const item=itemById(db,el.closest('.row')?.dataset.id);if(!item)continue;
+   const {done,total}=outlineRowProgress(item),info=el.parentElement;el.textContent=done+'/'+total;el.setAttribute('aria-label',`${done} of ${total} Tasks done`);info.hidden=!total;
+   if(!outlineSectionsOn()||currentGroupBy())continue;
+   info.parentElement.querySelector('.outlineOpenCount.late')?.remove();
+   info.insertAdjacentHTML('afterend',outlineLateBadge(isOutlineProject(item)?ocTodos(projectContents(item)):outlineRootTasks(item)||[]))}
+}
+function patchRenderFinish(ids){withLookups(paintProjectCounts);window.dailyPlanner?.refresh();if(!editorIsOpen()&&ids.some(id=>onCalendar(itemById(db,id))))renderCalendar();renderStatus();refreshInlineTodos();paintOutlineSelection()}
 function outlineHasOrderLinks(id){const item=itemById(db,id);return !!item&&typeof orderBeforeItems==='function'&&(orderBeforeItems(item).length>0||orderAfterItems(item).length>0)}
 function patchRender(ids,options={}){invalidateInlineHosts();
  if(!outlinePatchable(options))return false;

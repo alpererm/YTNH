@@ -60,11 +60,11 @@ assert.deepEqual(await p.evaluate(()=>[[...document.querySelectorAll('#calendarB
 // 6. The Calendar opens with last week first, also back from the Board and Targets.
 const firstWeek=()=>p.evaluate(()=>{const body=$('calendarBody'),head=body.querySelector('.weekheader').getBoundingClientRect().bottom;return [...body.querySelectorAll('.weekrow')].find(r=>r.getBoundingClientRect().bottom>head+4)?.dataset.week});
 const lastWeek=await p.evaluate(()=>{const d=mondayOf(new Date());d.setDate(d.getDate()-7);return iso(d)});
-await p.keyboard.press(MOD+'+3');await p.waitForTimeout(400);
+await p.keyboard.press('Alt+Digit3');await p.waitForTimeout(400);
 assert.equal(await firstWeek(),lastWeek,'back from the Board');
-await p.keyboard.press(MOD+'+4');await p.waitForTimeout(300);await p.keyboard.press(MOD+'+3');await p.waitForTimeout(400);
+await p.keyboard.press('Alt+Digit4');await p.waitForTimeout(300);await p.keyboard.press('Alt+Digit3');await p.waitForTimeout(400);
 assert.equal(await firstWeek(),lastWeek,'back from Targets');
-await p.setViewportSize({width:1500,height:1300});await p.keyboard.press(MOD+'+5');await p.waitForTimeout(300);await p.keyboard.press(MOD+'+3');await p.waitForTimeout(400);
+await p.setViewportSize({width:1500,height:1300});await p.keyboard.press('Alt+Digit5');await p.waitForTimeout(300);await p.keyboard.press('Alt+Digit3');await p.waitForTimeout(400);
 assert.equal(await firstWeek(),lastWeek,'in a tall window too');
 
 // 8. The old [ mark in code becomes ^ (not [x], [[ or [a]).

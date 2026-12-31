@@ -210,6 +210,12 @@ const BoardTodo = (() => {
         } else d = addMonthsClamped(start, n * interval, r.dayOfMonth || start.getUTCDate());
         if (d && d >= start && d >= from && d <= to) yield iso(d);
       }
+    } else if (r.frequency === 'yearly') {
+      for (let n = Math.max(0, Math.floor((from.getUTCFullYear() - start.getUTCFullYear()) / interval)); ; n++) {
+        const d = addMonthsClamped(start, n * interval * 12, start.getUTCDate());
+        if (d > to) break;
+        if (d >= start && d >= from) yield iso(d);
+      }
     }
   }
   // Occurrences from..to (inclusive).
@@ -231,6 +237,7 @@ const BoardTodo = (() => {
     if (r.frequency === 'daily') return every('day');
     if (r.frequency === 'weekdays') return n === 1 ? 'Weekdays' : 'Every ' + n + ' weekdays';
     if (r.frequency === 'weekly') return every('week') + (r.weekDays?.length ? ' on ' + [...r.weekDays].sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map(d => DAYS[d]).join(', ') : '');
+    if (r.frequency === 'yearly') return n === 1 ? 'Yearly' : 'Every ' + n + ' years';
     const kind = { day: 'day', weekday: 'weekday', weekend: 'weekend day' }[r.dayKind] || DAYS[+r.dayKind];
     return every('month') + (r.monthlyMode === 'relative' ? ' on the ' + ORD[r.ordinal] + ' ' + kind : ' on day ' + (r.dayOfMonth || toDate(r.startDate).getUTCDate()));
   }

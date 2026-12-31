@@ -47,15 +47,17 @@ fn main() {
         "board-view.js",
         "task-order.js",
         "item-panel.js",
+        "project-overview.js",
         "date-moves.js",
         "ui-setup.js",
         "commands.js",
         "quick-open.js",
         "layout.js",
         "item-files.js",
+        "attachment-folder.js",
         "settings.js",
         "outline-view.js",
-        "outline-columns.js",
+        "item-values.js",
         "date-suggestions.js",
         "todo-preview.js",
         "planner-ui.js",
@@ -66,6 +68,7 @@ fn main() {
         "board-import.js",
         "tour-library.js",
         "calm.js",
+        "project-tasks.js",
     ] {
         println!("cargo:rerun-if-changed=../{name}");
         let script = fs::read_to_string(root.join(name)).expect("Missing planner component");
@@ -82,6 +85,7 @@ fn main() {
         "styles/review-2026-11.css",
         "styles/calm.css",
         "styles/quick-open.css",
+        "styles/project-tasks.css",
     ] {
         println!("cargo:rerun-if-changed=../{name}");
         let css = fs::read_to_string(root.join(name)).expect("Missing app stylesheet");

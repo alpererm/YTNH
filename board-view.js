@@ -174,8 +174,13 @@ function boardViewFollowSelection(){
  if(w.dataset.boardFor===boardViewId&&before===boardViewId){renderBoardsEmbed(w);return}
  renderCalendarContents();updateCalendarPeriodTitle();
 }
-// Entering the Board view starts at the selected item's board.
-function enterBoardView(){boardViewId=null}
+// Entering the Board view: from an open item, the board inside that item (also when it is still empty); else the
+// selected item's board.
+function enterBoardView(){
+ const open=editorIsOpen()&&itemById(db,editorDisplayedId);
+ // Another item selected meanwhile (in the Outline, say) goes before the one the editor shows.
+ if(open&&!open.archived&&(!selected||selected===open.id)){selected=open.id;boardViewId=open.id}else boardViewId=null;
+}
 
 // ---- The side panel ----
 // On the board the item panel (item-panel.js) is drawn inside the board's own panel: the selected card with the same
@@ -258,7 +263,7 @@ function boardPanelEvents(p){
    if(k?.startsWith('plan')){const v=n=>p.querySelector(`[data-bp="${n}"]`)?.value||'';p.querySelector('.bpPlan .targetError').textContent=setItemPlan(it,planKindOf(it),v('planWeek'),v('planStart'),v('planEnd'));return}
    if(k==='tag'){addTags(it,e.target);return}
    if(k==='title'){const v=e.target.value.trim();if(v!==(it.title||''))boardPanelChange(it,x=>{x.title=v})}
-   else if(k==='status'&&e.target.value!==(it.status||'Todo')){const v=e.target.value;if(editorIsOpen())syncModelFromRich();checkpoint();setItemCompletionStatus(it,v);touch(db,it);cancelCompletionGrace(it.id);render()}
+   else if(k==='status'&&e.target.value!==(it.status||'Todo')){const v=e.target.value;if(editorIsOpen())syncModelFromRich();checkpoint();setItemCompletionStatus(it,v);touch(db,it);if(fadesOut(it,v))startCompletionGrace(it,{stay:true,keep:true});else{cancelCompletionGrace(it.id);render()}}
  });
  p.addEventListener('mousedown',e=>{if(e.target.matches?.('.tagField')){e.preventDefault();e.target.querySelector('[data-bp="tag"]')?.focus()}});
  p.addEventListener('keydown',e=>{

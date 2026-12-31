@@ -100,7 +100,7 @@
     } catch { /* no sound */ }
   }
   const graceTimers = new Map();
-  // Changes todos' status (fn), then celebrates the ones that became Done.
+  // Changes todos' status (fn), then shows the effect on the ones that became Done, On hold or Cancelled (the sound only for Done).
   function changeStatus(ids, fn) {
     const was = new Map(ids.map(id => [id, T.statusOf(M.card(doc, id))]));
     const before = new Map(ids.map(id => [id, JSON.stringify(M.card(doc, id)?.values[T.ID.scheduled] ?? '')]));
@@ -108,11 +108,11 @@
     // Kept on the board while it is redrawn, so it can be seen ticked (and un-ticked within the two seconds).
     for (const id of ids) if (hiding) graceIds.add(id);
     change(fn);
-    const done = ids.filter(id => { const c = M.card(doc, id); return c && (T.statusOf(c) === 'Done' && was.get(id) !== 'Done' || (T.repeats(c) && JSON.stringify(c.values[T.ID.scheduled] ?? '') !== before.get(id))); });
+    const done = ids.filter(id => { const c = M.card(doc, id); return c && (['Done', 'On hold', 'Cancelled'].includes(T.statusOf(c)) && was.get(id) !== T.statusOf(c) || (T.repeats(c) && JSON.stringify(c.values[T.ID.scheduled] ?? '') !== before.get(id))); });
     for (const id of ids) if (!done.includes(id) || !Q.inactive(doc, M.card(doc, id))) { graceIds.delete(id); clearTimeout(graceTimers.get(id)); }
     if (hiding) renderBoard();
     if (!done.length) return;
-    playDoneSound();
+    if (done.some(id => !['On hold', 'Cancelled'].includes(T.statusOf(M.card(doc, id))))) playDoneSound();
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduce) requestAnimationFrame(() => { for (const id of done) for (const m of canvas.querySelectorAll(`.card[data-id="${CSS.escape(id)}"] .todo-mark`)) { m.classList.remove('just-done'); void m.offsetWidth; m.classList.add('just-done'); } });
     for (const id of done) if (graceIds.has(id)) {

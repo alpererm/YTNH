@@ -63,7 +63,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.click('#boardFocusToggle');
  assert.equal(await ev(()=>boardFocus),false);
 
- // Mod+2 opens the selected item in the editor; its back link names the Board and goes back to it.
+ // Alt+2 opens the selected item in the editor; its back link names the Board and goes back to it.
  await page.evaluate(()=>focusAppArea(2));
  assert.equal(await ev(()=>editorIsOpen()),true);
  assert.equal(await page.locator('#editorBack .editorBackName').innerText(),'‹ Board');

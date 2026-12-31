@@ -34,10 +34,8 @@ function openSettings(){
  let storageWarned=false;
  const applyNow=()=>{
    const next=normalizeAppearance({limitEditorWidth:$('settingsLimitWidth').checked,defaultView:$('settingsDefaultView').value,font:$('settingsFont').value,interfaceSize:Number($('settingsInterfaceSize').value),editorSize:Number($('settingsEditorSize').value),theme:$('settingsTheme').value,spellcheck:$('settingsSpellcheck').checked,language:$('settingsLanguage').value});
-   const changedDefault=appearance.defaultView!==next.defaultView;
    appearance=next;applyAppearance();applyTheme();
    try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(next))}catch{if(!storageWarned){storageWarned=true;toast('Settings apply for this session only; device storage is unavailable.')}}
-   if(changedDefault&&appearance.defaultView==='editor'&&editorIsOpen()&&!focusLayout){sidebarState.tab='headings';applySidebarState()}
  };
  const commitHours=()=>{
    if(!hours||!$('plannerStart'))return true;
@@ -68,7 +66,7 @@ function openSettings(){
    $('settingsPreview').before(row);$('settingsGlobalQuickOpen').checked=window.notesGlobalQuickOpen.enabled;
    $('settingsGlobalQuickOpen').onchange=()=>window.notesGlobalQuickOpen.set($('settingsGlobalQuickOpen').checked);
  }
- if(storage.handle?.sqlite&&window.notesDesktop?.sqlite?.imageEditing){
+ if(storage.handle?.sqlite&&window.notesDesktop?.sqlite?.imageEditing&&window.notesDesktop.sqlite.cleanImages){
    const clean=document.createElement('button');clean.type='button';clean.textContent='Clean unused images…';
    clean.onclick=()=>window.notesDesktop.sqlite.cleanImages();$('modalExtra').append(clean);
  }

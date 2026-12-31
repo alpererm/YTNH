@@ -6,11 +6,11 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
  const browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{});
  try{
- const page=await browser.newPage({viewport:{width:1500,height:900}}),errors=[];
+ const page=await browser.newPage({viewport:{width:1500,height:1100}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../app.html')).href);
  const info=await page.evaluate(()=>{
-  autosaveEnabled=false;installDatabase(createEmptyDatabase());localStorage.removeItem('ytnh-outline-columns');
+  autosaveEnabled=false;installDatabase(createEmptyDatabase());
   const T=today(),sunday=new Date(T+'T12:00:00').getDay()===0,plus=n=>whenShift(T,n);
   const p=createItem(db,'Note');p.title='Project';
   const mk=(t,f)=>{const x=createItem(db,'Todo',p.id);x.title=t;Object.assign(x,f);return x};
@@ -50,17 +50,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  {const box=await page.locator('#tree').boundingBox();await page.mouse.click(box.x+150,box.y+box.height-15,{button:'right'})}
  assert.deepEqual(await page.locator('.planMenu [role=menuitem]').allTextContents().then(l=>l.filter(t=>/fold/i.test(t)).map(t=>t.replace(/⌥.*|Alt.*/,'').trim())),['Fold everything','Unfold everything']);
  await page.keyboard.press('Escape');
- // The When column: one date per row, from where it comes; red when overdue; parents show the first one.
- await page.evaluate(()=>{ocChosen=['status','when'];setOutlineWide(true)});
- const when=t=>page.evaluate(t=>{const it=db.items.find(i=>i.title===t);const c=document.querySelector(`#tree .row[data-id="${it.id}"] .ocCell[data-oc=when]`);return [c.textContent,c.classList.contains('ocWarn')]},t);
- assert.deepEqual(await when('Due passed'),[await page.evaluate(()=>'⚑ '+ocDay(whenShift(today(),-2))),true],'a passed Due date is what makes it late');assert.equal((await when('Late'))[1],true);
- assert.match((await when('Milestone'))[0],/^◆ Week of /);assert.match((await when('Target'))[0],/^◎ /);
- assert.match((await when('Finished'))[0],/^done /);assert.equal((await when('Undated'))[0],'—');
- const parent=await when('Project');assert.notEqual(parent[0],'—');
- // The parent's progress says how many are late.
- assert.match(await page.evaluate(()=>document.querySelector(`#tree .row[data-id="${db.items.find(i=>i.title==='Project').id}"] .ocCell[data-oc=status]`).textContent),/· 2 late/);
  // Ready to start says how many it hides.
- await page.evaluate(()=>{setOutlineWide(false);$('filterReady').checked=true;$('filterReady').dispatchEvent(new Event('change'))});
+ await page.evaluate(()=>{$('filterReady').checked=true;$('filterReady').dispatchEvent(new Event('change'))});
  assert.ok((await page.locator('#activeFilterChips').textContent()).includes('Ready to start · 1 waiting hidden'));
  assert.deepEqual(errors,[]);
  console.log('PASS Outline When grouping and column, fold or unfold everything, waiting hidden count, late count');

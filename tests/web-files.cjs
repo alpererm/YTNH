@@ -120,14 +120,14 @@ const root=path.resolve(__dirname,'..'),Core=require(path.join(root,'ytnh-core.j
    // A text file opens in a new tab.
    const [tab]=await Promise.all([context.waitForEvent('page'),openFileCard('Plain')]);
    await tab.waitForFunction(()=>document.body?.innerText.includes('Plain notes'));await tab.close();
-   // A spreadsheet: choose the folder once, give its path; the file is written there and its path copied.
+   // A spreadsheet: choose the folder once, give its path; the file is written there and its name copied.
    await openFileCard('Budget');
    await answer('Choose Folder…');await answer('Save','C:\\Users\\me\\Documents\\YTNH files');
-   await page.waitForFunction(()=>/Win\+R/.test($('toast').textContent));
+   await page.waitForFunction(()=>/File name “Budget\.xlsx” copied/.test($('toast').textContent));
    assert.deepEqual(await copiesFolder(),{'Budget.xlsx':'spreadsheet v1'});
-   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'C:\\Users\\me\\Documents\\YTNH files\\Budget.xlsx');
+   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'Budget.xlsx');
    // Opening it again reuses that copy: no second file.
-   await page.evaluate(()=>$('toast').textContent='');await openFileCard('Budget');await page.waitForFunction(()=>/Win\+R/.test($('toast').textContent));
+   await page.evaluate(()=>$('toast').textContent='');await openFileCard('Budget');await page.waitForFunction(()=>/Budget\.xlsx” copied/.test($('toast').textContent));
    assert.deepEqual(Object.keys(await copiesFolder()),['Budget.xlsx']);
    // The copy is edited; opening it again offers to take the changes into the library.
    await page.evaluate(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('YTNH files');const w=await (await d.getFileHandle('Budget.xlsx')).createWritable();await w.write('spreadsheet v2, edited');await w.close()});
@@ -150,10 +150,10 @@ const root=path.resolve(__dirname,'..'),Core=require(path.join(root,'ytnh-core.j
    const texts=await page.evaluate(async()=>{const f=await (await (await navigator.storage.getDirectory()).getFileHandle('Files copy.ytnh')).getFile();const p=await YTNHCore.openPackage(new Uint8Array(await f.arrayBuffer()));const r=[...p.objects.values()].map(b=>new TextDecoder().decode(b)).filter(t=>/^(spreadsheet|Plain)/.test(t)).sort();p.repo.close();return r});
    assert.deepEqual(texts,['Plain notes','spreadsheet v2, edited']);
   });
-  await test('a linked file copies its path to open it with Win+R',async()=>{
+  await test('a linked file copies its name (Copy path is in its right-click menu)',async()=>{
    await page.evaluate(()=>openEditorLink('file:///C:/Users/me/Report.docx'));
-   await page.waitForFunction(()=>/Win\+R/.test($('toast').textContent));
-   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'C:\\Users\\me\\Report.docx');
+   await page.waitForFunction(()=>/File name “Report\.docx” copied/.test($('toast').textContent));
+   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'Report.docx');
    assert.equal(await page.locator('#modalbg.open').count(),0);
   });
   await test('Forget removes a file library from the browser but not the file',async()=>{

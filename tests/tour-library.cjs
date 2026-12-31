@@ -8,7 +8,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  const browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{});
  const p=await browser.newPage({viewport:{width:1300,height:850}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.clock.setFixedTime(new Date(2026,10,22,10,30));// a Sunday
- await p.goto(pathToFileURL(path.resolve(__dirname,'../app.html')).href);
+ await p.addInitScript(()=>{try{localStorage.setItem('ytnh-outline-sections','off')}catch{}});/* the plain Outline, without its groups */await p.goto(pathToFileURL(path.resolve(__dirname,'../app.html')).href);
  assert.equal(await p.locator('#tree [data-welcome="tour"]').isVisible(),true,'welcome screen offers the Tour');
  assert.equal(await p.locator('#tourBtn').count(),1,'☰ menu has Open the Tour');
  await p.locator('#tree [data-welcome="tour"]').click();

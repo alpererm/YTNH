@@ -32,7 +32,7 @@ Work through the numbered chapters in the Outline on the left, from top to botto
 
 - **Select** an item with a click or the arrow keys.
 - **Open** it in the editor with a double-click or ${key('Shift+Enter')}.
-- **Come back** to the Outline with Esc or ${key('Mod+1')}.
+- **Come back** to the Outline with Esc or ${key('Alt+1')}.
 
 Shortcuts are written as **Mac / Windows**: ${key('Mod+O')} means ⌘O on a Mac and Ctrl+O on Windows. Keys such as Space, Enter, Esc, F2 and the arrow keys are the same on both. On a Mac, every command is also in the menu bar at the top of the screen.
 
@@ -105,8 +105,8 @@ This links to ${link(target)}. Type \`[[\` anywhere and suggestions appear as yo
 ## Look around
 
 - **Source** in the formatting menu shows the Markdown behind the page.
-- The **Headings** tab in the right panel (${key('Alt+2')}) lists this note's headings.
-- The **Files** tab beside it (${key('Alt+3')}) lists the pictures, attached files and linked files in a note, with notes of your own beside each. **Attach file** (the paperclip in Formatting) copies a file into the library so it travels with it.
+- The **Headings** tab in the right panel (${key('Mod+Alt+2')}) lists this note's headings.
+- The **Files** tab beside it (${key('Mod+Alt+3')}) lists the pictures, attached files and linked files in a note, with notes of your own beside each. **Attach file** (the paperclip in Formatting) copies a file into the library so it travels with it. To keep files in a folder instead, use **☰ → Attachment Folder…**.
 - **Focus Mode** (${key('Ctrl+Mod+F','F11')}, or F11 on both) hides everything except your writing. Esc brings it back.
 
 \`\`\`
@@ -151,7 +151,7 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
    todo('Fold the section “Links between items” in “3 · Write in the editor”','Open the chapter, hover over that heading and click the chevron to its left, or put the cursor under it and press '+key('Mod+.')+'. Click the chevron again to unfold it.',ch3);
 
    // 4 · Plan your time
-   const ch4=todo('4 · Plan your time','Items appear on the Calendar on their scheduled dates. Show the Calendar with '+key('Mod+3')+'.');
+   const ch4=todo('4 · Plan your time','Items appear on the Calendar on their scheduled dates. Show the Calendar with '+key('Alt+3')+'.');
    todo('Find this Task on today’s Calendar','Selecting an item highlights it on the Calendar. Click the date under its title to jump there.',ch4,{scheduledDates:[date]});
    todo('Drag my Calendar chip to another day',null,ch4,{scheduledDates:[addDays(date,1)]});
    todo('Move my due date','This Task is due in three days: the flag and day under its title show it, and turn amber the day before. On the Calendar it sits at the top of its day, with the same flag on the right. Drag it to another day to change the date, set it under **Due** in Properties, or type \`!\` and a day in a Task’s title, such as \`!friday\`. Right-click a day for a new Task due that day.',ch4,{dueDate:addDays(date,3)});
@@ -167,7 +167,7 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
 
    // 5 · Think long-term
    const month=date.slice(0,7),later=addDays(date,120).slice(0,7);
-   const ch5=todo('5 · Think long-term','Projects show work that spans months; Milestones mark a week. Open Projects with '+key('Mod+4')+'.');
+   const ch5=todo('5 · Think long-term','Projects show work that spans months; Milestones mark a week. Open Projects with '+key('Alt+4')+'.');
    const goal=todo('Finish the tour (a Project)','A Project is a Task with a start and end month, shown as a bar in Projects: choose **Plan as → Project** in the right panel. Items under it count towards it.',ch5,{target:{startMonth:month,endMonth:later}});
    todo('Try every chapter (a Milestone)','A Milestone is a Task planned for a week (**Plan as → Milestone**). It is a small diamond on the Project’s bar. Mark it done: the diamond fills and the Project’s count goes up.',goal,{milestone:{targetWeek:isoWeekKey(date)}});
    todo('Open Projects and find the bar for “Finish the tour”',null,ch5);

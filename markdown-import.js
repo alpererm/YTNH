@@ -127,7 +127,7 @@ const MarkdownImport=(()=>{
      }));
      for(const job of jobs){
        const image=await importImage(job.target);
-       if(image){database.imageAssets??={};database.imageAssets[image.hash]??={extension:image.extension,bytes:image.bytes,name:baseOf(job.target)};imaged++}else missingImages++;
+       if(image){AttachmentFolder.record('image',image,baseOf(job.target),database);imaged++}else missingImages++;
        text=text.replace(job.token,()=>image?'\n'+managedImageMarkdown(job.alt,image.hash,image.extension)+'\n':job.whole);
      }
      text=text.replace(/\n{3,}/g,'\n\n').replace(/^\n+/,'');
@@ -154,7 +154,7 @@ const MarkdownImport=(()=>{
    if(!pick.files.length){toast('No Markdown files were found in “'+pick.name+'”.');desktop?.('end_markdown_import');return}
    if(pick.files.length>300&&!await appConfirm('Import '+pick.files.length+' files?','This adds '+pick.files.length+' Notes under “Imported – '+pick.name+'”. You can undo the import.','Import'))return;
    const lib=storage.handle?.sqlite&&window.notesDesktop?.sqlite?.imageEditing?storage.handle.id:null;
-   const readImage=lib&&desktop?async path=>{const data=await desktop('read_markdown_import_image',{token:pick.token,path});if(!data)return null;try{return await window.notesDesktop.sqlite.importImage(lib,data,true)}catch{return null}}:pick.readImage||null;
+   const readImage=lib&&desktop?async path=>{const data=await desktop('read_markdown_import_image',{token:pick.token,path});if(!data)return null;try{return await AttachmentFolder.importImage(lib,data,true,path.split('/').pop())}catch{return null}}:pick.readImage||null;
    flushPendingInputs?.();checkpoint();const before=codeMapBefore(activeItems(db).map(x=>x.id));
    try{
      const r=await build(db,{name:pick.name,files:pick.files,images:pick.images,readImage});

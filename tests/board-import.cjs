@@ -1,5 +1,5 @@
 // Board view, steps 5 and 6: importing a Boards app file (.board.json) once, as a new Note with its cards
-// inside (fields, arrows, views, Milestone and Target kept); Mod+5 and the Quick Open commands for the Board.
+// inside (fields, arrows, views, Milestone and Target kept); Alt+5 and the Quick Open commands for the Board.
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
@@ -102,12 +102,12 @@ function boardFile(){
  // The ☰ Import submenu lists it after Markdown.
  assert.deepEqual(await ev(()=>{organizeAppMenu();return [...document.querySelectorAll('#appSubmenuImport button, #appSubmenuImport [id]')].map(b=>b.id||b.textContent).filter(Boolean).slice(0,2)}),['importMarkdownFolder','importBoardFile']);
 
- // Mod+5 shows the Board (like Mod+4 Targets); the button's tooltip says so.
+ // Alt+5 shows the Board (like Alt+4 Targets); the button's tooltip says so.
  const mod=process.platform==='darwin'?'Meta':'Control';
  await ev(()=>{setView('outline');calendarMode='weeks';showCalendar()});
- await page.keyboard.press(mod+'+5');
+ await page.keyboard.press('Alt+Digit5');
  await page.waitForFunction(()=>calendarMode==='board'&&!!document.querySelector('.bx-root'));
- assert.equal(await page.locator('#boardMode').getAttribute('aria-keyshortcuts'),process.platform==='darwin'?'Meta+5':'Control+5');
+ assert.equal(await page.locator('#boardMode').getAttribute('aria-keyshortcuts'),'Alt+5');
 
  // Quick Open commands.
  const titles=await ev(()=>{selected=db.items.find(i=>i.title==='Supplier quotes').id;return quickOpenCommands().map(c=>c.title)});

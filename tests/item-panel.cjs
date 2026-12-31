@@ -74,7 +74,7 @@ const MOD=process.platform==='darwin'?'Meta':'Control';
  assert.equal(await ev(()=>itemById(db,ids.c).title),'Still no notes');
  // Outline tab: the headings; one opens the item. Alt+1–3 choose the tabs here too.
  await page.locator('#tree .row[data-id="'+await ev(()=>ids.a)+'"] .title').click();
- await page.keyboard.press('Alt+Digit2');await settle();
+ await page.keyboard.press('ControlOrMeta+Alt+Digit2');await settle();
  assert.deepEqual(await tabs('#itemPanel .bpHeadingLink'),['Sizes','Prices']);
  await panel.locator('.bpHeadingLink').nth(1).click();await settle();
  assert.equal(await ev(()=>editorIsOpen()&&selected===ids.a),true);assert.equal(await panel.isVisible(),false);
@@ -85,11 +85,11 @@ const MOD=process.platform==='darwin'?'Meta':'Control';
  await page.click('#editorPlannerToggle');await settle();assert.equal(await ev(()=>dailyPlanner.visible&&editorIsOpen()),true);
  await page.click('#editorPlannerToggle');await settle();assert.equal(await ev(()=>dailyPlanner.visible),false);
  // Targets keeps the panel; clicking the preview text opens the item.
- await page.keyboard.press(MOD+'+4');await settle();assert.equal(await panel.isVisible(),true);
- await page.keyboard.press('Alt+Digit1');await settle();
+ await page.keyboard.press('Alt+Digit4');await settle();assert.equal(await panel.isVisible(),true);
+ await page.keyboard.press('ControlOrMeta+Alt+Digit1');await settle();
  await panel.locator('.bpNotesText [data-mdblock=p]').last().click();await settle();assert.equal(await ev(()=>editorIsOpen()),true);
  // Board: the planner button and the panel take turns there too.
- await ev(()=>{selected=ids.p;render()});await page.keyboard.press(MOD+'+5');
+ await ev(()=>{selected=ids.p;render()});await page.keyboard.press('Alt+Digit5');
  await page.waitForFunction(()=>document.querySelectorAll('#calendarBody .bx-root .card').length===3);
  await ev(()=>setBoardPanel(true));await settle();
  assert.deepEqual(await tabs('#bx-paneTabs [data-host-tab]'),['Properties','Headings','Files']);

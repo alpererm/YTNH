@@ -123,6 +123,12 @@ mod tests {
     }
 }
 
+/// A file kept in the user's attachment folder (its record has `file`, a path in that folder). It is
+/// not part of the library file, its backups or cleanup.
+pub fn outside(meta: &serde_json::Value) -> bool {
+    meta["file"].as_str().is_some_and(|f| !f.is_empty())
+}
+
 pub type Inventory = std::collections::BTreeMap<String, (String, u64)>;
 
 // A conservative scan also protects managed references inside literal Markdown.
@@ -163,6 +169,9 @@ pub fn collect_references(
             let ext = meta["extension"].as_str().ok_or("Missing image type")?;
             if !matches!(ext, "png" | "gif" | "jpg" | "svg" | "webp" | "heif") {
                 return Err("Invalid managed image type".into());
+            }
+            if outside(meta) {
+                continue;
             }
             out.insert(
                 hash.to_string(),
@@ -216,6 +225,9 @@ pub fn collect_attachments(text: &str, catalog: &serde_json::Value, out: &mut In
         let ext = meta["extension"].as_str().ok_or("Missing attachment type")?;
         if !valid_extension(ext) || ext != suffix {
             return Err("Attachment reference has an incorrect file extension".into());
+        }
+        if outside(meta) {
+            continue;
         }
         out.insert(hash.to_string(), (ext.into(), meta["bytes"].as_u64().ok_or("Missing attachment size")?));
     }

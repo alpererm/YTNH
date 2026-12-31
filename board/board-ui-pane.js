@@ -1869,9 +1869,9 @@
       const b = base(), rule = { frequency: f, interval: b.interval, startDate: b.startDate };
       if (f === 'weekly') rule.weekDays = r?.weekDays?.length ? r.weekDays : [new Date(b.startDate + 'T00:00:00Z').getUTCDay()];
       set(rule);
-    } }, [['', 'Does not repeat'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(([v, t]) => h('option', { value: v, selected: (r?.frequency || '') === v }, t)));
+    } }, [['', 'Does not repeat'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly']].map(([v, t]) => h('option', { value: v, selected: (r?.frequency || '') === v }, t)));
     if (!r) return h('div', { class: 'field' }, h('span', { class: 'name' }, 'Repeat'), freq);
-    const unit = { daily: 'days', weekdays: 'weekdays', weekly: 'weeks', monthly: 'months' }[r.frequency];
+    const unit = { daily: 'days', weekdays: 'weekdays', weekly: 'weeks', monthly: 'months', yearly: 'years' }[r.frequency];
     const every = h('input', { type: 'number', min: 1, step: 1, value: r.interval, style: { width: '4.5em' }, 'aria-label': 'Every how many ' + unit, onchange: e => set({ ...r, interval: Math.max(1, Math.floor(+e.target.value || 1)) }) });
     const start = dateField(r.startDate, { label: 'Repeat from' });
     start.addEventListener('change', () => { const d = M.parseDate(start.value); if (d) set({ ...r, startDate: d, ...(r.frequency === 'monthly' && r.monthlyMode !== 'relative' ? { dayOfMonth: new Date(d + 'T00:00:00Z').getUTCDate() } : {}) }); });

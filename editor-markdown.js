@@ -284,7 +284,20 @@ function protectTitleBodyBoundary(e){
  if(!block||!atBodyBlockStart(block,r))return false;
  if(block.dataset.mdblock==="code")return false;
  if(e.key!=="Backspace")return false;
- e.preventDefault();forceRichHistoryCheckpoint();
+ e.preventDefault();
+ // An empty line below a divider: the line goes and the divider stays. The cursor goes above the divider, or to the
+ // text below when there is nothing above; the only line there stays. Holding Backspace stops here first.
+ const divider=(block.dataset.mdblock||'p')==='p'&&!richBlockPlainText(block)&&!block.querySelector('img,.mdref,.inlineTodo,.attachmentRef')&&block.previousElementSibling?.dataset.mdblock==='hr'?block.previousElementSibling:null;
+ if(divider){
+   const above=divider.previousElementSibling,below=block.nextElementSibling;
+   if(e.repeat||!above&&!below)return true;
+   forceRichHistoryCheckpoint();block.remove();
+   if(above&&above.dataset.mdblock!=='hr'&&above.dataset.mdblock!=='image')placeCaretAtBlockEnd(above);
+   else if(below)placeCaretAtBodyStart(below.querySelector('td,th')||below);
+   else{divider.after(block);placeCaretAtStart(block)}
+   syncModelFromRich();rememberRichSelection();return true;
+ }
+ forceRichHistoryCheckpoint();
  if(isEditorList(block)&&editorListDepth(block)>0&&block.dataset.mdblock!=="check"){
    resetMovedListNumbers(block,'left');editorStructuralPlan(block,'left')?.();normalizeEditorLists();placeCaretAtBodyStart(block);
  }else if((block.dataset.mdblock||"p")!=="p"){
@@ -357,11 +370,22 @@ function placeCaretAtBlockEnd(block){
  if(text?.nodeType!==3){text=document.createTextNode('\u200b');caretAnchors.add(text);close.before(text)}
  const r=document.createRange(),s=getSelection();r.setStart(text,text.length);r.collapse(true);s.removeAllRanges();s.addRange(r);
 }
-// A divider holds no text: typing on it continues on a line below it.
+// A divider holds no text: typing or pasting on it continues on a line below it, where its cursor shows. A click on
+// the divider itself or just above it means the text above: the cursor goes to the end of that line. With no line
+// above, what you type or paste then starts one there.
+let dividerSide='after';
+function noteDividerSide(e){
+ if(e.type==='keydown'){if(e.key.startsWith('Arrow'))dividerSide='after';return}
+ dividerSide='after';const sel=getSelection(),block=sel?.rangeCount&&sel.isCollapsed?bodyBlock(sel.getRangeAt(0).startContainer):null;if(block?.dataset.mdblock!=='hr')return;
+ const rule=(block.querySelector('hr')||block).getBoundingClientRect();if(e.clientY>rule.bottom+3)return;
+ const prev=block.previousElementSibling;
+ if(prev&&!HOLDS_NO_LINE.includes(prev.dataset.mdblock)){placeCaretAtBlockEnd(prev);rememberRichSelection()}else dividerSide='before';
+}
 function leaveDivider(){
  const sel=getSelection();if(!sel?.rangeCount||!sel.isCollapsed)return false;
  const block=bodyBlock(sel.getRangeAt(0).startContainer);if(block?.dataset.mdblock!=='hr')return false;
- forceRichHistoryCheckpoint();const line=document.createElement('div');line.dataset.mdblock='p';line.innerHTML='<br>';block.after(line);
+ forceRichHistoryCheckpoint();const above=dividerSide==='before';dividerSide='after';
+ const line=document.createElement('div');line.dataset.mdblock='p';line.innerHTML='<br>';above?block.before(line):block.after(line);
  placeCaretAtBodyStart(line);rememberRichSelection();return true;
 }
 const HOLDS_NO_LINE=['table','code','image','hr'];
@@ -703,7 +727,7 @@ function updateEditorModel(content){
  const title=$("editorTitle").value,changed=title!==i.title||content!==i.content;
  if(!changed)return;
  const titleChanged=title!==i.title;const filesBefore=content!==i.content&&typeof recordAddedFiles==='function'?i.content:null;if(filesBefore!==null)recordAddedFiles(i,filesBefore,content);i.title=title;i.content=content;touch(db,i);if(filesBefore!==null)filesChanged();
- if(titleChanged)paintItemTitle(i);$("updated").textContent=new Date(i.updatedAt).toLocaleString('en-GB',{hourCycle:'h23'});
+ if(titleChanged)paintItemTitle(i);paintOutlineChecks(i);$("updated").textContent=new Date(i.updatedAt).toLocaleString('en-GB',{hourCycle:'h23'});
 }
 function syncModelFromSource({canonicalize=false}={}){
  const text=$("content").value;updateEditorModel(canonicalize?canonicalizeReferences(text):text);
@@ -1129,7 +1153,7 @@ function jumpLocation(id){
  const old=selected,opening=g.chain(p).slice(0,-1).some(n=>n.collapsed);selected=p.item.id;selectedLocation=locationAnchor=id;multiLocations.clear();multiSelected.clear();
  outlineRevealId=selected;for(const ancestor of g.chain(p).slice(0,-1)){if(ancestor.primary)ancestor.item.collapsed=false;else db.locations[ancestor.id].collapsed=false;filterDisclosure.set(ancestor.id,false)}
  const mode=currentGroupBy();for(const group of outlineGroups([p.item],mode))collapsedOutlineGroups.delete(mode+'|'+group.key);if(mode==='target')for(const a of g.chain(p))collapsedOutlineGroups.delete('target|target:'+a.id);
- if(opening)markDirty();render();if(editorIsOpen()||appearance.defaultView==='editor'){if(old!==selected||!editorIsOpen())edit(selected);else $('editCode').innerHTML=itemMarker(p.item);if(appearance.defaultView==='editor')$('layout').dataset.view='editor'}focusOutlineItem(selected);
+ openOutlineSectionOf(p.item);if(opening)markDirty();render();if(editorIsOpen()||appearance.defaultView==='editor'){if(old!==selected||!editorIsOpen())edit(selected);else $('editCode').innerHTML=itemMarker(p.item);if(appearance.defaultView==='editor')$('layout').dataset.view='editor'}focusOutlineItem(selected);
 }
 function chooseCloneParent(){
  const g=new OutlineLocations(db),source=g.selected(itemById(db,selected));if(!source)return;

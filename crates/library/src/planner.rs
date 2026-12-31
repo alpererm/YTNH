@@ -148,7 +148,7 @@ fn recurrence(v: &V) -> Result<()> {
     require(
         matches!(
             v["frequency"].as_str(),
-            Some("daily" | "weekdays" | "weekly" | "monthly")
+            Some("daily" | "weekdays" | "weekly" | "monthly" | "yearly")
         ) && bounded(&v["interval"], 1, 9_007_199_254_740_991)
             && date(&v["startDate"]),
         "recurrence",

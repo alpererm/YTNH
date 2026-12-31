@@ -21,15 +21,15 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  // Desktop-only library commands exist only with the desktop bridge; check that it creates each of them.
  const bridge=fs.readFileSync(path.resolve(__dirname,'../library-bridge.js'),'utf8');
  const desktopOnly=missing.filter(id=>id.startsWith('click:')&&bridge.includes("'"+id.slice(6)+"'"));
- assert.deepEqual(desktopOnly.sort(),['click:backupLocation','click:exportJson','click:exportMarkdown','click:forgetLibrary','click:recoverLibrary','click:restoreBackup']);
+ assert.deepEqual(desktopOnly.sort(),['click:attachmentFolder','click:backupLocation','click:exportJson','click:exportMarkdown','click:forgetLibrary','click:recoverLibrary','click:restoreBackup']);
  assert.deepEqual(missing.filter(id=>!desktopOnly.includes(id)),[],'every menu item has a target');
  const send=id=>p.evaluate(id=>window.dispatchEvent(new CustomEvent('ytnh-menu',{detail:id})),id);
  await send('key:Mod+N');await p.waitForTimeout(100);
  assert.equal(await p.evaluate(()=>db.items.length),2,'File → New Note');
  await p.keyboard.press('Escape');await p.evaluate(()=>{const s=db.items[0];selected=s.id;showCalendar();focusOutlineItem(s.id)});
- await send('key:Mod+4');await p.waitForTimeout(100);
+ await send('key:Alt+4');await p.waitForTimeout(100);
  assert.equal(await p.evaluate(()=>calendarMode),'years','View → Targets');
- await send('key:Mod+3');await p.waitForTimeout(100);
+ await send('key:Alt+3');await p.waitForTimeout(100);
  assert.equal(await p.evaluate(()=>calendarMode),'weeks','View → Calendar');
  const planner=await p.evaluate(()=>$('dailyPlanner').hidden);await send('key:Mod+Shift+D');await p.waitForTimeout(100);
  assert.equal(await p.evaluate(()=>$('dailyPlanner').hidden),!planner,'View → Daily Planner');
