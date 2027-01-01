@@ -20,6 +20,7 @@
 
   // ---- JSON as the Rust side sees it -------------------------------------------------------------------------
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const NEWER = 'This library was saved by a newer YTNH. Update YTNH on this computer, then open it again.';
   const fail = message => { throw new Error(message); };
   const obj = v => isObj(v) ? v : fail('Expected an object');
   const arr = v => Array.isArray(v) ? v : fail('Expected an array');
@@ -39,10 +40,17 @@
     return x.length - y.length;
   }
   const sortedKeys = o => Object.keys(o).filter(k => o[k] !== undefined).sort(keyOrder);
+  // Numbers exactly as serde_json prints them after reading: whole numbers that fit in 64 bits as digits, everything
+  // else as the shortest decimal, with an exponent below 1e-5 and from 1e16. The checksum depends on it.
+  function number(v) {
+    if (!Number.isFinite(v)) return 'null';
+    if (Number.isInteger(v) && v > -9223372036854775808 && v < 18446744073709551616) return JSON.stringify(v);
+    const text = v.toExponential(), exponent = Number(text.slice(text.indexOf('e') + 1));
+    return exponent < -5 || exponent >= 16 ? text : JSON.stringify(v);
+  }
   function canonical(v) {
     if (v === null || typeof v !== 'object') {
-      if (typeof v === 'number' && !Number.isFinite(v)) return 'null';
-      return JSON.stringify(v);
+      return typeof v === 'number' ? number(v) : JSON.stringify(v);
     }
     if (Array.isArray(v)) return '[' + v.map(x => x === undefined ? 'null' : canonical(x)).join(',') + ']';
     return '{' + sortedKeys(v).map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
@@ -219,7 +227,8 @@
       const db = new SQL.Database(bytes);
       const repo = new Repository(db);
       const version = repo.value('PRAGMA user_version');
-      if (repo.value('PRAGMA application_id') !== APP_ID || !(version >= 1 && version <= 3)) { db.close(); fail('Unsupported library format'); }
+      const repo_newer = repo.value('PRAGMA application_id') === APP_ID && version > 3;
+      if (repo.value('PRAGMA application_id') !== APP_ID || !(version >= 1 && version <= 3)) { db.close(); fail(repo_newer ? NEWER : 'Unsupported library format'); }
       return repo;
     }
     close() { this.db.close(); }
@@ -243,6 +252,28 @@
       const generation = this.value('SELECT generation FROM commits WHERE id=?', [base]);
       if (generation === undefined) return null;
       return this.rows("SELECT DISTINCT c.id FROM changes c JOIN commits m ON m.id=c.commit_id WHERE c.entity='item' AND c.deleted=0 AND m.generation>? ORDER BY c.id", [generation]).map(r => r[0]);
+    }
+    // Keeps the library from growing with every save. Autosaves since `base` (the revision last written to the file)
+    // were never in any file: they become one revision. Of older change records only the newest per item is needed
+    // to answer itemsChangedSince for any revision. Every revision a file has held stays, with its number, because
+    // other computers compare theirs with it.
+    mergeHistory(base) {
+      const { head } = this.identity(); if (!head) return;
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        const from = base ? this.value('SELECT generation FROM commits WHERE id=?', [base]) : undefined, to = this.value('SELECT generation FROM commits WHERE id=?', [head]);
+        if (from !== undefined && to - from > 1) {
+          this.run('INSERT OR IGNORE INTO changes SELECT ?,entity,id,deleted FROM (SELECT c.entity,c.id,c.deleted,MAX(m.generation) FROM changes c JOIN commits m ON m.id=c.commit_id WHERE m.generation>? GROUP BY c.entity,c.id)', [head, from]);
+          this.run('DELETE FROM changes WHERE commit_id IN (SELECT id FROM commits WHERE generation>? AND generation<?)', [from, to]);
+          this.run('UPDATE applied_imports SET commit_id=? WHERE commit_id IN (SELECT id FROM commits WHERE generation>? AND generation<?)', [head, from, to]);
+          this.run('UPDATE commits SET parent=? WHERE id=?', [base, head]);
+          this.run('DELETE FROM commits WHERE generation>? AND generation<?', [from, to]);
+          this.run('UPDATE commits SET generation=? WHERE id=?', [from + 1, head]);
+        }
+        this.run('DELETE FROM changes WHERE rowid NOT IN (SELECT r FROM (SELECT c.rowid AS r,MAX(m.generation) FROM changes c JOIN commits m ON m.id=c.commit_id GROUP BY c.entity,c.id,c.deleted))');
+        this.db.exec('COMMIT');
+      } catch (error) { try { this.db.exec('ROLLBACK'); } catch {} throw error; }
+      if (this.value('PRAGMA freelist_count') > 4) this.db.exec('VACUUM');
     }
     revisionInfo() {
       const { id, head } = this.identity(); if (!head) fail('Empty library');
@@ -562,9 +593,9 @@
   // preflight_zip and verify's entry rules: one volume, no comment, only the expected stored files.
   function readZip(bytes, limits = LIMITS) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), length = bytes.length;
-    if (length < 22) fail('Truncated portable file');
+    if (length < 22) fail('This file is not a complete YTNH library. It may still be syncing or was cut off while copying. Wait for syncing to finish, or open a backup.');
     const e = length - 22;
-    if (view.getUint32(e, true) !== 0x06054b50 || view.getUint16(e + 4, true) || view.getUint16(e + 6, true) || view.getUint16(e + 20, true) || view.getUint16(e + 8, true) !== view.getUint16(e + 10, true)) fail('Unsupported portable ZIP footer');
+    if (view.getUint32(e, true) !== 0x06054b50 || view.getUint16(e + 4, true) || view.getUint16(e + 6, true) || view.getUint16(e + 20, true) || view.getUint16(e + 8, true) !== view.getUint16(e + 10, true)) fail('This file is not a complete YTNH library. It may still be syncing or was cut off while copying. Wait for syncing to finish, or open a backup.');
     let count = view.getUint16(e + 10, true), size = view.getUint32(e + 12, true), offset = view.getUint32(e + 16, true);
     if (count === 0xffff || size === 0xffffffff || offset === 0xffffffff) {
       if (length < 98) fail('Truncated ZIP64 footer');
@@ -627,6 +658,7 @@
     const raw = files.get('manifest.json');
     if (!raw || raw.length > MANIFEST_LIMIT) fail('Missing or oversized manifest');
     let manifest; try { manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)); } catch { fail('Unreadable manifest'); }
+    if (isObj(manifest) && manifest.format === FORMAT && (manifest.version > VERSION || manifest.database_schema > 3)) fail(NEWER);
     const allowedKeys = ['format', 'version', 'state', 'database', 'database_schema', 'objects'];
     if (!isObj(manifest) || Object.keys(manifest).some(k => !allowedKeys.includes(k)) || !isObj(manifest.database) || !isObj(manifest.objects) || Object.keys(manifest.database).some(k => !['sha256', 'bytes'].includes(k))) fail('Unsupported portable format or incomplete inventory');
     if (manifest.format !== FORMAT || manifest.version !== VERSION || !validHash(manifest.database.sha256) || files.size !== Object.keys(manifest.objects).length + 2) fail('Unsupported portable format or incomplete inventory');

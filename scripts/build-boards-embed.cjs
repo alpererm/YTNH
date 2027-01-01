@@ -64,7 +64,9 @@ function fixSelectors(block, nested) {
   }
   return '{' + out + '}';
 }
-const css = scopeCss(B('board.css'));
+// Text sizes follow YTNH's Interface size (--ui-scale, set in settings.js); --fs-… already do (board-layout.js).
+const css = scopeCss(B('board.css')).replace(/font-size:\s*([\d.]+)px/g, 'font-size: calc($1px * var(--ui-scale, 1))')
+  .replace(/(\bfont:[^;{}]*?)([\d.]+)px/g, '$1calc($2px * var(--ui-scale, 1))');
 
 // ---- the function ----
 const code = [...INSIDE, ...ui].map(f => '// ==== board/' + f + ' ====\n' + B(f).replace(/^'use strict';\n/, '')).join('\n');

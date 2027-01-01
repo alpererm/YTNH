@@ -30,7 +30,7 @@
 :root body #calendarBody :is(.weekheader,.weekrow){column-gap:0}
 :root body #calendarBody .weekrow{border-top:1px solid var(--workspace-grid);background:transparent;box-shadow:none}
 :root body #calendarBody :is(.weekheader,.yearsMonths){background:var(--bg);box-shadow:0 1px 0 var(--workspace-grid)}
-:root body #calendarBody .weekrow>.day{background:transparent;border-color:transparent;border-left-color:var(--workspace-grid);border-radius:0;outline:none;box-shadow:none}
+:root body #calendarBody .weekrow>.day{background:transparent;border-color:transparent;border-radius:0;outline:none;box-shadow:none}
 /* Selected day: a thin accent outline drawn inside the cell (no layout shift); today keeps its tint and badge. */
 :root body #calendarBody .day.calendar-anchor{background:transparent;border-top-color:transparent;box-shadow:inset 0 0 0 1.5px var(--accent);border-radius:4px}
 :root body #calendarBody .weeknum{background:transparent;color:var(--muted)}
@@ -43,12 +43,10 @@
 /* Stage 3: quiet target lanes with the existing status and overdue indicators. */
 :root body #calendarBody .targetYear{background:transparent;border-color:var(--workspace-grid)}
 :root body #calendarBody .targetLanes{background:repeating-linear-gradient(to right,transparent 0,transparent calc(100% / 12 - 1px),var(--workspace-grid) calc(100% / 12 - 1px),var(--workspace-grid) calc(100% / 12))}
-:root body #calendarBody .targetBar{background:var(--workspace-entry);border-top-color:var(--workspace-grid);border-right-color:var(--workspace-grid);border-bottom-color:var(--workspace-grid);border-radius:3px}
-:root body #calendarBody .targetBar:hover{background:var(--workspace-hover);outline:none}
-:root body #calendarBody .targetBar[data-selected="true"]{background:var(--soft)}
-:root body #calendarBody .targetBar:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
-:root body #calendarBody .milestoneCount{background:transparent}
+:root body #calendarBody .targetBar{border-top-color:var(--workspace-grid);border-right-color:var(--workspace-grid);border-bottom-color:var(--workspace-grid);border-radius:3px}
+:root body #calendarBody .targetBar:hover{outline:none}
 
+:root body #calendarBody .targetBar:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 
 /* Continuous workspace and focus-aware selection. */
 :root body #layout>.panel.mainpanel,:root body #layout>.panel.treepanel{background:var(--bg);border-color:transparent;box-shadow:none;outline:none}
@@ -65,30 +63,24 @@
 :root body #calendarControls button:hover,:root body #editor .editmeta>button:hover,:root body #editor #formatMenu>summary:hover{background:var(--workspace-hover)}
 :root body #calendarBody .weekrow>.day .daynum{font-weight:400;color:var(--muted)}
 :root body #calendarBody .weekrow>.day .daynum span{font:inherit;color:inherit;background:transparent;padding:0;margin:0}
-:root body #calendarBody .weekrow>.day.today .daynum{font-weight:700;color:var(--accent)}
+
 :root body #calendarBody .milestoneChip[aria-pressed="true"]{outline:none;color:var(--accent)}
 :root body #calendarBody .milestoneChip.milestone-overdue{color:var(--danger)}
-:root body #editorSidebar .detailsGrid{gap:2px;margin:3px 0 7px}
-:root body #editorSidebar .detailsGrid>div{display:grid;grid-template-columns:minmax(65px,.8fr) minmax(0,1.2fr);gap:6px;padding:3px 0;border:0;border-radius:0;background:transparent}
-:root body #editorSidebar .detailsGrid strong{font-size:11px;font-weight:500}
-:root body #editorSidebar .detailsSection,:root body #editorSidebar .referenceCopies{margin-top:7px;margin-bottom:5px}
+
 :root body #sidebar-details :is(.detailChip,input,button){border:0;background:transparent;box-shadow:none}
-:root body #sidebar-details .detailChip{padding:1px 0}
+
 :root body #sidebar-details input,:root body #sidebar-details button{padding:3px 2px}
 :root body #sidebar-details button:hover{background:var(--workspace-hover)}
 
 :root body #calendarControls button:focus-visible,:root body #editor .editmeta>button:focus-visible,:root body #editor #formatMenu>summary:focus-visible{background:var(--soft);color:var(--ink)}
 
-
 /* Quieter forms and a consistent accent vocabulary. */
 :root body input[type="checkbox"]{accent-color:var(--accent)}
 :root body #sidebar-properties :is(input,select){background:transparent;border-color:var(--workspace-grid)}
 :root body #sidebar-properties :is(input,select):focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:1px}
-:root body #editorSidebar .editorOptions{gap:8px}
-:root body #editorSidebar .targetToggle{margin:3px 0;font-weight:500}
-:root body #editor #editCode{background:transparent}
-:root body #editorSidebar #backlinksBox{background:transparent;border:0;border-top:1px solid var(--workspace-grid);border-radius:0;padding:7px 0 0}
-:root body #calendarBody .weekrow>.day .daynum{font-size:10px}
+
+:root body #editorSidebar #backlinksBox{background:transparent;border:0;border-radius:0;padding:7px 0 0}
+:root body #calendarBody .weekrow>.day .daynum{font-size:calc(10px*var(--ui-scale,1))}
 :root body #tree .outlineMetadata,:root body #tree .outlineMetadata .tags{font-size:11px}
 :root body #filtersContent legend{font-weight:500;text-transform:none;letter-spacing:normal;margin-bottom:4px}
 :root body #filtersContent :is(.filterStatuses,.filterRecurrenceSection){border-top:0;margin-top:9px;padding-top:0}
@@ -111,10 +103,10 @@
 :root body #groupBySelect,
 :root body #search,
 :root body #jumpDate{background:transparent;box-shadow:none}
-:root body #search:focus{background:var(--soft);border-color:var(--accent)}
+:root body #search:focus{border-color:var(--accent)}
 :root body .treepanel #statusFilterBox{border-bottom:0}
 :root body #mainPaneHead{padding:4.8px 12px;border-bottom:0}
-:root body #editor{padding-top:4.8px;padding-bottom:4.8px;gap:4.8px}
+:root body #editor{padding-bottom:4.8px;gap:4.8px}
 :root body #editor .editmeta{border-bottom:0;padding-bottom:4.8px}
 :root body #calendarBody{padding-bottom:4.8px}
 :root body #calendarBody :is(.chip,.targetBar,.milestoneChip){font-size:var(--interface-size,14px)}
@@ -134,11 +126,11 @@
 :root body .outlineIconActions{display:flex;align-items:center;gap:12px;flex:none}
 :root body .outlineSearchButton,
 :root body #filtersToggle,
-:root body :is(#outlineGroupButton){display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:7px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--muted);box-shadow:none}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton) svg{width:16px;height:16px;flex:none}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton):hover{background:var(--outline-hover)}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
-:root body :is(.outlineSearchButton,#filtersToggle,#outlineGroupButton)[data-active="true"]{background:var(--soft);color:var(--ink)}
+:root body :is(#outlineTasksButton,#outlineGroupButton){display:flex;align-items:center;justify-content:center;width:30px;height:30px;padding:7px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--muted);box-shadow:none}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineTasksButton,#outlineGroupButton) svg{width:16px;height:16px;flex:none}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineTasksButton,#outlineGroupButton):hover{background:var(--outline-hover)}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineTasksButton,#outlineGroupButton):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+:root body :is(.outlineSearchButton,#filtersToggle,#outlineTasksButton,#outlineGroupButton)[data-active="true"]{background:var(--soft);color:var(--ink)}
 :root body #search{flex:none;width:0;max-width:100%;min-width:0;padding-inline:0;border-width:0;opacity:0;visibility:hidden;transition:width 180ms ease,opacity 180ms ease,padding 180ms ease}
 :root body .search-expanded #search{width:100%;padding-inline:9px;border-width:1px;opacity:1;visibility:visible}
 :root body .search-expanded .outlineSearchButton{display:none}
@@ -194,18 +186,16 @@ body[data-theme="light"] #editorSidebar .documentHeading button.current{color:va
 :root body #editor #editCode{align-self:center;margin-top:0}
 :root body #search,:root body #search:focus,:root body #outlineSearchButton:is(:hover,:active,:focus-visible),:root body #outlineSearchButton{background:transparent;box-shadow:none}
 :root body #calendarBody .weekview.hide-weekends{min-width:484px}
-:root body #calendarBody .weekrow{border-top-color:var(--week-divider)}
-:root body #calendarBody .weekrow>.day{border-left-color:var(--weekday-divider)}
-:root body #calendarBody .cal-code{display:flex;align-items:baseline;gap:4px;min-width:0}
-:root body #calendarBody .calendarItemCode{flex:0 1 auto;max-width:55%;overflow:hidden;text-overflow:ellipsis}
+
+:root body #calendarBody .cal-code{display:flex;min-width:0}
+
 :root body #calendarBody .calendarItemTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-family:var(--app-font,system-ui);font-weight:400}
-:root body #tree .code,:root body #calendarBody .calendarItemCode{font-weight:550}
-:root body #tree .note-code,:root body .cal-code[data-cal-type="Note"] .calendarItemCode{color:color-mix(in srgb,var(--note-code) 86%,var(--muted))!important}
-:root body #tree .todo-code,:root body .cal-code[data-cal-type="Todo"] .calendarItemCode{color:color-mix(in srgb,var(--todo-code) 86%,var(--muted))!important}
+:root body #tree .code{font-weight:550}
+
 :root body #calendarBody .targetBar{display:flex;align-items:center;gap:4px;padding-inline:4px;background:color-mix(in srgb,var(--accent) 14%,var(--bg));color:var(--ink)}
 :root body #calendarBody .targetBar:hover{background:color-mix(in srgb,var(--accent) 21%,var(--bg))}
 :root body #calendarBody .targetBar[data-selected="true"]{background:color-mix(in srgb,var(--accent) 25%,var(--bg))}
-.targetBar>span:first-child{flex:1;min-width:0}.targetBar .milestoneCount{flex:none}
+.targetBar>span:first-child{flex:1;min-width:0}
 :root body #calendarBody .targetBar.continues-in{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}
 :root body #calendarBody .targetBar.continues-out{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
 /* Anchor the header marker to the pane and both dividers to the layout row. */
@@ -228,13 +218,13 @@ body[data-theme="light"] #editorSidebar .documentHeading button.current{color:va
 }
 :root body #layout #editor:has(.sidebar-hidden) .editmeta{width:min(100%,calc((100% + var(--writing-width,100%)) / 2))}
 :root body #editorSidebar .sidebarTabs{
- justify-content:flex-start;align-items:center;gap:4px;margin-inline:var(--editor-gutter);
+ justify-content:flex-start;align-items:center;gap:4px;
  height:calc(var(--toolbar-height) - var(--divider-inset) + 1px);padding:0;border-bottom:0;
 }
-:root body #editorSidebar .sidebarPanel{padding:4px var(--editor-gutter) 10px}
+
 @container editorPane (max-width:650px){
  #editorWorkspace{--sidebar-drawer:1}
- :root body #editorWorkspace:not(.sidebar-hidden)::after{display:none}
+
  :root body #layout #editorSidebar{width:min(var(--sidebar-width),40%);inset-inline-end:12px;z-index:14}
  :root body #layout #editor:has(#editorWorkspace:not(.sidebar-hidden)) .editmeta{width:calc(100% - min(var(--sidebar-width),calc(40cqi + 10px)) - var(--editor-gutter))}
 }
@@ -242,7 +232,7 @@ body[data-theme="light"] #editorSidebar .documentHeading button.current{color:va
  :root body #editor:has(#editorWorkspace:not(.sidebar-hidden)) .editmeta{grid-auto-flow:row;grid-template-columns:auto repeat(4,minmax(0,1fr));grid-template-rows:auto auto;justify-items:start}
  :root body #editor:has(#editorWorkspace:not(.sidebar-hidden)) .editmeta #editorTitle{grid-column:1 / -1;grid-row:2;margin:0}
 }
-:root body #editorSidebar .editorOptions{gap:11px}
+
 :root body #editorSidebar #backlinksBox{border-top:0;padding-top:0}
 
 /* Codes share a size and palette across Outline rows and calendar entries. */
@@ -251,9 +241,9 @@ body{
  --outline-note-ink:color-mix(in srgb,var(--note-code) 86%,var(--muted));
  --outline-todo-ink:color-mix(in srgb,var(--todo-code) 86%,var(--muted));
 }
-:root body #tree .row .code,:root body #calendarBody .calendarItemCode,:root body #calendarBody .milestoneCode{font-size:var(--item-code-size)}
-:root body #tree .note-code,:root body .cal-code[data-cal-type="Note"] .calendarItemCode{color:var(--outline-note-ink)!important}
-:root body #tree .todo-code,:root body .cal-code[data-cal-type="Todo"] .calendarItemCode,:root body #calendarBody .milestoneCode{color:var(--outline-todo-ink)!important}
+:root body #tree .row .code{font-size:var(--item-code-size)}
+:root body #tree .note-code{color:var(--outline-note-ink)!important}
+:root body #tree .todo-code{color:var(--outline-todo-ink)!important}
 .selectPopover{position:fixed;z-index:1100;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px;background:var(--panel);color:var(--ink)}
 .selectPopover button{display:block;width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:5px 8px;border-radius:3px}
 .selectPopover button:is(:hover,:focus-visible,[aria-selected="true"]){background:var(--soft);color:var(--ink)}
@@ -269,7 +259,7 @@ body #appMenu .menuStatus{padding:5px 8px 2px}
 .libraryDialog{max-width:min(440px,90vw);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:18px}.libraryDialog p{white-space:pre-line;overflow-wrap:anywhere}.libraryDialog .modalactions{margin-top:12px}.libraryDialog::backdrop{background:#1116}#mainPaneHead{position:relative}
 :root body #tree .row.paneMarker::before,
 :root body #layout .mainpanel::before{
- content:"";display:block;position:absolute;pointer-events:none;left:0;top:50%;transform:translateY(-50%);
+ content:"";display:block;position:absolute;pointer-events:none;left:0;transform:translateY(-50%);
  width:3px;height:22px;max-height:100%;border:0;border-radius:0;background:var(--accent);opacity:0
 }
 :root body #layout .mainpanel::before{left:1px;top:calc(var(--toolbar-height) / 2);z-index:3}
@@ -338,7 +328,7 @@ body #appMenu .menuStatus{padding:5px 8px 2px}
 .dayFirstField:has(>input.hidden){display:none}
 .dayFirstField .dayFirstText{box-sizing:border-box;width:100%;min-width:0;padding-inline-end:24px!important}
 .dayFirstField>input[type=date]{position:absolute;inset:0;width:100%!important;height:100%;opacity:0;clip-path:inset(0 0 0 calc(100% - 24px));z-index:1;cursor:pointer}
-.dayPickerGlyph{width:15px;height:15px;position:absolute;right:4px;color:var(--ink);pointer-events:none}
+.dayPickerGlyph{width:15px;height:15px;position:absolute;color:var(--ink);pointer-events:none}
 .dayPickerGlyph svg{display:block;width:100%;height:100%}
 
 #pinnedOutline{flex:0 1 auto;max-height:30%;overflow:auto;min-height:0;border-bottom:1px solid var(--workspace-grid)}
@@ -372,8 +362,8 @@ button.outlineChevron svg{width:13px;height:13px;display:block}
 #jumpDateResolved{display:block;min-height:1.4em;margin-top:5px;font-size:.9em;color:var(--muted)}
 
 .outlineNavigation{display:inline-flex;flex:0 0 auto;align-self:flex-start;gap:0;margin-left:auto}
-:root body .outlineNavigation button{display:inline-flex;align-items:center;justify-content:center;width:24px;min-width:24px;height:24px;padding:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);cursor:pointer}
-:root body .outlineNavigation button:hover{background:transparent;box-shadow:none;color:var(--ink)}
+:root body .outlineNavigation button{display:inline-flex;align-items:center;justify-content:center;padding:0;margin:0;border-radius:0;cursor:pointer}
+:root body .outlineNavigation button:hover{background:transparent;box-shadow:none;}
 .outlineNavigation svg{width:13px;height:13px}
 .outlineNavigation button:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
 .navigationFlash{animation:navigationFlash 2s ease-out}
@@ -383,9 +373,7 @@ button.outlineChevron svg{width:13px;height:13px;display:block}
 #editorSidebar #repeatInterval{max-width:90px}
 
 /* Application menu and reference dialogs. */
-#appMenu .menuGroup{border-bottom:1px solid var(--line);padding:3px 0}
-#appMenu .menuGroup>summary{cursor:pointer;padding:7px 9px;font-weight:600;list-style:revert}
-#appMenu .menuGroup>.appMenuSection{padding-left:12px}
+
 .helpContent{gap:0;padding:0 8px 0 0}
 .helpContent details{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
 .helpContent summary{padding:13px 4px;font-weight:600}
@@ -437,8 +425,8 @@ button.hiddenDayItems:hover,button.hiddenDayItems:focus-visible{color:var(--ink)
 :root body #editorWorkspace{justify-content:flex-start}
 :root body #editorWorkspace .editorDocument{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1;max-width:none;margin-inline:auto}
 :root body #editor.limit-editor-width .editorDocument{max-width:900px}
-:root body #layout #editor .editorDocument .editmeta{width:100%;max-width:none;align-self:stretch;padding-inline:16px;box-sizing:border-box;grid-template-columns:minmax(0,1fr) repeat(4,auto)}
-:root body #layout #editor .editorDocument .editmeta #editorTitle{grid-column:1;grid-row:1 / span 2}
+:root body #layout #editor .editorDocument .editmeta{max-width:none;align-self:stretch;padding-inline:16px;box-sizing:border-box;}
+
 :root body #editor .editorDocument #editCode{position:absolute;inset-inline-start:-12px;top:0;height:var(--toolbar-height);margin-top:0;display:flex;align-items:center}
 :root body #editorWorkspace .editorDocument .writingArea{flex:1;min-height:0;width:100%;max-width:none;border:0;outline:0;box-shadow:none;background:transparent}
 :root body #editor .writingArea :is(#richEditor,#content){outline:none;box-shadow:none}
@@ -450,7 +438,6 @@ button.hiddenDayItems:hover,button.hiddenDayItems:focus-visible{color:var(--ink)
 #fontPickerResults button{background:transparent;border:0;text-align:left;color:var(--ink);padding:5px 8px}
 #fontPickerResults button:hover,#fontPickerResults button:focus-visible{background:var(--soft)}
 
-
 @container editorPane (max-width:650px){
  :root body #editorWorkspace:not(.sidebar-hidden)::after{display:block;flex:0 0 min(240px,40%)}
 }
@@ -461,9 +448,8 @@ button.hiddenDayItems:hover,button.hiddenDayItems:focus-visible{color:var(--ink)
 
 /* The editor identity row belongs to the document, not the window edge. */
 :root body #layout #editor .editorDocument .editmeta{
- --title-first-line:calc(var(--editor-size,14px) * 1.3 * 1.4 + 6px);
  width:100%!important;
- grid-template-columns:24px minmax(0,1fr) repeat(4,auto);grid-template-rows:var(--toolbar-height) auto;row-gap:16px;
+ grid-template-columns:24px minmax(0,1fr) repeat(4,auto);row-gap:16px;
 }
 :root body #layout #editor .editorDocument .editmeta #documentFindButton{grid-column:3;grid-row:1}
 :root body #layout #editor .editorDocument .editmeta #formatMenu{grid-column:4;grid-row:1}

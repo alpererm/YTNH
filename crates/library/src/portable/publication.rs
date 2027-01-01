@@ -12,12 +12,58 @@ struct Publication {
     fingerprint: FileDigest,
     revision: String,
 }
+/// Removes what earlier saves of this computer left beside the library when YTNH was stopped halfway. The prefix
+/// holds an id of this computer's store, so another computer's save in a synced folder is never touched.
+fn sweep_stopped_saves(folder: &Path, prefix: &str) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_name().to_str().is_some_and(|n| n.starts_with(prefix)) && entry.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+/// A copy of the library file beside it, named "Library (label).ytnh". Returns its name.
+fn keep_copy(master: &Path, label: &str, expected: &FileDigest, limit: u64) -> Result<String> {
+    if label.is_empty() || label.len() > 60 || !label.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-')) {
+        return Err("Invalid copy name".into());
+    }
+    let stem = master.file_stem().and_then(|s| s.to_str()).ok_or("Invalid library file name")?;
+    for n in 1..100 {
+        let name = if n == 1 { format!("{stem} ({label}).ytnh") } else { format!("{stem} ({label}, {n}).ytnh") };
+        let target = master.with_file_name(&name);
+        let mut out = match fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("A copy of the other computer’s file could not be made beside it: {e}").into()),
+        };
+        let copied = fs::File::open(master).and_then(|mut source| std::io::copy(&mut source, &mut out)).and_then(|_| out.sync_all());
+        drop(out);
+        if copied.is_err() || fingerprint(&target, limit).map(|f| f != *expected).unwrap_or(true) {
+            let _ = fs::remove_file(&target); // made just now, by this call
+            return Err("The library file changed while it was being copied; try again".into());
+        }
+        return Ok(name);
+    }
+    Err("Too many copies beside the library file".into())
+}
 impl WorkingStore {
+    fn saving_prefix(&self) -> Result<String> {
+        let path = self.root.join("saver-id");
+        let id = match fs::read_to_string(&path).ok().and_then(|s| Uuid::parse_str(s.trim()).ok()) {
+            Some(id) => id,
+            None => {
+                let id = Uuid::new_v4();
+                fs::write(&path, id.to_string())?;
+                id
+            }
+        };
+        Ok(format!(".ytnh-saving-{}-", id.simple()))
+    }
     /// "Keep both", step 1: reads the library file another computer changed after this copy was
     /// opened. Its image and archive objects are copied into this working copy (content-addressed,
     /// so no existing file changes); the items it changed since the shared revision are listed
-    /// (null when the histories are unrelated). Nothing else changes.
-    pub fn read_conflict(&self, library: &str) -> Result<V> {
+    /// (null when the histories are unrelated). With `copy_label` (such as "other computer 2027-01-04 1030") the
+    /// file is first copied beside itself under that label, so replacing it later loses nothing. Nothing else changes.
+    pub fn read_conflict(&self, library: &str, copy_label: Option<&str>) -> Result<V> {
         self.reconcile_publication(library)?;
         let working = self.recover(library)?.ok_or("Unknown portable library")?;
         let verified = verify(&working.session.master, &self.root.join("staging"), self.limits)?;
@@ -27,6 +73,7 @@ impl WorkingStore {
         if verified.fingerprint == working.session.base_fingerprint {
             return Err("The library file has not changed; save again".into());
         }
+        let kept = copy_label.map(|label| keep_copy(&working.session.master, label, &verified.fingerprint, self.limits.bytes)).transpose()?;
         let repo = Repository::open(&verified.database())?;
         let changed = repo.items_changed_since(&working.session.base_revision)?;
         let objects = working.objects();
@@ -41,7 +88,7 @@ impl WorkingStore {
             }
         }
         sync_dir(&objects)?;
-        Ok(serde_json::json!({"model": repo.load()?, "changed": changed, "fingerprint": verified.fingerprint}))
+        Ok(serde_json::json!({"model": repo.load()?, "changed": changed, "fingerprint": verified.fingerprint, "kept": kept}))
     }
     /// "Keep both", step 2, after the other file's changes are saved in this copy: the next save
     /// replaces that file. Refused if it changed again since it was read.
@@ -277,7 +324,9 @@ impl WorkingStore {
         sync_dir(&self.root.join("sessions"))?;
         checkpoint("pending")?;
         let parent = destination.parent().ok_or("The library file's folder is missing")?;
-        let mut staged = NamedTempFile::new_in(parent)?;
+        let prefix = self.saving_prefix()?;
+        sweep_stopped_saves(parent, &prefix);
+        let mut staged = tempfile::Builder::new().prefix(&prefix).tempfile_in(parent)?;
         if copy_hash(
             &mut regular(&package)?,
             staged.as_file_mut(),

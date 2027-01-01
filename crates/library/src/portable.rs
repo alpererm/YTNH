@@ -280,7 +280,7 @@ pub fn create(
 fn preflight_zip(file: &mut File, limits: Limits) -> Result<()> {
     let length = file.metadata()?.len();
     if length < 22 {
-        return Err("Truncated portable file".into());
+        return Err("This file is not a complete YTNH library. It may still be syncing or was cut off while copying. Wait for syncing to finish, or open a backup.".into());
     }
     file.seek(SeekFrom::End(-22))?;
     let mut end = [0u8; 22];
@@ -293,7 +293,7 @@ fn preflight_zip(file: &mut File, limits: Limits) -> Result<()> {
         || u16_at(20) != 0
         || u16_at(8) != u16_at(10)
     {
-        return Err("Unsupported portable ZIP footer".into());
+        return Err("This file is not a complete YTNH library. It may still be syncing or was cut off while copying. Wait for syncing to finish, or open a backup.".into());
     }
     let mut count = u16_at(10) as u64;
     let mut size = u32_at(12) as u64;
@@ -395,6 +395,9 @@ pub fn verify(master: &Path, local_stage: &Path, limits: Limits) -> Result<Verif
         MANIFEST_LIMIT,
     )?;
     let manifest: Manifest = serde_json::from_slice(&bytes)?;
+    if manifest.format == FORMAT && (manifest.version > VERSION || manifest.database_schema > 3) {
+        return Err("This library was saved by a newer YTNH. Update YTNH on this computer, then open it again.".into());
+    }
     if manifest.format != FORMAT
         || manifest.version != VERSION
         || !valid_hash(&manifest.database.sha256)

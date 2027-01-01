@@ -32,9 +32,18 @@
     document.body.classList.add('windows-desktop');const timers=new WeakMap();
     document.addEventListener('scroll',e=>{const el=e.target;if(!(el instanceof Element))return;el.classList.add('is-scrolling');clearTimeout(timers.get(el));timers.set(el,setTimeout(()=>el.classList.remove('is-scrolling'),800))},true);
   });
+  // What the system says ("No such file or directory (os error 2)") in words that help.
+  function plainSystemError(text){
+    const m=/[^:;\n]*\(os error (\d+)\)/.exec(text);if(!m)return text;
+    const windows=/win/i.test(navigator.userAgentData?.platform||navigator.platform),n=+m[1];
+    const means=(windows?{2:0,3:0,5:1,19:3,32:4,33:4,39:2,112:2}:{1:1,2:0,13:1,28:2,30:3})[n];
+    const words=['The file or folder isn’t there any more. It may have been moved, renamed or deleted, or its disk isn’t connected.','YTNH isn’t allowed to use this file or folder. Check its permissions, or choose another place.','The disk is full. Free some space and try again.','This disk can only be read. Choose another place.','Another program is using this file. Close it there and try again.'][means];
+    if(!words){console.warn(text);return text}
+    console.warn(text);return (text.slice(0,m.index)+(m.index?' ':'')+words+text.slice(m.index+m[0].length)).trim();
+  }
   const call = async (command, args = {}) => {
     try { return await invoke(command, args); }
-    catch (error) { throw new Error(String(error)); }
+    catch (error) { throw new Error(plainSystemError(String(error))); }
   };
   class NativeFileHandle {
     constructor(record) { Object.assign(this, record); this.kind = 'file'; }

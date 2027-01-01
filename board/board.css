@@ -248,6 +248,7 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 /* Zoom and fit, at the right end of the status bar */
 .statusbar .hint { flex-shrink: 10; min-width: 0; }
 .statusbar #status { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.statusbar > span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .statusbar .zoombox { display: flex; align-items: center; margin-right: -8px; flex: none; }
 .statusbar .zoombox .ib { width: 24px; height: 24px; }
 .statusbar .zoombox .ib svg { width: 14px; height: 14px; }
@@ -297,15 +298,16 @@ body.no-pane .pane, body.no-pane .pane-resize { display: none; }
 
 /* What is selected: label left, value right, as YTNH's side panel. Values look like text until hovered or focused. */
 .editor { display: flex; flex-direction: column; gap: 10px; }
-.editor .field { display: grid; grid-template-columns: 96px 1fr; gap: 4px 8px; align-items: center; }
+/* --field-col: the column the value is in. A variable, because a rule such as ":has(…) > :not(.name)" makes Chromium recheck the
+   whole page at every key (150 ms in a large YTNH library). */
+.editor .field { --field-col: 2; display: grid; grid-template-columns: 96px 1fr; gap: 4px 8px; align-items: center; }
 .editor .field > .name { color: var(--muted); font-size: 12px; cursor: pointer; justify-self: start; }
 .editor .field > .name:hover { color: var(--ink); text-decoration: underline; }
-.editor .field > :not(.name) { grid-column: 2; min-width: 0; }
+.editor .field > :not(.name) { grid-column: var(--field-col); min-width: 0; }
 /* #117: every field you can type in or choose from shows its border */
 .editor .field > input[type=checkbox] { justify-self: start; width: 16px; height: 16px; }
 /* Long content (notes, links, image, amounts, arrows) takes the full width under its label. */
-.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .notes-host)) { grid-template-columns: 1fr; }
-.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .notes-host)) > :not(.name) { grid-column: 1; }
+.editor .field:is(.wide, :has(> textarea:not(.titlebox)), :has(> .amounts), :has(> .notes-host)) { --field-col: 1; grid-template-columns: 1fr; }
 .editor textarea { min-height: 70px; resize: vertical; }
 .editor .titlebox { font-size: 17px; font-weight: 650; min-height: 0; padding: 4px 8px; resize: vertical; line-height: 1.3; overflow: hidden; }
 .editor .titlebox { field-sizing: content; } /* as tall as its text, where the browser can do it */

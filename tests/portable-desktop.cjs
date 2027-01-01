@@ -99,7 +99,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.evaluate(()=>{window.masterCount=probe.masterWrites;window.dispatchEvent(new Event('notes-desktop-close'))});
  await page.getByRole('button',{name:'Cancel Close',exact:true}).waitFor();
  assert(await page.evaluate(()=>dirty&&probe.masterWrites===masterCount&&probe.closeCount===1));
- await page.evaluate(()=>{probe.failLocal=false});await page.getByRole('button',{name:'Retry',exact:true}).click();await page.waitForFunction(()=>probe.closeCount===2&&!notesDesktopClosing);
+ await page.evaluate(()=>{probe.failLocal=false});await page.getByRole('dialog').getByRole('button',{name:'Retry',exact:true}).click();await page.waitForFunction(()=>probe.closeCount===2&&!notesDesktopClosing);
  assert(await page.evaluate(()=>!dirty&&probe.masterModel.items[0].content.includes('pending')));
  // Recent-file reopening offers explicit local recovery without cloud/handoff operations.
  await page.evaluate(()=>{probe.unavailable=true;window.opening=notesDesktop.sqlite.recent().then(r=>notesDesktop.sqlite.openRecent(r[0]))});

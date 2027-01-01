@@ -75,6 +75,11 @@ impl Repository {
         conn.execute_batch(
             "PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;",
         )?;
+        if conn.query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))? == 1498697288
+            && conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? > 3
+        {
+            return Err("This library was saved by a newer YTNH. Update YTNH on this computer, then open it again.".into());
+        }
         if conn.query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))? != 1498697288
             || !matches!(
                 conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?,

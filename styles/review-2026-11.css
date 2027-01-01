@@ -68,7 +68,7 @@
 /* A stronger today (42): tinted column, filled badge, accent week number. */
 :root body #calendarBody .weekrow>.day.today .daynum{font-weight:700;color:var(--ink)}
 :root body #calendarBody .weekrow.current-week>.weeknum{font-weight:700;color:var(--accent)}
-:root body #calendarBody .weeknum .weekYear{display:block;font-size:10px;font-weight:600;color:var(--muted);line-height:1.2}
+:root body #calendarBody .weeknum .weekYear{display:block;font-size:calc(10px*var(--ui-scale,1));font-weight:600;color:var(--muted);line-height:1.2}
 
 /* Calendar chips (42): 11 px with tighter padding so more of each title fits. */
 :root body #calendarBody .weekrow>:is(.day,.dueCell) .chip{font-size:calc(var(--interface-size,14px) * .86);padding-inline:3px}
@@ -83,7 +83,7 @@
 /* Daily Planner (42): readable block titles with a time line, and a clear red now-line. */
 :root body .planBlock{flex-wrap:wrap;align-content:flex-start}
 :root body .planBlock .planTitle{font-weight:600}
-:root body .planBlock .planTime{flex:0 0 100%;font-size:11px;color:var(--muted);line-height:1.3;padding-left:2px}
+:root body .planBlock .planTime{flex:0 0 100%;font-size:11px;color:var(--muted);line-height:1.3;}
 :root body .planNow{height:2px;background:#d64545}
 :root body .planNow::before,:root body .planNow::after{background:#d64545}
 :root body .planNow span{color:#fff;background:#d64545;border-radius:4px;padding:0 4px;font-weight:600}
@@ -99,14 +99,14 @@
 :root body #editorSidebar .tagField{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px;padding:4px 6px;cursor:text;box-sizing:border-box}
 :root body #editorSidebar .tagField:focus-within{border-color:var(--accent)}
 :root body #editorSidebar .tagChips{display:contents}
-:root body #editorSidebar .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 14%,var(--bg));color:var(--ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-:root body #editorSidebar .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer}
+:root body #editorSidebar .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 14%,var(--bg));color:var(--ink);font-size:calc(12px * var(--ui-scale,1));line-height:1.5;overflow-wrap:anywhere}
+:root body #editorSidebar .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:calc(13px * var(--ui-scale,1));line-height:1;cursor:pointer}
 :root body #editorSidebar .tagChip button:hover{background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink)}
-:root body #editorSidebar #tagInput{flex:1 1 70px;min-width:70px;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:12px;color:var(--ink);box-shadow:none}
+:root body #editorSidebar #tagInput{flex:1 1 70px;min-width:70px;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:calc(12px * var(--ui-scale,1));color:var(--ink);box-shadow:none}
 :root body #editorSidebar #inheritedTagInfo{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px}
 :root body #editorSidebar #inheritedTagInfo:empty{display:none}
-:root body #editorSidebar .tagInheritedLabel{font-size:12px;color:var(--muted)}
-:root body #editorSidebar #inheritedTagInfo .tagbadge.inherited{background:var(--soft);color:var(--muted);font-size:12px;border-radius:10px;padding:1px 8px}
+:root body #editorSidebar .tagInheritedLabel{font-size:calc(12px * var(--ui-scale,1));color:var(--muted)}
+:root body #editorSidebar #inheritedTagInfo .tagbadge.inherited{background:var(--soft);color:var(--muted);font-size:calc(12px * var(--ui-scale,1));border-radius:10px;padding:1px 8px}
 
 /* Application menu (16, 40): one flat list with dividers, shortcuts on the right, Open Recent as a side flyout. */
 :root body #appMenu .appMenuBody{min-width:260px;padding:5px}
@@ -178,7 +178,7 @@
 /* Search: the magnifier stays and rides the left edge of a rounded field that grows out of it (and shrinks back into it). */
 :root body .outlineSearchSlot .outlineSearchButton{order:-1;position:relative;z-index:1;transition:margin-right 240ms cubic-bezier(.2,.8,.2,1),background-color 120ms}
 :root body .outlineSearchSlot #search{height:30px;border-radius:15px;border:0 solid transparent;box-sizing:border-box;transition:width 240ms cubic-bezier(.2,.8,.2,1),padding 240ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease,border-color 160ms ease,background-color 160ms ease,visibility 0s linear 240ms}
-:root body .outlineSearchSlot.search-expanded #search{width:100%;padding:0 10px 0 32px;border-width:1px;border-color:var(--line);background:var(--soft)!important;opacity:1;visibility:visible;transition:width 240ms cubic-bezier(.2,.8,.2,1),padding 240ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease 40ms,border-color 160ms ease,background-color 160ms ease,visibility 0s}
+:root body .outlineSearchSlot.search-expanded #search{width:100%;border-width:1px;border-color:var(--line);background:var(--soft)!important;opacity:1;visibility:visible;transition:width 240ms cubic-bezier(.2,.8,.2,1),padding 240ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease 40ms,border-color 160ms ease,background-color 160ms ease,visibility 0s}
 :root body .outlineSearchSlot.search-expanded #search:focus{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 :root body .outlineSearchSlot.search-expanded .outlineSearchButton{display:none!important}
 /* Expanded search, Bear style: a small magnifier inside the field and a clear button once there is text. */
@@ -193,26 +193,25 @@
 @media(prefers-reduced-motion:reduce){:root body .outlineSearchSlot :is(#search,.outlineSearchButton){transition:none!important}}
 /* Editor heading list: the current heading is shown by text colour only (no background, in every theme). */
 :root body #editorSidebar .documentHeading button.current,:root body .documentHeading button.current{background:transparent!important}
-:root body #editorSidebar .documentHeading .headingDisclosure{opacity:.55;font-size:9px}
+:root body #editorSidebar .documentHeading .headingDisclosure{opacity:.55;font-size:calc(9px * var(--ui-scale,1))}
 :root body #editorSidebar .documentHeading .headingDisclosure:hover{opacity:.9}
 body[data-theme="dark"] #editorSidebar .documentHeading button[data-heading-index]{color:#97A6B1}
 body[data-theme="dark"] #editorSidebar .documentHeading button[data-heading-index].current{color:#CCDBE5}
 body[data-theme="dark"] #editorSidebar .documentHeading .headingDisclosure{color:#97A6B1}
 /* Pane separators: about 25% softer than the workspace grid; same thickness, position and behaviour. */
 :root body{--pane-divider:color-mix(in srgb,var(--line) 31%,transparent)}
-:root body .splitter:not(:hover)::after{background:var(--pane-divider)}
-:root body.resizing .splitter::after{background:var(--accent)}
+
 :root body #dailyPlanner{border-left-color:var(--pane-divider)}
 :root body #layout #editorSidebar{border-inline-start-color:var(--pane-divider)}
 /* Toolbars: one scale everywhere (Outline, Editor, sidebar, Calendar, Targets, Daily Planner).
    Icon-only buttons 30x30 round with 16 px SVG icons; text buttons 30 px tall; 4 px within a group.
    One hover, active (pressed/open), disabled and focus treatment. */
 :root body{--tb-size:30px;--tb-icon:16px;--tb-gap:4px}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineTasksButton,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])){
  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--tb-size);min-width:var(--tb-size);height:var(--tb-size);padding:0;margin:0;border:0 solid transparent;border-radius:50%;background:transparent;box-shadow:none;color:var(--muted);font-weight:400;line-height:1;cursor:pointer;transition:background-color 120ms,color 120ms}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
-:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
-:root body :is(#appMenu[open]>summary,#outlineSearchButton[aria-expanded=true],#filtersToggle:is([data-active=true],[aria-expanded=true]),#outlineGroupButton:is([data-active=true],[aria-expanded=true]),#editor #formatMenu[open]>summary,#documentFindButton[aria-pressed=true],#editorFocusToggle[aria-pressed=true],#sidebarToggle[aria-pressed=true],#editorSidebar .sidebarTabs button:is([aria-selected=true],[aria-pressed=true],.active),#plannerToggle[aria-pressed=true],#itemPanelToggle[aria-pressed=true],#editorPlannerToggle[aria-pressed=true],#dailyPlanner header [data-act=pin][aria-pressed=true]){background:var(--soft);color:var(--ink)}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineTasksButton,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])) svg{width:var(--tb-icon);height:var(--tb-icon);flex:none;display:block}
+:root body :is(#appMenu>summary,#outlineSearchButton,#filtersToggle,#outlineTasksButton,#outlineGroupButton,#editor #formatMenu>summary,#documentFindButton,#editorFocusToggle,#sidebarToggle,#editorSidebar .sidebarTabs button,#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#plannerToggle,#itemPanelToggle,#editorPlannerToggle,#dailyPlanner header :is([data-act=prev],[data-act=next],[data-act=pin])):hover{background:var(--outline-hover);color:var(--ink)}
+:root body :is(#appMenu[open]>summary,#outlineSearchButton[aria-expanded=true],#filtersToggle:is([data-active=true],[aria-expanded=true]),#outlineTasksButton[data-active=true],#outlineGroupButton:is([data-active=true],[aria-expanded=true]),#editor #formatMenu[open]>summary,#documentFindButton[aria-pressed=true],#editorFocusToggle[aria-pressed=true],#sidebarToggle[aria-pressed=true],#editorSidebar .sidebarTabs button:is([aria-selected=true],[aria-pressed=true],.active),#plannerToggle[aria-pressed=true],#itemPanelToggle[aria-pressed=true],#editorPlannerToggle[aria-pressed=true],#dailyPlanner header [data-act=pin][aria-pressed=true]){background:var(--soft);color:var(--ink)}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):disabled{opacity:.4;cursor:default;background:transparent}
 :root body :is(#calendarControls,#mainPaneHead,#dailyPlanner header,.outlineActionsHead,#editor .editmeta,#editorSidebar .sidebarTabs) :is(button,summary):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 :root body :is(#weeksEarlier,#weeksLater,#yearsPrevious,#yearsNext,#editor #formatMenu>summary) svg :is(path,circle,rect,line,polyline){stroke-width:1.7}
@@ -245,7 +244,7 @@ body[data-theme="dark"] #editorSidebar .documentHeading .headingDisclosure{color
    Open items are quiet graphite; Done fills with the accent; Waiting for is amber; On hold is violet with a
    dashed ring; Cancelled is grey and struck; meetings are teal; red marks overdue dates, and the wording of open inline Tasks.
    Titles keep the normal text colour; the marker carries the status. */
-:root body{--st-open:#5d6670;--st-done:var(--accent);--st-wait:#8a5d0f;--st-hold:#6f5e86;--st-cancel:#8a8f94;--st-meeting:#2f6f68;--st-overdue:#a83232;--st-muted:#6b7177}
+:root body{--st-open:#5d6670;--st-wait:#8a5d0f;--st-hold:#6f5e86;--st-cancel:#8a8f94;--st-meeting:#2f6f68;--st-overdue:#a83232;--st-muted:#6b7177}
 :root body[data-theme="dark"]{--st-open:#b9c2ca;--st-wait:#e3b866;--st-hold:#b4a3cb;--st-cancel:#8e9399;--st-meeting:#7cc4bc;--st-overdue:#f08c8c;--st-muted:#9a9fa5}
 :root body{--status-done:var(--st-muted);--status-cancelled:var(--st-cancel);--status-waiting:var(--st-wait);--status-hold:var(--st-hold);--outline-todo-ink:var(--st-open);--outline-note-ink:var(--st-open);--todo-code:var(--st-open);--note-code:var(--st-open);
  --inline-todo:var(--danger);--inline-done:#5f656b;--inline-wait:var(--st-wait);--inline-hold:var(--st-hold);--inline-cancel:var(--st-cancel)}
@@ -297,7 +296,7 @@ body[data-theme="light"] #editorSidebar .documentHeading button[data-heading-ind
 :root body .outlineNavigation button{width:19px;min-width:19px;height:24px;color:var(--muted);opacity:.72;background:transparent!important;border:0;box-shadow:none;transition:opacity 120ms,color 120ms}
 :root body .outlineNavigation button:hover,:root body .outlineNavigation button:focus-visible{opacity:1;color:var(--ink)}
 :root body .outlineNavigation svg{width:12px;height:12px}
-:root body .outlineNavigation .navigationSlot{display:inline-block;width:19px;min-width:19px}
+
 #formatTooltip .tooltipLabel{white-space:pre-line}
 :root body :is(#tree,#pinnedOutline) .row>:is(.outlineChevron,.chevronSpace,.itemMarker,.outlineNavigation,.locationButton){margin-bottom:calc((var(--title-line-height) - 24px)/2)}
 :root body .planBlock{--plan-title-lh:17px;padding:4px 6px 3px 4px;column-gap:3px}
@@ -335,10 +334,6 @@ body[data-theme="light"] #editorSidebar .documentHeading button[data-heading-ind
 :root body dialog.libraryDialog > p{white-space:pre-line}
 
 /* Archive dialog toolbars: label and field side by side, buttons on the same row when they fit. */
-:root body .archiveTools .coldArchiveToolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
-:root body .archiveTools .coldArchiveToolbar>label{display:flex;flex-direction:column;gap:4px;flex:1 1 200px;min-width:0;font-size:12px;color:var(--muted)}
-:root body .archiveTools .coldArchiveToolbar>label>:is(input,select){width:100%;min-width:0}
-:root body .archiveTools .coldArchiveToolbar>button{flex:0 0 auto}
 
 /* Quick Open commands ('>'): icon, title and the shortcut on the right. */
 :root body #refResults .commandResult{display:flex;align-items:center;gap:8px}
@@ -385,9 +380,6 @@ html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none
 html.no-motion .navigationFlash{outline:1px solid var(--accent)}
 
 /* Details: one ID row with its copy buttons. */
-:root body #sidebar-details .detailCopyButtons{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin-top:4px;font-size:11px}
-:root body #sidebar-details .detailCopyButtons button{padding:2px 8px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--ink);font-size:11px}
-:root body #sidebar-details .detailCopyButtons button:hover{background:var(--soft)}
 
 /* Properties: dropdowns look like the other fields in the side panel. */
 :root body #editorSidebar select.field{-webkit-appearance:none;appearance:none;height:30px;padding:0 28px 0 10px;border:1px solid var(--line);border-radius:6px;color:var(--ink);
@@ -397,13 +389,8 @@ html.no-motion .navigationFlash{outline:1px solid var(--accent)}
 /* Archive dialog: lists first; each section's tools beside its heading; empty sections take one line. */
 :root body .archiveTools .archiveSectionHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)}
 :root body .archiveTools .archiveSectionHead .archiveSectionTitle{margin:0;padding:0;border:0;font-size:12px;font-weight:700}
-:root body .archiveTools .archiveSectionTools{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-:root body .archiveTools .archiveSectionTools label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
-:root body .archiveTools .archiveSectionTools :is(input,select){width:auto;height:28px;font-size:12px}
-:root body .archiveTools .archiveSectionTools button{height:28px;padding:0 10px;font-size:12px}
+
 :root body .archiveTools .archive-empty{padding:2px 0 4px;text-align:left;font-size:13px;color:var(--muted)}
-:root body .archiveTools .archiveSectionTools select{padding:0 22px 0 8px;line-height:26px}
-:root body .archiveTools .archiveSectionTools input[type=date]{width:150px}
 
 /* Calendar toolbar: the month title jumps to a date (the old date field stays only as hidden state);
    Today, Calendar and Targets are icon buttons like the rest of the app. */
@@ -493,23 +480,18 @@ body[data-theme="dark"]{--mark-bg:#5b4c1f;--mark-ink:#f4ead0}
 :root body{--st-done:#2b6cc4}
 body[data-theme="dark"]{--st-done:#6cabf7}
 /* #69: the Files tab, styled like Properties: muted small headings, quiet fields that show a frame on focus. */
-:is(#sidebar-files,.bpFiles) .filesTableWrap{overflow-x:auto;margin:0 -2px}
-:is(#sidebar-files,.bpFiles) .filesTable{border-collapse:collapse;width:100%;font-size:12px;table-layout:auto}
-:is(#sidebar-files,.bpFiles) .filesTable th{color:var(--muted);font-weight:500;text-align:left;padding:2px 6px 6px;white-space:nowrap;border-bottom:1px solid var(--line)}
-:is(#sidebar-files,.bpFiles) .filesTable td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+
 :is(#sidebar-files,.bpFiles) :is(th:first-child,.fileName){width:160px;min-width:160px;max-width:160px}
-:is(#sidebar-files,.bpFiles) .fileNameInner{display:flex;align-items:flex-start;gap:5px;min-width:0}
+
 :is(#sidebar-files,.bpFiles) .fileName svg{width:14px;height:14px;flex:none;color:var(--muted);margin-top:1px}
 /* Long names wrap within the column's width instead of being cut off. */
 :is(#sidebar-files,.bpFiles) .fileLink{border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;min-width:0;font:inherit;line-height:1.35}
 :is(#sidebar-files,.bpFiles) .fileLink:hover{text-decoration:underline}
 :is(#sidebar-files,.bpFiles) .fileDate{color:var(--muted);white-space:nowrap}
-:is(#sidebar-files,.bpFiles) .fileField{width:100%;min-width:70px;border:1px solid transparent;border-radius:5px;background:transparent;padding:3px 5px;font:inherit;color:var(--ink)}
+:is(#sidebar-files,.bpFiles) .fileField{border:1px solid transparent;border-radius:5px;background:transparent;font:inherit;color:var(--ink)}
 :is(#sidebar-files,.bpFiles) .fileField:hover{border-color:var(--workspace-grid,var(--line))}
 :is(#sidebar-files,.bpFiles) .fileField:focus-visible,:is(#sidebar-files,.bpFiles) .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
-:is(#sidebar-files,.bpFiles) .filesAddColumn{width:1%;text-align:right}
-:is(#sidebar-files,.bpFiles) .filesAddColumn button{border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:0 4px;cursor:pointer;border-radius:5px}
-:is(#sidebar-files,.bpFiles) .filesAddColumn button:hover{color:var(--ink);background:var(--soft)}
+
 #richEditor .fileRevealFlash{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px;transition:outline-color 1.2s}
 /* #68: submenus in the ☰ menu look and behave like Open Recent. */
 :root body #appMenu .appSubmenu>summary{display:flex;align-items:center;gap:16px;width:100%}
@@ -543,7 +525,7 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 :is(#sidebar-files,.bpFiles) .filesBarButton{display:grid;place-items:center;width:24px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
 :is(#sidebar-files,.bpFiles) .filesBarButton:hover{background:var(--soft);color:var(--ink)}
 :is(#sidebar-files,.bpFiles) .filesBarButton svg{width:15px;height:15px}
-:is(#sidebar-files,.bpFiles) .fileCard{padding:6px 2px 7px;border-bottom:1px solid var(--line);font-size:12px}
+:is(#sidebar-files,.bpFiles) .fileCard{padding:6px 2px 7px;border-bottom:1px solid var(--line);font-size:calc(12px * var(--ui-scale,1))}
 :is(#sidebar-files,.bpFiles) .fileCard:last-child{border-bottom:0}
 :is(#sidebar-files,.bpFiles) .fileCardHead{display:flex;align-items:flex-start;gap:4px}
 :is(#sidebar-files,.bpFiles) .fileChevron{display:grid;place-items:center;width:16px;height:18px;padding:0;border:0;background:transparent;color:var(--muted);flex:none;cursor:pointer}
@@ -552,32 +534,30 @@ body[data-theme="dark"]{--st-done:#6cabf7}
 :is(#sidebar-files,.bpFiles) .fileCard .fileLink{flex:1;min-width:0;border:0;background:transparent;padding:0;color:var(--ink);text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;font:inherit;font-weight:500;line-height:1.35}
 :is(#sidebar-files,.bpFiles) .fileCard .fileLink:hover{text-decoration:underline}
 :is(#sidebar-files,.bpFiles) .fileFields{display:grid;gap:3px;margin:5px 0 0 39px}
-:is(#sidebar-files,.bpFiles) .fileFieldRow{display:grid;grid-template-columns:minmax(44px,max-content) 1fr 14px;gap:6px;align-items:center;font-size:11px}
+:is(#sidebar-files,.bpFiles) .fileFieldRow{display:grid;grid-template-columns:minmax(44px,max-content) 1fr 14px;gap:6px;font-size:calc(11px * var(--ui-scale,1))}
 :is(#sidebar-files,.bpFiles) .fileFieldLabel{color:var(--muted);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :is(#sidebar-files,.bpFiles) .fileFieldValue{min-width:0}
 :is(#sidebar-files,.bpFiles) .fileFieldValue .dayFirstField{max-width:132px}
-:is(#sidebar-files,.bpFiles) .fileFieldValue .field,:is(#sidebar-files,.bpFiles) .fileField{font-size:11px;padding:2px 5px;min-width:0;width:100%}
-:is(#editorSidebar #sidebar-files,.bpFiles) .fileField{display:block;border:1px solid transparent;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.35;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0}
+:is(#sidebar-files,.bpFiles) .fileFieldValue .field,:is(#sidebar-files,.bpFiles) .fileField{font-size:calc(11px * var(--ui-scale,1));padding:2px 5px;min-width:0;width:100%}
+:is(#editorSidebar #sidebar-files,.bpFiles) .fileField{display:block;border:1px solid transparent;border-radius:5px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:calc(11px * var(--ui-scale,1));line-height:1.35;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0}
 :is(#sidebar-files,.bpFiles) .fileField::placeholder{color:var(--muted)}
 :is(#editorSidebar #sidebar-files,.bpFiles) .fileField:hover{border-color:var(--workspace-grid,var(--line))}
 :is(#editorSidebar #sidebar-files,.bpFiles) .fileField:focus{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:0}
 :is(#sidebar-files,.bpFiles) .fileFieldRow{align-items:start}
 :is(#sidebar-files,.bpFiles) .fileFieldLabel,:is(#sidebar-files,.bpFiles) .fieldRemove{margin-top:3px}
 /* A field's × shows only while the pointer is over that field (or it has keyboard focus). */
-:is(#sidebar-files,.bpFiles) .fieldRemove{visibility:hidden;width:14px;height:16px;padding:0;border:0;background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer}
+:is(#sidebar-files,.bpFiles) .fieldRemove{visibility:hidden;width:14px;height:16px;padding:0;border:0;background:transparent;color:var(--muted);font-size:calc(13px * var(--ui-scale,1));line-height:1;cursor:pointer}
 :is(#sidebar-files,.bpFiles) .fileFieldRow:hover .fieldRemove,:is(#sidebar-files,.bpFiles) .fieldRemove:focus-visible{visibility:visible}
 :is(#sidebar-files,.bpFiles) .fieldRemove:hover{color:var(--danger)}
-:is(#sidebar-files,.bpFiles) .addFileField{justify-self:start;margin-top:2px;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;cursor:pointer}
+:is(#sidebar-files,.bpFiles) .addFileField{justify-self:start;margin-top:2px;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:calc(11px * var(--ui-scale,1));cursor:pointer}
 :is(#sidebar-files,.bpFiles) .addFileField:hover{text-decoration:underline}
 /* Due dates: the Outline flag (grey, amber when due today or tomorrow, red when overdue) and the
    Calendar's Due strip under the days, drawn like the Milestone strip. */
 :root body .outlineNavigation button.due-soon{color:var(--st-wait);opacity:1}
 :root body .outlineNavigation button.due-overdue{color:var(--st-overdue);opacity:1}
-:root body #calendarBody .weekrow>.dueFlag{grid-column:1;grid-row:2;display:flex;justify-content:center;align-items:flex-start;padding-top:5px;color:var(--muted);opacity:.8}
-:root body #calendarBody .weekrow>.dueFlag svg{width:12px;height:12px}
-:root body #calendarBody .weekrow>.dueCell{grid-row:2;min-width:0;min-height:24px;display:flex;flex-direction:column;gap:1px;padding:1px 6px 3px;border-radius:6px}
+
 :root body #calendarBody .weekrow.has-milestones>:is(.dueFlag,.dueCell){grid-row:3}
-:root body #calendarBody .weekview.hide-weekends .weekrow>.dueCell.weekendCell{display:none}
+
 :root body #calendarBody .dueChip{cursor:grab}
 :root body #calendarBody .dueChip[aria-pressed="true"]{color:var(--accent)}
 :root body #calendarBody :is(.dueCell,.weeknum).drop-target{outline:1px dashed var(--accent);outline-offset:-1px;background:var(--workspace-drop)}
@@ -698,11 +678,6 @@ html.no-motion #richEditor .inlineTodo.inlineRevealFlash{animation:none;backgrou
 
 /* Task order: chips under an Outline row (⧗ after …, Ready to start, → next), a dashed marker on a Todo that
    still waits, the red ⚠ when its dates come before what it waits for ends, and Properties' Waits for / Then. */
-.orderChip{display:inline-flex;align-items:center;max-width:24ch;padding:0 5px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--muted);font:inherit;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-button.orderChip{cursor:pointer}
-button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);background:var(--soft)}
-.orderChip.orderWaits{border-style:dashed}
-.orderChip.orderClash{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 55%,transparent)}
 .itemMarker[data-marker-waits] svg :is(circle,path){stroke-dasharray:3.2 2.4}
 .orderList{gap:14px}
 .orderBlock{display:grid;gap:2px;min-width:0}
@@ -717,17 +692,13 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* The board's Card tab (board-view.js, boardCardSections). */
 .bpEmpty,.bpNote{color:var(--muted);margin:0}
 .bpSection{display:grid;gap:5px}
-.bpLabel{font-size:12px;color:var(--muted)}
+.bpLabel{font-size:calc(12px * var(--ui-scale,1));color:var(--muted)}
 .bpTitleRow{display:flex;align-items:center;gap:6px}
 .bpTitle{flex:1;min-width:0;font-weight:600}
 .bpActions{display:flex;gap:6px;flex-wrap:wrap}
-.bpActions button,.bpAdd{font:inherit;font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
-.bpActions button:hover,.bpAdd:hover{background:var(--soft)}
-.bpChips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
-.bpChip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border-radius:999px;background:var(--soft);font-size:12px}
-.bpChip.inline{padding-right:8px;color:var(--muted)}
-.bpChip.late{color:var(--danger,#c0392b)}
-.bpChip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 3px}
+.bpActions button{font:inherit;font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
+.bpActions button:hover{background:var(--soft)}
+
 .bpTagInput{flex:1;min-width:90px;font-size:12px;padding:3px 6px}
 
 /* The marker of a Todo written inside a note: a small badge on the top-right of the Todo's circle, like an app badge.
@@ -750,7 +721,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #editor #editorHead{container-type:inline-size;display:flex;align-items:center;gap:4px;min-height:var(--toolbar-height);padding:2px 0;box-sizing:border-box;flex:none;position:relative;order:-2}
 :root body #editor #editorHead .editorHeadSpace{flex:1}
 :root body #editor #editorHead :is(.editorHeadTools,.editorViewControls){display:flex;align-items:center;gap:4px}
-:root body #editor #editorHead .editorViewControls{border-left:1px solid var(--line);padding-left:7px;margin-left:3px}
+
 :root body #editor #editorHead :is(.editorHeadTools>button,.editorViewControls>button,#formatMenu>summary){display:inline-grid;place-items:center;width:30px;min-width:30px;height:30px;padding:0;margin:0;border:0 solid transparent;border-radius:50%;background:transparent;box-shadow:none;color:var(--muted);cursor:pointer}
 :root body #editor #editorHead :is(.editorHeadTools>button,.editorViewControls>button):hover,:root body #editor #editorHead #formatMenu>summary:hover{background:var(--soft);color:var(--ink)}
 :root body #editor #editorHead :is(.editorViewControls>button.primary,button[aria-pressed="true"],button[aria-expanded="true"],#formatMenu[open]>summary){background:var(--soft);color:var(--ink)}
@@ -768,12 +739,12 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* Side panel tabs are words, as in the Boards app: an underline under the open tab. They sit in the top row,
    level with the main icons (the panel runs to the top of the window). */
 :root body #layout #editorSidebar .sidebarTabs{display:flex;justify-content:stretch;align-items:flex-end;gap:0;height:var(--side-tabs-h,42px);margin:0 14px;padding:0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);box-sizing:border-box}
-:root body #layout #editorSidebar .sidebarTabs button{flex:1 1 auto;width:auto;min-width:0;height:auto;padding:0 2px 13px;margin:0 0 -1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);font:inherit;font-size:13px;line-height:1.2;white-space:nowrap;cursor:pointer}
+:root body #layout #editorSidebar .sidebarTabs button{flex:1 1 auto;width:auto;min-width:0;height:auto;padding:0 2px 13px;margin:0 0 -1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);font:inherit;font-size:calc(13px * var(--ui-scale,1));line-height:1.2;white-space:nowrap;cursor:pointer}
 :root body #layout #editorSidebar .sidebarTabs button:hover{background:transparent;color:var(--ink)}
 :root body #layout #editorSidebar .sidebarTabs button[aria-selected="true"]{background:transparent;color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
 :root body #layout #editorSidebar .sidebarTabs button:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
 :root body #layout #editorSidebar{container:editorside / inline-size}
-@container editorside (max-width:290px){:root body #layout #editorSidebar .sidebarTabs{margin:0 14px;gap:2px;justify-content:space-between}:root body #layout #editorSidebar .sidebarTabs button{flex:none;font-size:12px}}
+@container editorside (max-width:290px){:root body #layout #editorSidebar .sidebarTabs{margin:0 14px;gap:2px;justify-content:space-between}:root body #layout #editorSidebar .sidebarTabs button{flex:none;font-size:calc(12px * var(--ui-scale,1))}}
 
 .ocMenu{position:fixed;z-index:1000;min-width:160px;max-height:min(70vh,440px);overflow:auto;padding:5px;background:var(--panel,var(--bg));border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 28px rgba(0,0,0,.18);font-size:13px}
 .ocMenu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;padding:5px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;color:var(--ink)}
@@ -791,7 +762,6 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 .orderMenu button>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orderMenu button:is(:hover,:focus){background:var(--soft)}
 .orderMenu button .itemMarker,.orderMenu button svg{flex:none}
-.orderChip .orderChipText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* The Boards app's board in the Board view (board-view.js, boards-host.js): it fills the view and scrolls itself. */
 #calendarBody.bxOn{overflow:hidden;padding:0}
@@ -808,13 +778,13 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard{display:flex;flex-direction:column;gap:18px;padding-top:6px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpSection{display:flex;flex-direction:column;gap:0;margin:0}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpLabel{font-size:calc(var(--interface-size,14px) * .86);color:var(--yt-muted);margin:0 0 5px}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(input.field,select.field){width:100%;height:30px;min-height:30px;padding:0 10px;font:inherit;font-size:11px;border-radius:6px;box-sizing:border-box;border:1px solid var(--yt-border);background:var(--yt-field);color:var(--yt-ink);box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(input.field,select.field){width:100%;height:30px;min-height:30px;padding:0 10px;font:inherit;font-size:calc(11px * var(--ui-scale,1));border-radius:6px;box-sizing:border-box;border:1px solid var(--yt-border);background:var(--yt-field);color:var(--yt-ink);box-shadow:none}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard select.field{padding-right:28px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard input.field:focus,:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard select.field:focus{border-color:var(--yt-accent);outline:0}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitleRow{display:flex;align-items:center;gap:8px}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitle{flex:1;min-width:0;font-weight:600;font-size:12px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitleRow{display:flex;gap:8px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitle{flex:1;min-width:0;font-weight:600;font-size:calc(12px * var(--ui-scale,1))}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpActions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpActions button{border:0;padding:0;background:transparent;color:var(--yt-accent);font:inherit;font-size:12px;cursor:pointer;min-height:0;height:auto;box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpActions button{border:0;padding:0;background:transparent;color:var(--yt-accent);font:inherit;font-size:calc(12px * var(--ui-scale,1));cursor:pointer;min-height:0;height:auto;box-shadow:none}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpActions button:hover{text-decoration:underline}
 /* Dates: the editor's "Add date" field with a calendar; set dates as chips below it. */
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox .dayFirstField{position:relative;display:flex;align-items:center;width:150px}
@@ -825,7 +795,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox .dayFirstField:not(:focus-within) .dayPickerGlyph{opacity:.6}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDateBox.late .dayFirstText{color:var(--yt-danger)}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .datechip{display:inline-flex;align-items:center;gap:3px;padding:4px 6px;border-radius:6px;background:var(--yt-soft);font-size:10px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .datechip{display:inline-flex;align-items:center;gap:3px;padding:4px 6px;border-radius:6px;background:var(--yt-soft);font-size:calc(10px * var(--ui-scale,1))}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(.dateJumpBtn,.dateRemoveBtn){min-height:0;height:auto;border:0;background:transparent;box-shadow:none;padding:1px 3px;color:var(--yt-ink);cursor:pointer}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .dateJumpBtn{font-size:calc(var(--interface-size,14px) * .86);text-decoration:underline dotted;text-underline-offset:2px}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .dateRemoveBtn{font-weight:800;opacity:.6}
@@ -834,14 +804,14 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* Tags: the chips inside the field, as in the editor. */
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagField{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px;padding:4px 6px;cursor:text;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--yt-border) 42%,transparent);border-radius:8px;background:var(--yt-field)}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagField:focus-within{border-color:var(--yt-accent)}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--yt-accent) 14%,var(--yt-bg));color:var(--yt-ink);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 3px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--yt-accent) 14%,var(--yt-bg));color:var(--yt-ink);font-size:calc(12px * var(--ui-scale,1));line-height:1.5;overflow-wrap:anywhere}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip.inTextTag{padding-right:8px;opacity:.85}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--yt-muted);font-size:13px;line-height:1;cursor:pointer;box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip button{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-width:16px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--yt-muted);font-size:calc(13px * var(--ui-scale,1));line-height:1;cursor:pointer;box-shadow:none}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .tagChip button:hover{background:color-mix(in srgb,var(--yt-ink) 10%,transparent);color:var(--yt-ink)}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTagInput{flex:1 1 70px;min-width:70px;height:auto;min-height:0;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:12px;color:var(--yt-ink);box-shadow:none}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTagInput{flex:1 1 70px;min-width:70px;height:auto;min-height:0;border:0;outline:0;background:transparent;padding:2px;font:inherit;font-size:calc(12px * var(--ui-scale,1));color:var(--yt-ink);box-shadow:none}
 /* Board fields and Order: the editor's bold heading over a thin line. */
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpGroup{padding-top:14px;border-top:1px solid color-mix(in srgb,var(--yt-border) 55%,transparent)}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpHeading{font-weight:700;font-size:13px;color:var(--yt-ink);margin:0 0 9px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpHeading{font-weight:700;font-size:calc(13px * var(--ui-scale,1));color:var(--yt-ink);margin:0 0 9px}
 
 /* Group by When: Overdue in red. */
 :root body #tree .outlineGroup[data-group-key="1-overdue"] .outlineGroupHead .groupHeadTitle{color:var(--danger,#b5462f)!important}
@@ -854,7 +824,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* The overviews Calendar · Targets · Board as one segmented control, in the views' bar and the editor's: the view
    you are in is raised; in the editor none is. No divider before it: the control is its own group. */
 :root body #calendarControls .viewControls{border-left:0;padding-left:0;margin-left:3px;gap:6px}
-:root body #editor #editorHead .editorViewControls{border-left:0;padding-left:0;margin-left:6px;gap:6px}
+:root body #editor #editorHead .editorViewControls{border-left:0;padding-left:0;gap:6px}
 :root body :is(#calendarControls,#editorHead) .viewSeg{display:inline-flex;align-items:center;gap:0;padding:2px;border-radius:9px;background:color-mix(in srgb,var(--ink) 9%,var(--bg))}
 :root body :is(#calendarControls,#editorHead) .viewSeg>button{display:inline-grid;place-items:center;width:30px;min-width:30px;height:26px;min-height:26px;padding:0;margin:0;border:0 solid transparent;border-radius:7px;background:transparent;color:var(--muted);box-shadow:none}
 :root body :is(#calendarControls,#editorHead) .viewSeg>button svg{width:15px;height:15px}
@@ -899,7 +869,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* The resize handle shows only on hover, so the panel's edge is one thin line, as the editor's. */
 :root body #calendarBody .bx-root.bx-ytnh .pane-resize::after{background:transparent}
 :root body #calendarBody .bx-root.bx-ytnh .pane-resize:is(:hover,.active)::after{background:var(--yt-accent)}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard input.field.bpTitle{font-weight:600;font-size:12px}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard input.field.bpTitle{font-weight:600;font-size:calc(12px * var(--ui-scale,1))}
 
 /* The board's Board and Arrows tabs in the editor's design (the rows are the board's: board-ui-pane.js names them
    with data-k and marks the short ones data-half). Labels above full-width fields, two short fields to a line,
@@ -983,15 +953,13 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #calendarBody .weekrow.has-milestones>.weeknum>.weekMore{grid-row:2;align-self:start}
 :root body #calendarBody .weeknum>.weekMore{display:flex;flex-direction:column;align-items:center}
 
-
-
 /* The right panel in the Calendar and Targets (item-panel.js): the editor's side panel design, in the Daily
    Planner's place. Its content (.bxCard) is styled above, together with the board's. */
 .mainpanel.itemPanelOpen{--item-size:min(var(--right-panel-width,300px),55%);padding-inline-end:var(--item-size)}
 #itemPanel{position:absolute;inset:0 0 0 auto;width:var(--item-size);background:var(--bg);color:var(--ink);border-inline-start:1px solid var(--pane-divider,var(--line));display:flex;flex-direction:column;z-index:15;min-width:0}
 #itemPanel[hidden]{display:none}
 :root body #layout #itemPanel .itemPanelTabs{display:flex;flex:none;align-items:flex-end;height:var(--side-tabs-h,42px);margin:0 14px;border-bottom:1px solid var(--yt-line);box-sizing:border-box}
-:root body #layout #itemPanel .itemPanelTabs button{flex:1 1 auto;min-width:0;min-height:0;height:auto;padding:0 2px 13px;margin:0 0 -1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);font:inherit;font-size:13px;line-height:1.2;white-space:nowrap;cursor:pointer}
+:root body #layout #itemPanel .itemPanelTabs button{flex:1 1 auto;min-width:0;min-height:0;height:auto;padding:0 2px 13px;margin:0 0 -1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);font:inherit;font-size:calc(13px * var(--ui-scale,1));line-height:1.2;white-space:nowrap;cursor:pointer}
 :root body #layout #itemPanel .itemPanelTabs button:hover{color:var(--ink)}
 :root body #layout #itemPanel .itemPanelTabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
 :root body #layout #itemPanel .itemPanelTabs button:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
@@ -1002,17 +970,17 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* Title row: reads as a heading, and is a field when you click it. */
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitleRow{align-items:flex-start}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpTitleRow>.itemMarker{height:20px;min-height:0;margin:3px 0 0;flex:none}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard textarea.bpTitle{flex:1;min-width:0;min-height:0;box-sizing:border-box;padding:2px 5px;margin-left:-5px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--yt-ink);box-shadow:none;font:inherit;font-size:15px;font-weight:650;line-height:1.35;resize:none;overflow:hidden}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard textarea.bpTitle{flex:1;min-width:0;min-height:0;box-sizing:border-box;padding:2px 5px;margin-left:-5px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--yt-ink);box-shadow:none;font:inherit;font-size:calc(15px * var(--ui-scale,1));font-weight:650;line-height:1.35;resize:none;overflow:hidden}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard textarea.bpTitle:hover{background:var(--yt-soft)}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard textarea.bpTitle:focus{border-color:var(--yt-accent);background:var(--yt-field);outline:0}
-:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(.bpOpen,.bpNotesAll,.bpAddProperty){min-height:0;height:auto;padding:4px 0;border:0;background:transparent;box-shadow:none;color:var(--yt-accent);font:inherit;font-size:12.5px;cursor:pointer}
+:root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(.bpOpen,.bpNotesAll,.bpAddProperty){min-height:0;height:auto;padding:4px 0;border:0;background:transparent;box-shadow:none;color:var(--yt-accent);font:inherit;font-size:calc(12.5px * var(--ui-scale,1));cursor:pointer}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard :is(.bpOpen,.bpNotesAll):hover{text-decoration:underline}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpAddProperty{align-self:flex-start;color:var(--yt-muted)}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpAddProperty:hover{color:var(--yt-ink)}
 .bxCard .bpEmpty{color:var(--muted);font-size:13px;margin:4px 0}
 
 /* The first lines of the item's text. */
-:root body :is(#calendarBody,#itemPanel,#ptSide) .bxCard .bpNotesText.richEditor{min-height:0!important;height:auto;padding:0!important;margin:0!important;max-width:none;width:auto;border:0;border-radius:0;background:transparent;color:var(--ink);font-family:inherit;font-size:13px;line-height:1.5;cursor:pointer;overflow-wrap:anywhere}
+:root body :is(#calendarBody,#itemPanel,#ptSide) .bxCard .bpNotesText.richEditor{min-height:0!important;height:auto;padding:0!important;margin:0!important;max-width:none;width:auto;border:0;border-radius:0;background:transparent;color:var(--ink);font-family:inherit;font-size:calc(13px * var(--ui-scale,1));line-height:1.5;cursor:pointer;overflow-wrap:anywhere}
 :root body .bxCard .bpNotesText [data-mdblock]{cursor:pointer}
 :root body :is(#calendarBody,#itemPanel,#ptSide) .bxCard .bpNotesText.richEditor.cut{max-height:12em;overflow:hidden}
 :root body :is(#calendarBody,#itemPanel,#ptSide) .bxCard .bpNotesText .mdref:not(.embedref):not(.brokenref):not(.attachmentRef){display:inline;padding:0;border:0;background:none;color:var(--accent);font-weight:inherit}
@@ -1034,7 +1002,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* History and links: one folded line at the bottom of Properties. */
 .itemHistory{font-size:12.5px;color:var(--ink)}
 #editorHistory{margin-top:16px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
-.itemHistory>summary{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer;list-style:none}
+.itemHistory>summary{display:flex;align-items:center;gap:7px;font-size:calc(13px * var(--ui-scale,1));font-weight:600;cursor:pointer;list-style:none}
 .itemHistory>summary::-webkit-details-marker{display:none}
 .itemHistory>summary::before{content:"";width:5px;height:5px;margin:0 2px;border:solid var(--muted);border-width:0 1.4px 1.4px 0;transform:rotate(-45deg);flex:none}
 .itemHistory[open]>summary::before{transform:translateY(-1px) rotate(45deg)}
@@ -1091,7 +1059,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 :root body #editor #editorHead{container-name:editorhead}
 .viewSeg .viewName{display:none}
 @container mainhead (min-width:640px){:root body #calendarControls .viewSeg>button{display:inline-flex;gap:5px;width:auto;padding:0 9px;font-size:calc(var(--interface-size,14px) * .92)}:root body #calendarControls .viewSeg .viewName{display:inline}}
-@container mainhead (max-width:860px){:root body #calendarControls:has(#weekendHint:not([hidden])) .viewSeg>button{display:inline-grid;width:30px;padding:0}:root body #calendarControls:has(#weekendHint:not([hidden])) .viewSeg .viewName{display:none}}
+@container mainhead (max-width:860px){:root body #calendarControls.weekendHintOn .viewSeg>button{display:inline-grid;width:30px;padding:0}:root body #calendarControls.weekendHintOn .viewSeg .viewName{display:none}}
 #weekendHint .hintShort{display:none}
 @container mainhead (max-width:720px){#weekendHint .hintLong{display:none}#weekendHint .hintShort{display:inline}}
 @container mainhead (max-width:480px){:root body #calendarControls #weekendHint{display:none}}
@@ -1137,7 +1105,7 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 .bpDatePair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 :root body :is(#calendarBody .bx-root,#itemPanel,#ptSide) .bxCard .bpDatePair .dayFirstField{width:100%}
 :root body .orderList.orderNone{display:flex;justify-content:flex-start}
-:root body .orderList.orderNone>.link{min-height:0;height:auto;padding:2px 0;border:0;background:transparent;box-shadow:none;color:var(--muted);cursor:pointer;font-size:13px}
+:root body .orderList.orderNone>.link{min-height:0;height:auto;padding:2px 0;border:0;background:transparent;box-shadow:none;color:var(--muted);cursor:pointer;font-size:calc(13px * var(--ui-scale,1))}
 :root body .orderList.orderNone>.link:hover{color:var(--ink)}
 .moreFilterControls .filterRecurrenceSection{margin-top:0!important}
 /* A date that can't be read isn't saved. */
@@ -1146,3 +1114,25 @@ button.orderChip:hover,button.orderChip:focus-visible{color:var(--ink);backgroun
 /* Ticked checklist lines of the item's text, under its title. */
 :root body :is(#tree,#pinnedOutline) .outlineChecks{display:inline-flex;align-items:baseline;gap:3px;font-size:calc(var(--interface-size,14px)*.86);line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}
 .outlineChecks svg{width:1em;height:1em;align-self:center}
+/* A date typed while the small calendar is open. */
+.calTyped{margin-top:2px;padding:2px 4px;text-align:center;font-size:11.5px;color:var(--muted)}
+.calTyped.unread{color:var(--danger,#b3261e)}
+/* In a narrow window the editor's top row goes on in a second line instead of under the right panel. */
+:root body #editor #editorHead{flex-wrap:wrap;row-gap:2px;height:auto}
+:root body #editor #editorHead .editorViewControls{margin-left:auto}
+:root body #editor #editorHead .editorHeadTools{margin-right:6px}
+@container editorPane (max-width:650px){:root body #editor:has(#editorWorkspace:not(.sidebar-hidden)) #editorHead{padding-inline-end:14px}}
+/* Today's circle keeps clear of the month's name beside it; the round icon sits in the middle of a Project's bar. */
+:root body #calendarBody .weekrow>.day.today .daynum .dayDigit+span{margin-left:5px}
+:root body #calendarBody .targetBar>.itemMarker{display:inline-flex;align-items:center}
+/* A narrow window: the board's top row goes on in a second line, so the View and Display buttons keep their names. */
+@media (max-width:1000px){:root body #calendarBody .bx-root .bar{flex-wrap:wrap;height:auto;min-height:46px}:root body #calendarBody .bx-root .bar .viewbtn{flex-shrink:0;max-width:180px}}
+/* The place a search found, for a moment after the note opens. */
+::highlight(found-text){background-color:var(--accent);color:var(--bg)}
+.foundTextBlock{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+#announcer{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* The Outline's button for Tasks in notes and Projects: crossed out while they are hidden. */
+#outlineTasksButton:not(.tasksHidden) .tasksSlash{display:none}
+:root body #outlineTasksButton[aria-disabled=true]{opacity:.45}
+:root body .filterTypes+.filterPlan{margin-top:10px}

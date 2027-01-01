@@ -140,23 +140,37 @@ function branchHasLinkedLocations(db,id){
  const g=new OutlineLocations(db),affected=[itemById(db,id),...descendants(db,id,true)].filter(Boolean);
  return affected.some(i=>g.byItem.get(i.id)?.length>1||i.locationParent||g.siblings(g.primary(i).id).some(p=>!p.primary));
 }
+// The Daily Planner's blocks of deleted items go with them, and come back with Restore.
+function plannedBlocks(db,ids){
+ const p=db.planner;if(!p)return null;
+ const pick=o=>Object.fromEntries(Object.entries(o||{}).filter(([,r])=>ids.has(r.item)).map(([k,r])=>[k,structuredClone(r)])),sessions=pick(p.sessions),rules=pick(p.rules);
+ return Object.keys(sessions).length||Object.keys(rules).length?{sessions,rules}:null;
+}
+function restoreBlocks(db,i){
+ const plan=i.trashedPlan;delete i.trashedPlan;if(!plan||!db.planner)return;
+ const active=r=>itemById(db,r?.item)&&!itemById(db,r.item).archived,before=structuredClone(db.planner);
+ for(const k of ['sessions','rules'])for(const [id,r] of Object.entries(plan[k]||{}))if(active(r)&&(k==='rules'||!db.planner.sessions[id]))db.planner[k][id]=structuredClone(r);
+ try{PlannerModel.validate(db)}catch(error){console.warn(error);db.planner=before}
+}
 function trashSubtree(db,id){
  const i=itemById(db,id);if(!i||branchHasLinkedLocations(db,id))return false;
+ const plan=plannedBlocks(db,new Set([id,...descendants(db,id,true).map(x=>x.id)]));
  if(archiveSubtree(db,id,true)===false)return false;
- i.trashedAt=now();return true;
+ i.trashedAt=now();if(plan)i.trashedPlan=plan;else delete i.trashedPlan;return true;
 }
 // Deleting linked items everywhere also goes to Recently deleted. Each item is archived under its
 // former primary parent (or at the root) and keeps where its links were (trashedLinks), so Restore
 // can put them back where those places still exist.
 function trashDeletedEverywhere(db,deleted,links=new Map()){
- const at=now();
+ const at=now(),plan=plannedBlocks(db,deleted);
  for(const i of db.items){
    if(!deleted.has(i.id))continue;
    delete i.locationId;delete i.locationParent;
    if(i.parentId&&!itemById(db,i.parentId))i.parentId=null;
    if(!i.parentId&&(!i.rootId||db.items.some(x=>x!==i&&!x.parentId&&x.rootId===i.rootId)))i.rootId=allocateRootId(db,i.type);
    i.archived=true;touch(db,i);
-   if(!deleted.has(i.parentId)){i.trashedAt=at;const l=links.get(i.id);if(l?.length)i.trashedLinks=l;else delete i.trashedLinks}
+   if(!deleted.has(i.parentId)){i.trashedAt=at;const l=links.get(i.id);if(l?.length)i.trashedLinks=l;else delete i.trashedLinks;
+     const own=plan&&plannedBlocks({planner:plan},new Set([i.id,...descendants(db,i.id,true).map(x=>x.id)]));if(own)i.trashedPlan=own;else delete i.trashedPlan}
  }
 }
 function relinkRestored(db,i){
@@ -174,7 +188,7 @@ function trashedRoots(db){return db.items.filter(i=>i.trashedAt&&i.archived).sor
 function restoreTrashed(db,id){
  const i=itemById(db,id);if(!i)return false;
  if(archiveSubtree(db,id,false)===false)return false;
- delete i.trashedAt;relinkRestored(db,i);touch(db,i);return true;
+ delete i.trashedAt;relinkRestored(db,i);restoreBlocks(db,i);touch(db,i);return true;
 }
 // Where a restored item is now. One whose parent is still archived moved up to the nearest active parent.
 function restoredPlace(item,before){

@@ -17,8 +17,11 @@ function dmShiftWork(dates,start){
 // ---- Several Todos: the Dates menu ----
 // What moves: the date the row shows (an overdue Due date, else the next Scheduled date, else the Due date).
 // Of several Scheduled dates, the ones after the shown one keep their distance to it; past ones stay.
-function dmShownDates(item){
+function dmShownDates(item,day=null){
  const scheduled=[...(item.scheduledDates||[])].filter(validDate).sort(),t=today();
+ // From a day in the Calendar: the date of that day.
+ if(day&&scheduled.includes(day))return {kind:'scheduled',dates:[day],keep:scheduled.filter(d=>d!==day)};
+ if(day&&dueDateOf(item)===day)return {kind:'due',dates:[day],keep:[]};
  if(item.type==='Todo'){const w=itemWhen(item,t);if(w?.why==='due')return {kind:'due',dates:[w.date],keep:[]}}
  if(!scheduled.length)return null;
  const at=scheduled.findIndex(d=>d>=t),from=at<0?scheduled.length-1:at;
@@ -26,25 +29,36 @@ function dmShownDates(item){
 }
 function dmCanMove(item){return !item.archived&&!item.heading&&!isRecurringTodo(item)&&(item.type==='Todo'?!['Done','Cancelled'].includes(item.status):!!item.scheduledDates?.length)}
 // to: a day every item's date goes to (one without a date is scheduled there); by: d => d moved from its own place.
-function moveDatesOf(ids,{to=null,by=null,label}){
+function moveDatesOf(ids,{to=null,by=null,label,day=null}){
  const items=ids.map(id=>itemById(db,id)).filter(Boolean),changes=[];
  for(const item of items){
    if(!dmCanMove(item))continue;
-   const shown=dmShownDates(item);
+   const shown=dmShownDates(item,day);
    if(!shown){if(to)changes.push({item,scheduled:[to]});continue}
    const days=to?Math.round((new Date(to+'T12:00:00')-new Date(shown.dates[0]+'T12:00:00'))/864e5):0;
    const moved=shown.dates.map(d=>to?whenShift(d,days):by(d));
    if(moved.join()===shown.dates.join())continue;
-   changes.push(shown.kind==='due'?{item,due:moved[0]}:{item,scheduled:[...new Set([...shown.keep,...moved])].sort()});
+   if(shown.kind!=='due'){changes.push({item,scheduled:[...new Set([...shown.keep,...moved])].sort()});continue}
+   // A late Task whose Scheduled dates have passed too: the last one moves along, or it would stay late.
+   const plan=[...(item.scheduledDates||[])].filter(validDate).sort(),passed=!day&&plan.length&&plan.at(-1)<today()&&moved[0]>shown.dates[0];
+   changes.push({item,due:moved[0],...(passed?{scheduled:[...new Set([...plan.slice(0,-1),to||by(plan.at(-1))])].sort()}:{})});
  }
  const repeating=items.filter(isRecurringTodo).length,left=repeating?` ${repeating} repeating Task${repeating===1?' keeps its':'s keep their'} dates.`:'';
  if(!changes.length){toast((to?'Nothing to move: they are on that day already.':'Nothing to move: these items have no date.')+left);return false}
  if(editorIsOpen())syncModelFromRich();
  const ask=orderDateWatch(changes.map(c=>c.item.id));checkpoint();
- for(const c of changes){if(c.due)c.item.dueDate=c.due;else c.item.scheduledDates=c.scheduled;touch(db,c.item)}
+ for(const c of changes){if(c.due)c.item.dueDate=c.due;if(c.scheduled)c.item.scheduledDates=c.scheduled;touch(db,c.item)}
  render();if(editorIsOpen()&&selected)edit(selected);
  const n=changes.length,word=changes.every(c=>c.item.type==='Todo')?'Task':'item';
- toast(`${n} ${word}${n===1?'':'s'} moved ${label}.${left}`);ask();return true;
+ const late=changes.filter(c=>whenGroupOf(c.item)==='1-overdue').length;
+ toast(`${n} ${word}${n===1?'':'s'} moved ${label}.${late?` ${late===n?(n===1?'It is':'They are'):late+(late===1?' is':' are')} still late.`:''}${left}`);ask();return true;
+}
+// The same moves for one item, from its own menu. day: the day it was clicked on in the Calendar.
+function itemMoveChoices(item,x,y,day=null){
+ if(!dmCanMove(item)||!dmShownDates(item,day))return [];
+ const t=today(),monday=whenShift(whenMonday(t),7),at=dmShownDates(item,day).dates[0],go=(d,label)=>moveDatesOf([item.id],{to:d,label,day});
+ return [...(at===t?[]:[['Move to today',()=>go(t,'to today')]]),...(at===whenShift(t,1)?[]:[['Move to tomorrow',()=>go(whenShift(t,1),'to tomorrow')]]),...(at===monday?[]:[['Move to next Monday',()=>go(monday,'to '+ocDay(monday))]]),
+   ['Move to…',()=>pickDateAt(x,y,at<t?t:at,d=>go(d,'to '+ocDay(d)),'Move to')]];
 }
 function groupDateChoices(items,x,y){
  const live=items.filter(dmCanMove),out=[],ids=items.map(i=>i.id),t=today();
@@ -60,6 +74,25 @@ function groupDateChoices(items,x,y){
  if(items.some(i=>i.scheduledDates?.length))last.push(['Unschedule all dates',()=>{if(editorIsOpen())syncModelFromRich();checkpoint();for(const i of items)if(i.scheduledDates?.length){i.scheduledDates=[];touch(db,i)}render();if(editorIsOpen()&&selected)edit(selected);toast('Unscheduled')}]);
  if(out.length&&last.length)out.push('-');
  return [...out,...last];
+}
+
+// ---- All late Tasks to today ----
+// Late by a Scheduled or Due date. A passed Milestone or Project month is a plan of its own and stays; so does a repeating Task.
+function lateTasks(ids=null){
+ const from=ids?ids.map(id=>itemById(db,id)).filter(Boolean):db.items;
+ return from.filter(i=>!i.archived&&whenGroupOf(i)==='1-overdue'&&dmCanMove(i)&&['due','scheduled'].includes(itemWhen(i)?.why));
+}
+function offerLateToToday(ids=null){
+ if(!db)return;const list=lateTasks(ids),n=list.length;
+ if(!n)return toast(ids?'None of these can be moved: they repeat, or belong to a passed Milestone or Project.':'No late Tasks to move.');
+ const due=list.filter(i=>itemWhen(i).why==='due').length;
+ modal(n===1?'Move the late Task to today?':`Move ${n} late Tasks to today?`,
+   due?(due===n?(n===1?'Its Due date has passed and becomes today.':'Their Due dates have passed and become today.'):`${due} of them ${due===1?'has a Due date that has passed; it becomes':'have a Due date that has passed; those become'} today. The others are scheduled for today.`):(n===1?'It is scheduled for today.':'They are scheduled for today.'),
+   'Move',()=>moveDatesOf(list.map(i=>i.id),{to:today(),label:'to today'}));
+}
+function lateHeadMenu(e,ids){
+ e.preventDefault();e.stopPropagation();const r=e.currentTarget?.getBoundingClientRect?.()||e.target.getBoundingClientRect(),key=!e.clientX&&!e.clientY,n=lateTasks(ids).length;
+ DailyPlanner.popup(key?r.left:e.clientX,key?r.bottom:e.clientY,[[n===1?'Move it to today…':n?`Move all ${n} to today…`:'Move all to today…',()=>offerLateToToday(ids)]],document.activeElement);
 }
 
 // ---- Moved later: the Todos that come after ----

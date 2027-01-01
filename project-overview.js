@@ -22,7 +22,7 @@ function projectTaskGroup(item,t=today()){
  return when==='5-none'?'none':when==='4-later'?'later':'week';
 }
 function projectOverviewData(project){
- const finished=i=>['Done','Cancelled'].includes(i.status),t=today(),inside=projectContents(project),tasks=ocTodos(inside),done=tasks.filter(i=>i.status==='Done').length;
+ const finished=i=>['Done','Cancelled'].includes(i.status),t=today(),inside=projectContents(project),{done,total}=projectProgress(project);
  // A Task just marked done stays in its place for the same two seconds as in the Outline.
  // The counts are those of the Outline and Projects (projectProgress); repeating Tasks are listed but not counted there.
  const listed=inside.filter(i=>i.type==='Todo'&&!i.heading&&(!finished(i)||completionGrace.has(i.id)));
@@ -30,7 +30,7 @@ function projectOverviewData(project){
  for(const i of listed)by.get(projectOverviewPlace(i,t)).push(i);
  for(const [k,list] of by)if(k!=='none')list.sort((a,b)=>day(a).localeCompare(day(b)));
  const next=[...by.get('week'),...by.get('later')].find(i=>i.status==='Todo');
- return {t,open:listed.filter(i=>!finished(i)).length,done,total:tasks.length,late:by.get('late').filter(i=>!finished(i)).length,next,by,notes:inside.filter(i=>String(i.content||'').trim())};
+ return {t,open:listed.filter(i=>!finished(i)).length,done,total,late:by.get('late').filter(i=>!finished(i)).length,next,by,notes:inside.filter(i=>String(i.content||'').trim())};
 }
 // The group a Task is listed in; one that is fading out keeps the group it had.
 const projectLastPlace=new Map();
@@ -49,7 +49,7 @@ function projectNoteLine(text){
  for(const line of String(text||'').split('\n')){
    if(/^(`{3,}|~{3,})/.test(line)){fence=!fence;continue}
    if(fence||/^\s*(\|[\s|:-]+\||[-*_]{3,})\s*$/.test(line))continue;
-   const host=document.createElement('template');host.innerHTML=markdownToEditorHTML(line);host.content.querySelectorAll('.md-fence,.md-list-marker,svg').forEach(n=>n.remove());
+   const host=document.createElement('template');host.innerHTML=markdownToEditorHTML(line);host.content.querySelectorAll('br').forEach(n=>n.replaceWith(' '));host.content.querySelectorAll('.md-fence,.md-list-marker,svg').forEach(n=>n.remove());
    const plain=host.content.textContent.replace(/[\u200b\s]+/g,' ').trim();if(!plain)continue;if(!/^#{1,6} /.test(line))return plain.slice(0,200);heading=heading||plain;
  }
  return heading.slice(0,200)||'Picture or table';

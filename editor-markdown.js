@@ -19,8 +19,13 @@ function escapeMarkdownBlockStart(s){
 function wrapLines(inner,wrap){return inner.split('\n').map(line=>line.replace(/\u200b/g,'').trim()?wrap(line):line).join('\n')}
 // An address in a link: brackets in pairs, as in "Report (1).pdf", can stay; others would end the link early.
 function linkTarget(href){return /^(?:[^()]|\((?:(?!%29)[^()\s])*\))*$/.test(href)?href:href.replace(/\)/g,'%29')}
+// Blocks that are one line of Markdown each: a line break inside them (Shift+Enter) is written as <br>.
+const KEEPS_BREAKS=/^(?:li|ul|ol|check|quote|h[1-6])$/;
 function serializeInline(node){
-  if(node.nodeType===Node.TEXT_NODE){const value=caretAnchors.has(node)?(node.nodeValue||"").replace("\u200b",""):(node.nodeValue||"");return node.parentElement?.closest('code,pre')?value:escapeMarkdownText(value)}
+  if(node.nodeType===Node.TEXT_NODE){
+    const value=caretAnchors.has(node)?(node.nodeValue||"").replace("\u200b",""):(node.nodeValue||"");if(node.parentElement?.closest('code,pre'))return value;
+    // In a bullet, quote or heading "<br>" is a line break (see serializeEditorBlock), so the typed characters are marked as text.
+    const text=escapeMarkdownText(value);return /<br/i.test(text)&&KEEPS_BREAKS.test(node.parentElement?.closest('[data-mdblock]')?.dataset.mdblock||'')?text.replace(/<(?=br\s*\/?>)/gi,'\\<'):text}
   if(node.nodeType!==Node.ELEMENT_NODE)return "";
   if(node.hasAttribute?.('data-inline-todo'))return serializeInlineTodo(node);
   if(node.classList?.contains("mdref"))return node.dataset.md||node.dataset.brokenMd||node.textContent||"";
@@ -85,7 +90,8 @@ function serializeEditorBlock(n,parts){
       // Text that ended up on a divider is kept as a line below it.
       const text=[...n.childNodes].filter(x=>x.nodeName!=="HR").map(serializeInline).join("").replace(/\u200b/g,"").trim();if(text)parts.push(escapeMarkdownBlockStart(text));return}
     let children=[...n.childNodes].filter(x=>!(x.nodeType===Node.ELEMENT_NODE&&(x.classList?.contains("md-check")||x.classList?.contains("md-list-marker"))));
-    let inner=children.map(serializeInline).join("").replace(/\n$/,"");
+    let inner=children.map(serializeInline).join("").replace(KEEPS_BREAKS.test(block)?/\n+$/:/\n$/,"");
+    if(KEEPS_BREAKS.test(block))inner=inner.replace(/\n/g,"<br>");
     // After a line break inside the block, "- " or "# " is text too.
     inner=inner.split("\n").map((line,k)=>k?escapeMarkdownBlockStart(line):line).join("\n");
     if(block==="check"&&!n.dataset.checkHeading&&/^(#{1,6}|>) /.test(inner))inner="\\"+inner;
@@ -709,7 +715,12 @@ function syncRichFromModel(item){
  $("editorTitle").value=item?.title||"";resizeDocumentTitle();
  $("richEditor").innerHTML=markdownToEditorHTML(item?.content||"");restoreManagedImageWidths();ensureInlineTodoExits();ensureLineAfterTrailingReference();
  savedRichRange=null;resetEditorHistoryGroup();normalizeRichTitleLine();normalizeEditorLists();restoreEditorFolds(item?.id);
+ richBaseline=item?{text:String(item.content||''),shown:editorHTMLToMarkdown()}:null;
 }
+// What the editor made of a note when it opened it. As long as it still shows exactly that, the note keeps its own
+// text: opening and closing a note never rewrites it (other bullets, numbers, spaces in a table).
+let richBaseline=null;
+function richEditorText(){const shown=editorHTMLToMarkdown();return richBaseline&&shown===richBaseline.shown?richBaseline.text:shown}
 function paintItemTitle(item){
  for(const row of document.querySelectorAll('#tree .row[data-id],#pinnedOutline .row[data-id]')){
    if(row.dataset.id!==item.id)continue;
@@ -726,15 +737,41 @@ function updateEditorModel(content){
  const i=editorShownDocument();if(!i)return;
  const title=$("editorTitle").value,changed=title!==i.title||content!==i.content;
  if(!changed)return;
- const titleChanged=title!==i.title;const filesBefore=content!==i.content&&typeof recordAddedFiles==='function'?i.content:null;if(filesBefore!==null)recordAddedFiles(i,filesBefore,content);i.title=title;i.content=content;touch(db,i);if(filesBefore!==null)filesChanged();
+ const titleChanged=title!==i.title;const filesBefore=content!==i.content&&typeof recordAddedFiles==='function'?i.content:null;if(filesBefore!==null)recordAddedFiles(i,filesBefore,content);i.title=title;i.content=content;touch(db,i);if(filesBefore!==null){filesChanged();noteLostTasks(filesBefore,content)}
  if(titleChanged)paintItemTitle(i);paintOutlineChecks(i);$("updated").textContent=new Date(i.updatedAt).toLocaleString('en-GB',{hourCycle:'h23'});
+}
+// A line with a Task in it was deleted: the Task stays in the Outline. Say so, and offer to delete it too. Undo, or
+// pasting the line back, takes the message away.
+let lostTasks=null,lostTasksTimer=0;
+function noteLostTasks(before,after){
+ if(!before.includes('data-inline-todo')&&!after.includes('data-inline-todo'))return;
+ const ids=text=>text.includes('data-inline-todo')?[...new Set(inlineTodoRecords(text).map(r=>r.id))]:[],now=new Set(ids(after));
+ if(lostTasks?.some(id=>now.has(id))){lostTasks=null;dropActionToast()}
+ const gone=ids(before).filter(id=>{const i=itemById(db,id);return !now.has(id)&&i&&!i.archived&&i.type==='Todo'});
+ if(!gone.length||keepTaskQuietly)return;
+ const owner=db;clearTimeout(lostTasksTimer);
+ // A moment later, so a cut line that is pasted at once says nothing.
+ lostTasksTimer=setTimeout(()=>{
+   if(db!==owner)return;
+   const left=gone.filter(id=>{const i=itemById(db,id);return i&&!i.archived&&!inlineTodoHosts(id,{fresh:true}).length});if(!left.length)return;
+   lostTasks=left;const one=left.length===1,name=one?'“'+(itemById(db,left[0]).title||'(untitled)')+'” stays':left.length+' Tasks stay';
+   toast(name+' in the Outline.',8000,{label:one?'Delete the Task too':'Delete the Tasks too',run:()=>deleteLostTasks(left)});
+ },350);
+}
+let keepTaskQuietly=false;
+function deleteLostTasks(ids){
+ if(editorIsOpen())syncModelFromRich();
+ const items=ids.map(id=>itemById(db,id)).filter(i=>i&&!i.archived);if(!items.length)return;
+ if(items.some(i=>descendants(db,i.id).length)){toast('It has items under it. Delete it in the Outline to see what goes with it.',6000);return}
+ checkpoint();for(const i of items)if(!trashSubtree(db,i.id))trashLinkedBranch(db,i.id);
+ lostTasks=null;render();toast(items.length===1?'Task moved to Recently deleted':items.length+' Tasks moved to Recently deleted');
 }
 function syncModelFromSource({canonicalize=false}={}){
  const text=$("content").value;updateEditorModel(canonicalize?canonicalizeReferences(text):text);
 }
 function syncModelFromRich(){
  if(sourceMode()){syncModelFromSource();return}
- ensureInlineTodoExits();normalizeEditorLists();updateEditorModel(editorHTMLToMarkdown());syncSourceFromModel(editorShownDocument());
+ ensureInlineTodoExits();normalizeEditorLists();updateEditorModel(richEditorText());syncSourceFromModel(editorShownDocument());
 }
 
 let savedRichRange=null;
@@ -752,10 +789,22 @@ function richSelectionTouchesTitleLine(){return document.activeElement===$("edit
 function rejectTitleFormatting(){toast("Formatting applies to the body. The title is plain text.")}
 let editorHistoryAt=0,editorHistoryOwner=null;
 function resetEditorHistoryGroup(){editorHistoryAt=0;editorHistoryOwner=null}
-function ensureRichHistoryCheckpoint(){
- const owner=selected+":"+(document.activeElement?.id||"body"),time=Date.now();
- const fresh=owner!==editorHistoryOwner||time-editorHistoryAt>900;
- if(fresh)checkpoint();editorHistoryAt=time;editorHistoryOwner=owner;return fresh;
+// Typing is one Undo step until a pause, until deleting starts, or after a finished sentence or ten seconds (at the
+// next space). Deleting after typing, and replacing a selection, always starts a step of its own, so Undo brings
+// back exactly what was taken away, however fast it happened.
+let editorHistoryKind='',editorHistoryStart=0;
+function ensureRichHistoryCheckpoint(inputType='',data=null){
+ const owner=selected+":"+(document.activeElement?.id||"body"),time=Date.now(),kind=String(inputType).startsWith('delete')?'delete':'type';
+ const fresh=owner!==editorHistoryOwner||time-editorHistoryAt>900||(kind==='delete'&&editorHistoryKind!=='delete')||editorSelectionHasText()||(data!=null&&/^\s$/.test(data)&&(time-editorHistoryStart>10000||time-editorHistoryStart>2000&&/[.!?…]$/.test(textBeforeEditorCaret())));
+ if(fresh){checkpoint();editorHistoryStart=time}editorHistoryAt=time;editorHistoryOwner=owner;editorHistoryKind=kind;return fresh;
+}
+function editorSelectionHasText(){
+ const el=document.activeElement;if(el&&'selectionStart' in el&&el.selectionStart!=null)return el.selectionStart!==el.selectionEnd;
+ const sel=window.getSelection();return !!sel?.rangeCount&&!sel.isCollapsed&&rangeBelongsToRichEditor(sel.getRangeAt(0));
+}
+function textBeforeEditorCaret(){
+ const el=document.activeElement;if(el&&'selectionStart' in el&&el.selectionStart!=null)return el.value.slice(0,el.selectionStart);
+ const sel=window.getSelection(),r=sel?.rangeCount&&sel.getRangeAt(0);return r&&r.startContainer.nodeType===3?r.startContainer.data.slice(0,r.startOffset).replace(/\u200b/g,''):'';
 }
 function forceRichHistoryCheckpoint(){checkpoint();resetEditorHistoryGroup()}
 function ensureSourceHistoryCheckpoint(){return ensureRichHistoryCheckpoint()}
@@ -804,7 +853,7 @@ function applyInlineMarkdown(){
  const text=node.nodeValue.slice(0,range.startOffset);
  const block=bodyBlock(node);
  if(block&&window.importTypedImage&&/^!\[[^\]\n]*\]\([^)\s]+\)$/.test(richBlockPlainText(block).replace(/\u200b/g,'').trim())&&text.endsWith(')')){window.importTypedImage(block);return}
- const match=/(\*\*(?!\s)([^*\n]*[^*\s])\*\*|(?<![*\\])\*(?!\s)([^*\n]*[^*\s])\*|`([^`\n]+)`|~~([^~\n]+)~~|==([^=\n]+)==|(?<!!)\[([^\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\))$/.exec(text);
+ const match=/(\*\*(?!\s)([^*\n]*[^*\s])\*\*|(?<![*\\])\*(?!\s)([^*\n]*[^*\s])\*|`([^`\n]+)`|~~(?!\s)([^~\n]*[^~\s])~~|==(?!\s)([^=\n]*[^=\s])==|(?<!!)\[([^\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\))$/.exec(text);
  if(!match){linkTypedAddress(node,range.startOffset,true);return}
  const tag=match[2]?'strong':match[3]?'em':match[4]?'code':match[5]?'s':match[6]?'mark':'a',value=match[2]||match[3]||match[4]||match[5]||match[6]||match[7];
  if(tag==='a'&&!safeEditorURL(match[8]))return;
@@ -837,21 +886,46 @@ function formatInlineCode(){
 function clipboardHTMLToMarkdown(html){
  const doc=new DOMParser().parseFromString(html,'text/html');
  doc.querySelectorAll('script,style,iframe,object,embed,svg,math,template,link,meta').forEach(n=>n.remove());
+ const BLOCKS='p,div,ul,ol,pre,table,h1,h2,h3,h4,h5,h6,blockquote,hr,dl,section,article';
+ // Google Docs puts everything it copies in one <b> that isn't bold.
+ doc.querySelectorAll('b[id^="docs-internal-guid"]').forEach(n=>n.replaceWith(...n.childNodes));
+ // Marks touch the text: spaces at the edges go outside them, and around nothing there are none.
+ const marked=(text,open,close=open)=>wrapLines(text,line=>{const m=/^(\s*)([\s\S]*?)(\s*)$/.exec(line);return m[2]?m[1]+open+m[2]+close+m[3]:line});
  const inline=node=>{
    if(node.nodeType===3)return node.parentElement?.closest('pre')?node.nodeValue:escapeMarkdownText(node.nodeValue.replace(/\s+/g,' '));if(node.nodeType!==1)return '';
    if(node.hasAttribute('data-inline-todo'))return serializeInlineTodo(node);
-   const tag=node.tagName;let text=[...node.childNodes].map(inline).join('');
+   const tag=node.tagName;let text=[...node.childNodes].map(inline).join('');const weight=node.style.fontWeight;
    if(tag==='BR')return '\n';if(tag==='IMG')return node.getAttribute('alt')||'';
-   if(tag==='A'){const href=node.getAttribute('href');return safeEditorURL(href)?`[${text}](${linkTarget(href)})`:text}
+   if(tag==='A'){const href=node.getAttribute('href');return safeEditorURL(href)&&text.trim()?wrapLines(text,line=>`[${line}](${linkTarget(href)})`):text}
    if(tag==='CODE')return '`'+node.textContent+'`';
-   if(['B','STRONG'].includes(tag)||Number(node.style.fontWeight)>=600||node.style.fontWeight==='bold')text='**'+text+'**';
-   if(['I','EM'].includes(tag)||node.style.fontStyle==='italic')text='*'+text+'*';
-   if(tag==='U'||node.style.textDecoration.includes('underline'))text='<u>'+text+'</u>';
-   if(['S','STRIKE','DEL'].includes(tag)||node.style.textDecoration.includes('line-through'))text='~~'+text+'~~';
-   if(tag==='MARK')text='=='+text+'==';
+   if(['B','STRONG'].includes(tag)&&weight!=='normal'&&!(Number(weight)<600&&weight)||Number(weight)>=600||weight==='bold')text=marked(text,'**');
+   if(['I','EM'].includes(tag)&&node.style.fontStyle!=='normal'||node.style.fontStyle==='italic')text=marked(text,'*');
+   if(tag==='U'||node.style.textDecoration.includes('underline'))text=marked(text,'<u>','</u>');
+   if(['S','STRIKE','DEL'].includes(tag)||node.style.textDecoration.includes('line-through'))text=marked(text,'~~');
+   if(tag==='MARK')text=marked(text,'==');
    return text;
  };
- const lines=[];
+ // One line of Markdown: line breaks in it become <br>.
+ const oneLine=text=>text.replace(/[^\S\n]*\n[^\S\n]*/g,'\n').trim().replace(/\n+/g,'<br>');
+ // What a bullet holds besides the lists inside it: two paragraphs in one bullet stay two lines.
+ const bulletText=(li,skip)=>{const parts=[''];const walk=node=>{for(const n of node.childNodes){
+   if(skip?.contains(n)||['UL','OL'].includes(n.nodeName)||n.nodeName==='INPUT')continue;
+   if(n.nodeType===1&&/^(P|DIV|H[1-6]|BLOCKQUOTE|SECTION|ARTICLE)$/.test(n.tagName)){parts.push('');walk(n);parts.push('')}
+   else if(n.nodeType===1&&n.querySelector('ul,ol,input'))walk(n);
+   else parts[parts.length-1]+=inline(n)}};walk(li);
+   return oneLine(parts.filter(p=>p.trim()).map(p=>p.trim()).join('\n')).replace(/^\[(?=[ xX]\] )/,'\\[')};
+ // A ticked list: a checkbox in the bullet (web pages), or a bullet that is one (Google Docs).
+ const tick=li=>{const box=[...li.querySelectorAll('input[type=checkbox]')].find(b=>b.closest('li')===li);if(box)return box.hasAttribute('checked')?'[x] ':'[ ] ';
+   const on=li.getAttribute('aria-checked');return li.getAttribute('role')==='checkbox'&&on?on==='true'?'[x] ':'[ ] ':''};
+ const lines=[],wordCount=[];
+ // Word keeps its lists as ordinary paragraphs: the level is in their style, the mark (·, o, 1.) in their text.
+ function wordBullet(node){
+   const level=/mso-list:\s*l\d+\s+level(\d+)/i.exec(node.getAttribute('style')||'');if(!level)return false;
+   const sign=[...node.querySelectorAll('span')].find(x=>/mso-list:\s*ignore/i.test(x.getAttribute('style')||'')),depth=Math.min(8,+level[1]-1);
+   const mark=(sign?.textContent||'').replace(/\s+/g,''),numbered=/^\(?(?:\d+|[a-z]{1,4})[.)]$/i.test(mark);
+   wordCount.length=depth+1;const count=wordCount[depth]=(wordCount[depth]||0)+1,given=parseInt(mark);
+   sign?.remove();lines.push('    '.repeat(depth)+(numbered?(given||count)+'. ':'- ')+bulletText(node));return true;
+ }
  function blocks(parent,depth=0){let pending='';const flush=()=>{if(pending.trim())lines.push(pending);pending=''};
    for(const node of parent.childNodes){
      if(node.nodeType!==1){pending+=inline(node);continue}
@@ -860,19 +934,52 @@ function clipboardHTMLToMarkdown(html){
      if(node.hasAttribute('data-mdblock')){flush();const holder=doc.createElement('div');holder.append(node.cloneNode(true));lines.push(editorHTMLToMarkdown(holder));continue}
      if(tag==='UL'||tag==='OL'){
        flush();let index=Number(node.getAttribute('start'))||1;
-       for(const li of node.children){if(li.tagName!=='LI')continue;
-         const text=[...li.childNodes].filter(n=>!['UL','OL'].includes(n.nodeName)).map(inline).join('');
-         lines.push('    '.repeat(depth)+(tag==='OL'?index+++'. ':'- ')+text);
-         for(const nested of li.children)if(['UL','OL'].includes(nested.tagName)){const holder=doc.createElement('div');holder.append(nested.cloneNode(true));blocks(holder,depth+1)}
+       for(const li of node.children){
+         if(['UL','OL'].includes(li.tagName)){const holder=doc.createElement('div');holder.append(li.cloneNode(true));blocks(holder,depth+1);continue} // a list straight inside a list
+         if(li.tagName!=='LI')continue;
+         const box=tick(li);lines.push('    '.repeat(depth)+(tag==='OL'&&!box?index+++'. ':'- ')+box+bulletText(li));
+         for(const nested of li.querySelectorAll('ul,ol'))if(nested.parentElement.closest('ul,ol,li')===li){const holder=doc.createElement('div');holder.append(nested.cloneNode(true));blocks(holder,depth+1)}
        }
      }else if(tag==='HR'){flush();lines.push('---')}
      else if(tag==='PRE'){flush();lines.push('```\n'+node.textContent+'\n```')}
-     else if(/^(P|DIV|H[1-6]|BLOCKQUOTE|SECTION|ARTICLE|TR|TABLE|TBODY)$/.test(tag)){
-       flush();if(node.querySelector('p,div,ul,ol,pre,table'))blocks(node,depth);
-       else lines.push(/^H/.test(tag)?'#'.repeat(Math.min(6,Number(tag[1])))+' '+inline(node):tag==='BLOCKQUOTE'?'> '+inline(node):escapeMarkdownBlockStart(inline(node)));
-     }else pending+=inline(node);
+     else if(/^(P|DIV|H[1-6]|BLOCKQUOTE|SECTION|ARTICLE|MAIN|HEADER|FOOTER|ASIDE|FIGURE|FIGCAPTION|DL|DT|DD|TR|TBODY)$/.test(tag)){
+       flush();if(tag==='P'&&wordBullet(node))continue;if(tag==='P')wordCount.length=0;
+       const from=lines.length;
+       if(node.querySelector(BLOCKS)||node.querySelector('dt,dd,figcaption,main,header,footer,aside')){blocks(node,depth);if(tag==='BLOCKQUOTE')for(let k=from;k<lines.length;k++)if(lines[k].trim()&&!/\n|^(?:#{1,6} |> |\s*(?:[-*+]|\d+[.)]) |---$|\|)/.test(lines[k]))lines[k]='> '+lines[k]}
+       else if(/^H[1-6]$/.test(tag))lines.push('#'.repeat(Number(tag[1]))+' '+oneLine(inline(node)));
+       else if(tag==='BLOCKQUOTE')lines.push('> '+oneLine(inline(node)));
+       else lines.push(inline(node).trim().split('\n').map(escapeMarkdownBlockStart).join('\n'));
+     }else if(node.querySelector(BLOCKS)){flush();blocks(node,depth)} // <b>, <span> or <a> around whole paragraphs
+     else pending+=inline(node);
    }flush();
  }blocks(doc.body);while(lines.length&&!lines[0].trim())lines.shift();while(lines.length&&!lines.at(-1).trim())lines.pop();return lines.join('\n');
+}
+// Opened from a search: the note scrolls to the first place with the words looked for, and marks it briefly.
+// Words found in the title need no place in the text.
+let foundTextTimer;
+function clearFoundText(){clearTimeout(foundTextTimer);globalThis.CSS?.highlights?.delete('found-text');document.querySelector('.foundTextBlock')?.classList.remove('foundTextBlock')}
+function showFoundText(id,words){
+ clearFoundText();const item=itemById(db,id);if(!item)return;
+ const terms=parseSearchQuery(words).texts.flatMap(t=>searchTerms(t)),title=searchFold(item.title);
+ if(!terms.length||terms.every(t=>title.includes(t)))return;
+ requestAnimationFrame(()=>{
+   if(selected!==id||!editorIsOpen()||sourceMode())return;
+   const phrase=terms.join(' ');let best=null;
+   const texts=block=>{const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT),nodes=[];let text='';while(walker.nextNode()){const node=walker.currentNode;nodes.push({node,start:text.length});text+=node.data}return {nodes,text}};
+   for(const block of $('richEditor').children){
+     const {nodes,text}=texts(block),whole=searchFoldedRanges(text,phrase)[0],some=whole||terms.map(t=>searchFoldedRanges(text,t)[0]).find(Boolean);if(!some)continue;
+     if(whole||!best)best={block,nodes,at:some};if(whole)break;
+   }
+   if(!best)return;
+   revealEditorBlock(best.block);
+   const point=(n,end)=>{const hit=best.nodes.findLast(x=>end?x.start<n:x.start<=n);return [hit.node,n-hit.start]},range=document.createRange();
+   range.setStart(...point(best.at[0]));range.setEnd(...point(best.at[1],true));
+   const pane=document.querySelector('.documentScroll'),box=pane.getBoundingClientRect(),r=range.getBoundingClientRect();
+   if(r.top<box.top+40||r.bottom>box.bottom-40)pane.scrollTop+=r.top-box.top-box.height/3;
+   if(document.activeElement===$('richEditor')){const caret=range.cloneRange();caret.collapse(true);getSelection().removeAllRanges();getSelection().addRange(caret);rememberRichSelection()}
+   if(globalThis.Highlight&&CSS.highlights)CSS.highlights.set('found-text',new Highlight(range));else best.block.classList.add('foundTextBlock');
+   foundTextTimer=setTimeout(clearFoundText,2600);
+ });
 }
 // A cursor on the editor itself rather than in a paragraph (after clicking below the last line, or next to a
 // picture, divider or table) moves into the nearest paragraph, or onto a new line after that block, so pasted
@@ -927,12 +1034,43 @@ function constrainChecklistCaret(){
  const boundary=document.createRange();boundary.setStartAfter(marker);boundary.collapse(true);
  if(range.compareBoundaryPoints(Range.START_TO_START,boundary)<=0){placeCaretAtBodyStart(block);rememberRichSelection()}
 }
+// A caret inside a line break (or another element that holds no text) moves beside it: what is put there would be lost.
+function liftRangeOutOfVoid(range){
+ for(const edge of ['start','end']){
+   const n=range[edge+'Container'];if(n.nodeType!==1||!/^(BR|IMG|HR|INPUT)$/.test(n.nodeName)||!n.parentNode)continue;
+   const at=Array.prototype.indexOf.call(n.parentNode.childNodes,n);edge==='start'?range.setStart(n.parentNode,at):range.setEnd(n.parentNode,at);
+ }
+ return range;
+}
+// Bullets typed as characters (e-mails, PDFs, chats) become list lines: •, ◦, ▪ and so on, and – or — when at least
+// two lines in a row start with one (a single dash can be speech or an aside). Word's plain text puts a tab after o, · or §.
+const TYPED_BULLET=/^([ \t\u00a0]*)(?:([•◦▪▫‣●○■□∙⁃])[ \t\u00a0]*|([o·§])\t[ \t\u00a0]*|([–—])[ \t\u00a0]+)(?=\S)/;
+function typedBulletsToLists(text){
+ const lines=String(text).replace(/\r\n?/g,'\n').split('\n'),marks=[];let fence=false;
+ for(const line of lines){if(/^\s*(```|~~~)/.test(line))fence=!fence;marks.push(fence?null:line.match(TYPED_BULLET))}
+ const blank=i=>!lines[i].replace(/[\s\u00a0]/g,''),near=(i,step)=>{let j=i+step;while(j>=0&&j<lines.length&&blank(j))j+=step;return j};
+ const dashes=marks.map((m,i)=>!!m?.[4]&&(!!marks[near(i,-1)]||!!marks[near(i,1)]));
+ const is=marks.map((m,i)=>!!m&&(!m[4]||dashes[i]));if(!is.includes(true))return text;
+ const out=[];let levels=[];
+ for(let i=0;i<lines.length;i++){
+   if(!is[i]){
+     // An empty line between two bullets is only the space between paragraphs.
+     if(blank(i)&&is[near(i,-1)]&&is[near(i,1)])continue;
+     if(!blank(i))levels=[];out.push(lines[i]);continue;
+   }
+   const width=marks[i][1].replace(/\t/g,'    ').length;
+   while(levels.length&&levels.at(-1)>width)levels.pop();
+   if(!levels.length||levels.at(-1)<width)levels.push(width);
+   out.push('  '.repeat(levels.length-1)+'- '+lines[i].slice(marks[i][0].length));
+ }
+ return out.join('\n');
+}
 function pasteBodyText(e){
  e.preventDefault();leaveDivider();constrainCodeCaret();const text=e.clipboardData?.getData('text/plain')||'',html=e.clipboardData?.getData('text/html')||'';
  if(!text&&!html)return;forceRichHistoryCheckpoint();keepRichCaretVisible();
  if(activeTableCell()){const source=html?clipboardHTMLToMarkdown(html):text;document.execCommand('insertHTML',false,tableCellHTML(source.replace(/\r?\n/g,'<br>')));syncModelFromRich();return}
  const sel=window.getSelection();if(!sel?.rangeCount)return;
- const range=sel.getRangeAt(0);if(!rangeBelongsToRichEditor(range))return;
+ const range=liftRangeOutOfVoid(sel.getRangeAt(0));if(!rangeBelongsToRichEditor(range))return;
  const fileURL=pastedFileURL(text);
  if(fileURL&&bodyBlock(range.startContainer)?.dataset.mdblock!=='code'){
    insertFormattedPaste(`[${fileURL}](${fileURL})`,range);return;
@@ -949,10 +1087,12 @@ function pasteBodyText(e){
    // #64: clipboard HTML often wraps the copied text in line breaks or space markers, which would arrive as
    // extra spaces. Take the leading and trailing spaces from the plain-text copy instead.
    if(!own&&html&&markdown&&text){const edge=/^[ \t\u00a0]*|[ \t\u00a0]*$/g,[lead,trail]=[text.match(/^[ \t\u00a0]*/)[0],text.match(/[ \t\u00a0]*$/)[0]];markdown=lead+markdown.replace(edge,'')+trail}
-   if(markdown){insertFormattedPaste(markdown,range);return}
+   if(markdown){insertFormattedPaste(own?markdown:typedBulletsToLists(markdown),range);return}
  }
  // #61: pasted item references (from Copy link / Copy embed) become links and embeds straight away.
  if(bodyBlock(range.startContainer)?.dataset.mdblock!=='code'&&/!?\[\[[^\]\n]+\]\]/.test(text)){insertFormattedPaste(text,range);return}
+ const listed=bodyBlock(range.startContainer)?.dataset.mdblock==='code'?text:typedBulletsToLists(text);
+ if(listed!==text){insertFormattedPaste(listed,range);return}
  let block=deleteBodySelection(range);
  if(!block){normalizeRichTitleLine();block=$('richEditor').firstElementChild;range.setStart(block,0);range.collapse(true)}
  const lines=text.replace(/\r\n?/g,'\n').split('\n');
@@ -999,7 +1139,7 @@ function restoreEditorSelection(state){
  const resolve=path=>path.reduce((n,i)=>n?.childNodes[i],$('richEditor'));
  const a=resolve(state.startPath),b=resolve(state.endPath);if(!a||!b)return;
  const limit=n=>n.nodeType===3?n.length:n.childNodes.length;
- const r=document.createRange();r.setStart(a,Math.min(state.start,limit(a)));r.setEnd(b,Math.min(state.end,limit(b)));
+ const r=document.createRange();r.setStart(a,Math.min(state.start,limit(a)));r.setEnd(b,Math.min(state.end,limit(b)));liftRangeOutOfVoid(r);
  const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);if(state.backward)sel.setBaseAndExtent(r.endContainer,r.endOffset,r.startContainer,r.startOffset);rememberRichSelection();
 }
 
@@ -1091,6 +1231,11 @@ class OutlineLocations{
    p.parent=parent;if(parent)p.rootId=null;else if(!p.rootId)p.rootId=this.newRoot();
    if(parent&&expand)this.nodes.get(parent).collapsed=false;this.index();
  }
+ refuseTwins(){
+   for(const [parent,list] of this.children){
+     const seen=new Set();for(const p of list){if(p.item.archived)continue;if(seen.has(p.item.id)){const at=this.nodes.get(parent)?.item;throw Error('“'+(p.item.title||'(untitled)')+'” is already '+(at?'under “'+(at.title||'(untitled)')+'”.':'at the top level.'))}seen.add(p.item.id)}
+   }
+ }
  newRoot(){const occupied=reservedRootOrdinals(this.db);for(const p of this.nodes.values())if(p.rootId)occupied.add(rootOrdinalFromId(p.rootId));
    const trial={nextRootOrdinal:this.db.nextRootOrdinal,reusableRootOrdinals:[...this.db.reusableRootOrdinals]};return rootIdFromOrdinal(takeRootOrdinal(trial,occupied))}
  remove(ids,erase){
@@ -1107,8 +1252,9 @@ class OutlineLocations{
    this.index();this.deleted=erase;
  }
  commit(withCheckpoint=true){
-   this.validate();if(withCheckpoint)checkpoint();nestStrayNodes(this);stabilizeReferences(this.db);
-   const aliases=new OutlineLocations(this.db);locationIndex=null;
+   // First what joins a heading joins it, then the check: nothing has changed yet when it refuses.
+   nestStrayNodes(this);this.refuseTwins();this.validate();if(withCheckpoint)checkpoint();stabilizeReferences(this.db);
+   locationIndex=null;
    this.db.schemaVersion=11;const extra=Object.create(null);
    for(const p of this.nodes.values()){
      const i=p.item,parent=this.nodes.get(p.parent);
@@ -1119,7 +1265,6 @@ class OutlineLocations{
      }else extra[p.id]={item:i.id,parent:p.parent,order:p.order,rootId:p.rootId,collapsed:p.collapsed};
    }
    this.db.locations=extra;locationIndex=null;if(this.deleted){forgetPins(this.db,this.deleted);trashDeletedEverywhere(this.db,this.deleted,this.removedLinks)}
-   for(const p of aliases.nodes.values()){const current=this.nodes.get(p.id);if((current&&aliases.code(p)!==this.code(current))||(!current&&this.byItem.has(p.item.id)))rememberCodeAlias(p.item,aliases.code(p))}
    reconcileAllocator(this.db);this.db.updatedAt=now();markDirty();
  }
 }
@@ -1165,6 +1310,14 @@ function chooseCloneParent(){
  chooseReference(false,dest=>locationChange(tree=>tree.clone(tree.nodes.get(source.id),tree.nodes.get(dest.id),visible)),{
    title:'Link under parent',prompt:'Choose the destination location.',items:()=>choices,describe:i=>i.content,code:i=>i.code,resolve:id=>choices.find(i=>i.id===id),cancel:()=>focusOutlineItem(selected)
  });
+}
+// An item with several places, and everything that is only below it, go to Recently deleted. Items that also have a
+// place elsewhere stay there. Used where there is no question first (the Board).
+function trashLinkedBranch(database,id){
+ const g=new OutlineLocations(database),ids=new Set((g.byItem.get(id)||[]).map(p=>p.id)),queue=[...ids];if(!ids.size)return false;
+ while(queue.length)for(const child of g.children.get(queue.pop())||[])if(!ids.has(child.id)){ids.add(child.id);queue.push(child.id)}
+ const gone=new Set([...g.byItem].filter(([,list])=>list.every(p=>ids.has(p.id))).map(([item])=>item));
+ g.remove(ids,gone);g.commit(false);return true;
 }
 function removeLocation(p,all=false,items=new Set([p.item.id]),placementIds=[p.id]){
  const graph=new OutlineLocations(db),ids=all?new Set([...graph.nodes.values()].filter(n=>items.has(n.item.id)).map(n=>n.id)):new Set(placementIds);
@@ -1534,6 +1687,33 @@ function toggleHighlight(){
 // as in Obsidian and Typora. "[" doesn't close itself, so "[[" still starts a link to an item.
 const AUTO_PAIRS={'(':')','{':'}','[':']','"':'"',"'":"'"},AUTO_WRAP_FORMATS={'*':'italic','`':'code','~':'strikeThrough','=':'highlight'};
 let autoPairAt=null;
+// { with several lines selected: each line with text becomes a Task of its own.
+function tasksFromLines(e,range){
+ const blocks=[...$('richEditor').children].filter(b=>range.intersectsNode(b)&&/^(p|ul|ol|check|quote)$/.test(b.dataset.mdblock||'p'));
+ // A selection that ends at the very start of a line doesn't include that line.
+ const last=blocks.at(-1);if(last&&blocks.length>1){const r=document.createRange();r.selectNodeContents(last);r.setEnd(range.endContainer,range.endOffset);if(!r.toString().replace(/\u200b/g,'').trim())blocks.pop()}
+ const full=blocks.filter(b=>richBlockPlainText(b).replace(/[\u200b\s]+/g,' ').trim()||b.querySelector('img'));
+ // A Task is plain words: a line with a link or a picture would lose it, so that line stays as it is.
+ const lines=full.filter(b=>!b.querySelector('.inlineTodo,img,.mdref,a[href]')),kept=full.filter(b=>!lines.includes(b)&&!b.querySelector('.inlineTodo')).length;
+ const keptText=kept?(kept===1?'A line with a link or picture stays':kept+' lines with a link or picture stay')+' as '+(kept===1?'it is.':'they are.'):'';
+ e.preventDefault();if(!lines.length){toast(keptText||(full.length?'There is a Task in '+(full.length===1?'this line':'these lines')+' already.':'Put the cursor in a line of text first.'));return true}
+ const one=blocks.length===1;syncModelFromRich();forceRichHistoryCheckpoint();let made=0;
+ for(const block of lines){
+   const box=block.dataset.mdblock==='check'?[...block.childNodes].find(n=>n.nodeType===1&&n.matches('input,[contenteditable=false],[data-check]')):null,r=document.createRange();r.selectNodeContents(block);if(box)r.setStartAfter(box);
+   const title=r.toString().replace(/[\u200b\s]+/g,' ').trim();if(!title)continue;
+   let item;try{item=createItem(db,'Todo',selected);joinLastHeading(db,item)}catch(error){toast(error.message);break}
+   item.title=title;touch(db,item);insertInlineOccurrence(r,item,title);made++;
+ }
+ resetEditorHistoryGroup();if(made)toast(made+' Task'+(made===1?'':'s')+' made from '+(one?'this line':'the selected lines')+'.'+(keptText?' '+keptText:''));return true;
+}
+// ⌘⌥↩ / Ctrl+Alt+Enter and “/”: the line with the cursor, or every selected line, becomes a Task.
+function linesToTasks(e={preventDefault(){}}){
+ const sel=getSelection(),range=sel?.rangeCount&&sel.getRangeAt(0);
+ if(!range||!rangeBelongsToRichEditor(range)){e.preventDefault();return toast('Put the cursor in a line of text first.')}
+ if(activeTableCell()){e.preventDefault();return toast('A line in a table can’t become a Task.')}
+ if(range.collapsed&&['code','h1','h2','h3','h4','h5','h6'].includes(bodyBlock(range.startContainer)?.dataset.mdblock)){e.preventDefault();return toast('A heading or code can’t become a Task.')}
+ tasksFromLines(e,range.cloneRange());
+}
 function autoPairKey(e){
  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return false;
  const sel=window.getSelection();if(!sel?.rangeCount)return false;
@@ -1549,13 +1729,18 @@ function autoPairKey(e){
  }
  if(e.key.length!==1||inCode){autoPairAt=null;return false}
  if(!range.collapsed){
+   if(e.key==='{'&&bodyBlock(range.endContainer)!==block)return tasksFromLines(e,range);
    if(bodyBlock(range.endContainer)!==block||block.dataset.mdblock==='table')return false;
    if(AUTO_WRAP_FORMATS[e.key]){e.preventDefault();rememberRichSelection();document.querySelector('[data-format="'+AUTO_WRAP_FORMATS[e.key]+'"]')?.click();return true}
    if(!AUTO_PAIRS[e.key])return false;
    e.preventDefault();ensureRichHistoryCheckpoint();
    const open=document.createTextNode(e.key),close=document.createTextNode(AUTO_PAIRS[e.key]),inner=range.extractContents();
    range.insertNode(close);range.insertNode(inner);range.insertNode(open);
-   const r=document.createRange();r.setStartAfter(open);r.setEndBefore(close);sel.removeAllRanges();sel.addRange(r);
+   const r=document.createRange();
+   // {…}: the caret goes just before the }, so } or Enter makes the Task. Other brackets keep the words selected.
+   if(e.key==='{'){r.setStart(close,0);r.collapse(true);autoPairAt={node:close,fromEnd:close.length}}
+   else{r.setStartAfter(open);r.setEndBefore(close)}
+   sel.removeAllRanges();sel.addRange(r);
    syncModelFromRich();rememberRichSelection();return true;
  }
  // Typing the closing bracket that was just added steps over it.
@@ -1701,7 +1886,7 @@ function captureSummary(plan){
 }
 function applyCapturePlan(item,plan){
  makeCaptureParent(plan);
- if(plan.parent){const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,item.id,plan.parent.id);rememberChangedCodes(codes)}
+ if(plan.parent){moveItem(db,item.id,plan.parent.id);}
  for(const d of plan.dates)addExplicitScheduledDate(item,d);
  if(plan.due&&canHaveDueDate(item))item.dueDate=plan.due;
  if(plan.tags.length)item.title=commitTitleTags(item,item.title);
@@ -1722,7 +1907,7 @@ function applyTypedTitleMarks(item,value){
  marks.forEach((mark,i)=>{const end=i+1<marks.length?marks[i+1].at:value.length;if('^<>'.includes(mark.kind)&&(mark.kind==='^'||item.type==='Todo')&&value.slice(mark.at+1,end).trim()){kept+=value.slice(from,mark.at);part.text+=' '+value.slice(mark.at,end);from=end}});
  if(!part.text)return value;kept+=value.slice(from);
  const plan=parseCaptureTitle(part.text.trim(),item.type);
- if(makeCaptureParent(plan)&&plan.parent.id!==item.id&&!isDescendant(db,plan.parent.id,item.id)){const codes=codeMapBefore(activeItems(db).map(i=>i.id));try{moveItem(db,item.id,plan.parent.id);rememberChangedCodes(codes)}catch(error){toast(error.message)}}
+ if(makeCaptureParent(plan)&&plan.parent.id!==item.id&&!isDescendant(db,plan.parent.id,item.id)){try{moveItem(db,item.id,plan.parent.id);}catch(error){toast(error.message)}}
  if(item.type==='Todo')applyCaptureOrder(item,plan);
  return kept.replace(/\s{2,}/g,' ').trim()||item.title;
 }

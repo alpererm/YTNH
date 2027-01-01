@@ -155,10 +155,10 @@ const MarkdownImport=(()=>{
    if(pick.files.length>300&&!await appConfirm('Import '+pick.files.length+' files?','This adds '+pick.files.length+' Notes under “Imported – '+pick.name+'”. You can undo the import.','Import'))return;
    const lib=storage.handle?.sqlite&&window.notesDesktop?.sqlite?.imageEditing?storage.handle.id:null;
    const readImage=lib&&desktop?async path=>{const data=await desktop('read_markdown_import_image',{token:pick.token,path});if(!data)return null;try{return await AttachmentFolder.importImage(lib,data,true,path.split('/').pop())}catch{return null}}:pick.readImage||null;
-   flushPendingInputs?.();checkpoint();const before=codeMapBefore(activeItems(db).map(x=>x.id));
+   flushPendingInputs?.();checkpoint();
    try{
      const r=await build(db,{name:pick.name,files:pick.files,images:pick.images,readImage});
-     rememberChangedCodes(before);markDirty();selected=r.root.id;r.root.collapsed=false;render();revealOutlineItem(r.root.id,{focus:true});
+     markDirty();selected=r.root.id;r.root.collapsed=false;render();revealOutlineItem(r.root.id,{focus:true});
      const parts=[r.notes+' Note'+(r.notes===1?'':'s')];if(r.folders)parts.push(r.folders+' folder'+(r.folders===1?'':'s'));if(r.images)parts.push(r.images+' image'+(r.images===1?'':'s'));if(r.links)parts.push(r.links+' link'+(r.links===1?'':'s'));
      toast('Imported '+parts.join(', ')+(r.missingImages?' · '+r.missingImages+' image'+(r.missingImages===1?'':'s')+' could not be copied':'')+(pick.skipped?' · '+pick.skipped+' file'+(pick.skipped===1?'':'s')+' skipped':''));
    }catch(error){undo?.();toast(error.message)}
@@ -173,7 +173,7 @@ const MarkdownImport=(()=>{
        if(!all.length)return resolve(null);
        const name=all[0].webkitRelativePath.split('/')[0],rel=f=>f.webkitRelativePath.split('/').slice(1).join('/');
        const md=all.filter(f=>/\.(md|markdown|mdown)$/i.test(f.name));
-       resolve({name,files:await Promise.all(md.map(async f=>({path:rel(f),text:await f.text(),created:new Date(f.lastModified).toISOString()}))),images:all.filter(f=>/\.(png|jpe?g|gif|webp|svg|heic|heif|bmp)$/i.test(f.name)).map(rel),skipped:0});
+       resolve({name,files:await Promise.all(md.map(async f=>({path:rel(f),text:decodeMarkdown(await f.arrayBuffer()),created:new Date(f.lastModified).toISOString()}))),images:all.filter(f=>/\.(png|jpe?g|gif|webp|svg|heic|heif|bmp)$/i.test(f.name)).map(rel),skipped:0});
      };
      input.oncancel=()=>resolve(null);input.click();
    });
@@ -186,3 +186,10 @@ const MarkdownImport=(()=>{
  install();
  return {build,frontMatter,run};
 })();
+// UTF-8, UTF-16 with its mark, or else the Windows code page for Turkish and Western European letters.
+function decodeMarkdown(buffer){
+ const b=new Uint8Array(buffer);
+ if(b[0]===0xFF&&b[1]===0xFE)return new TextDecoder('utf-16le').decode(b);
+ if(b[0]===0xFE&&b[1]===0xFF)return new TextDecoder('utf-16be').decode(b);
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{return new TextDecoder('windows-1254').decode(b)}
+}

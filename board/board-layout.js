@@ -29,7 +29,11 @@ const BoardLayout = (() => {
   // #149: `notes` is the size of the notes shown on cards.
   // #165: `arrow` is the size of the text on arrows.
   const FONTS = { axis: 12, head: 13, title: 13, field: 11, total: 11, notes: 11, arrow: 11 };
-  const fonts = view => ({ ...FONTS, ...(view.fonts || {}) });
+  // The sizes chosen in a view, and as drawn: larger or smaller with the size the host's whole interface has.
+  let textScale = 1;
+  const setTextScale = n => { textScale = Number(n) > 0 ? Number(n) : 1; };
+  const viewFonts = view => ({ ...FONTS, ...(view.fonts || {}) });
+  const fonts = view => textScale === 1 ? viewFonts(view) : Object.fromEntries(Object.entries(viewFonts(view)).map(([k, n]) => [k, Math.round(n * textScale * 2) / 2]));
   // #142: the lines between rows and columns: thickness (px), type and colour (null: the theme's own grid colour).
   const LINES = { width: 1, style: 'solid', color: null };
   const LINE_STYLES = ['solid', 'dashed', 'dotted'];
@@ -654,6 +658,6 @@ const BoardLayout = (() => {
 
   // The remembered-spot signature of a stretched card's range: its first and last box.
   const spanSig = (layout, sp) => boxKey(layout.xKeys[sp.x0], layout.yKeys[sp.y0]) + '|' + boxKey(layout.xKeys[sp.x1], layout.yKeys[sp.y1]);
-  return { G, PIC_ROOM, FONTS, fonts, cardShow, cardColor, valueLines, noteLines, NOTE_LINES, NOTE_ALL, LINES, LINE_STYLES, LINE_CONTRAST, gridLines, cardHeight, titleLines, shownLabels, titleShown, valueText, folding, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
+  return { G, PIC_ROOM, FONTS, fonts, viewFonts, setTextScale, cardShow, cardColor, valueLines, noteLines, NOTE_LINES, NOTE_ALL, LINES, LINE_STYLES, LINE_CONTRAST, gridLines, cardHeight, titleLines, shownLabels, titleShown, valueText, folding, headerSizes, spanSig, boxKey, slotKey, solid, overlaps, compute, boxAt, colIndexAt, rowIndexAt, cellAt, swapTarget, slotFor, check };
 })();
 if (typeof module !== 'undefined') module.exports = BoardLayout;

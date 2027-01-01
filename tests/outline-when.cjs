@@ -31,7 +31,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const want=[['1-overdue',['Due passed','Late']],['2-today',['Now']],...(info.sunday?[]:[['3-week',['Soon']]]),['4-later',['Far','Milestone','Target']],
   ['5-none',['Blocker','Undated','Waits']],['6-done',['Finished']],['7-done',['Old done']],['8-cancelled',['Dropped']],['9-notes',['Minutes','Project']]];
  assert.deepEqual(groups,want);
- assert.deepEqual(await page.locator('#tree .outlineGroup .groupHeadTitle').allTextContents(),['Overdue','Today',...(info.sunday?[]:['This week']),'Later','No date','Done this week','Done earlier','Cancelled','Notes']);
+ assert.deepEqual(await page.locator('#tree .outlineGroup .groupHeadTitle').allTextContents(),['Late','Today',...(info.sunday?[]:['This week']),'Later','No date','Done this week','Done earlier','Cancelled','Notes']);
  const colours=await page.locator('#tree .outlineGroup .groupHeadTitle').evaluateAll(els=>els.slice(0,2).map(e=>getComputedStyle(e).color));
  assert.notEqual(colours[0],colours[1],'Overdue is red');
  // Fold everything folds the groups; again unfolds them.

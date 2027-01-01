@@ -8,6 +8,7 @@ function updateOutlineToolbarState(){
  filter.dataset.active=String(count>0);filter.title=`Filters${count?` (${count} active)`:''} · Alt/Option+Shift+F`;filter.setAttribute('aria-label',count?`Filters: ${count} active`:'Filters');
  const label=select.selectedOptions[0]?.textContent||'None';group.dataset.active=String(!!select.value);group.disabled=select.disabled;
  group.title=`Group by: ${label} · Alt/Option+Shift+G`;group.setAttribute('aria-label',`Group by: ${label}`);
+ paintOutlineTasksButton();
 }
 let searchReturn=null;
 function rememberSearchOrigin(){
@@ -88,8 +89,10 @@ function initOutlineToolbar(){
  clear.onclick=()=>{const field=$('search');field.value='';field.dispatchEvent(new Event('input',{bubbles:true}));syncClear();field.focus({preventScroll:true})};
  const actions=$('outlineIconActions');
  $('filtersToggle').insertAdjacentHTML('afterbegin',icon('<path d="M3 6h18M6 12h12M10 18h4"/>'));
- const group=document.createElement('button');group.type='button';group.id='outlineGroupButton';group.setAttribute('aria-haspopup','listbox');group.setAttribute('aria-controls','outlineGroupChoices');group.setAttribute('aria-expanded','false');group.innerHTML=icon('<path d="M4 3v14a3 3 0 0 0 3 3h3M4 6h6M14 6h7M14 13h7M14 20h7M4 13h6"/>');actions.append(group);group.onclick=toggleOutlineGroup;
- for(const button of [search,$('filtersToggle'),group,$('inactiveFilterLabel')]){button.addEventListener('mouseenter',()=>{showFormatTooltip(button)});button.addEventListener('mouseleave',hideFormatTooltip);button.addEventListener('focus',()=>{showFormatTooltip(button,0)});button.addEventListener('blur',hideFormatTooltip);button.addEventListener('click',hideFormatTooltip)}
+ const group=document.createElement('button');group.type='button';group.id='outlineGroupButton';group.setAttribute('aria-haspopup','listbox');group.setAttribute('aria-controls','outlineGroupChoices');group.setAttribute('aria-expanded','false');group.innerHTML=icon('<path d="M4 3v14a3 3 0 0 0 3 3h3M4 6h6M14 6h7M14 13h7M14 20h7M4 13h6"/>');const tasks=document.createElement('button');tasks.type='button';tasks.id='outlineTasksButton';
+ tasks.innerHTML=icon('<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M13 7h8M13 17h8"/><path class="tasksSlash" d="M3 21 21 3"/>');tasks.onclick=toggleOutlineTasks;
+ actions.append(tasks,group);group.onclick=toggleOutlineGroup;
+ for(const button of [search,$('filtersToggle'),tasks,group,$('inactiveFilterLabel')]){button.addEventListener('mouseenter',()=>{showFormatTooltip(button)});button.addEventListener('mouseleave',hideFormatTooltip);button.addEventListener('focus',()=>{showFormatTooltip(button,0)});button.addEventListener('blur',hideFormatTooltip);button.addEventListener('click',hideFormatTooltip)}
  const choices=document.createElement('div');choices.id='outlineGroupChoices';choices.setAttribute('role','listbox');choices.setAttribute('aria-label','Group by');$('groupByBox').append(choices);
  choices.addEventListener('keydown',e=>{
   if(e.isComposing)return;
@@ -140,12 +143,15 @@ function displayDay(isoDate){return validDate(isoDate)?isoDate.split('-').revers
 function datePickerPopup({value,anchorRect,onPick,onCancel=()=>{},container=document.body,ignore=()=>false,label='Choose date'}){
  document.querySelector('.toolbarDatePopup')?.dismiss?.();
  const popup=document.createElement('div');popup.className='tagSuggestions toolbarDatePopup';popup.setAttribute('role','dialog');popup.setAttribute('aria-label',label);
- value=clampPickerDate(value||today());
+ value=clampPickerDate(value||today());let typed='';
  function close(){popup.remove();document.removeEventListener('pointerdown',outside,true)}
  function outside(e){if(!popup.contains(e.target)&&!ignore(e.target))close()}
  popup.dismiss=close;
  function paint(){
    const view=datePickerView(popup);popup.innerHTML=monthPickerHTML(value,true,view);
+   // A date can be typed too: 13/1/2027, friday, in 2 weeks. Enter takes it.
+   const line=document.createElement('div'),read=typed&&parseTitleDate(typed);line.className='calTyped'+(typed&&!read?' unread':'');line.setAttribute('aria-live','polite');
+   line.textContent=typed?typed+(read?' → '+ocDay(read):''):'or type a date';popup.append(line);
    const box=anchorRect();popup.style.left=Math.max(4,Math.min(box.left,innerWidth-popup.offsetWidth-4))+'px';
    popup.style.top=(box.bottom+3+popup.offsetHeight<=innerHeight-4?box.bottom+3:Math.max(4,box.top-popup.offsetHeight-3))+'px';
    popup.querySelector('[aria-selected=true]')?.focus({preventScroll:true});
@@ -157,6 +163,12 @@ function datePickerPopup({value,anchorRect,onPick,onCancel=()=>{},container=docu
    if(act?.pick)return pick(act.pick);if(act){value=act.value;return paint()}
    if(b.dataset.month)return move(Number(b.dataset.month),true);if(b.dataset.pickDate)pick(b.dataset.pickDate)};
  popup.onkeydown=e=>{e.stopPropagation();
+   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing){
+     if(e.key==='Backspace'&&typed){e.preventDefault();typed=typed.slice(0,-1);return paint()}
+     if(e.key==='Escape'&&typed){e.preventDefault();typed='';return paint()}
+     if(e.key==='Enter'&&typed){e.preventDefault();const date=parseTitleDate(typed);if(date)pick(date);return}
+     if(e.key.length===1&&(typed||e.key!==' ')&&typed.length<30){e.preventDefault();typed+=e.key;return paint()}
+   }
    if(e.key==='Escape'&&datePickerView(popup)==='days'){close();onCancel();return}
    if(e.key==='Enter'&&datePickerEnter(popup,value)){e.preventDefault();return paint()}
    const next=datePickerKey(popup,e,value);if(next!==null){e.preventDefault();value=next;paint()}};
@@ -275,12 +287,9 @@ function initDocumentFind(){
  function clearHighlights(){for(const name of ['doc-matches','doc-current'])globalThis.CSS?.highlights?.delete(name);mirror.replaceChildren();mirror.hidden=true}
  function collect(){
    const term=query.value;if(!term)return [];
-   const escaped=Array.from(term,c=>'\\^$.*+?()[]{}|'.includes(c)?'\\'+c:c).join('');
-   const pattern=new RegExp(escaped,'giu'); // case-insensitive, matches inside words
    const found=[];
    function scan(text,nodes,protectedText=false){
-     for(const m of text.matchAll(pattern)){
-       const start=m.index,end=start+m[0].length;
+     for(const [start,end] of searchFoldedRanges(text,term)){ // capitals, accents and ı/i don't matter; matches inside words
        if(!nodes){found.push({start,end});continue}
        const first=nodes.find(n=>n.end>start),last=nodes.find(n=>n.end>=end);
        const range=document.createRange();range.setStart(first.node,start-first.start);range.setEnd(last.node,end-last.start);found.push({range,protectedText});
@@ -356,6 +365,13 @@ function initDocumentFind(){
    else if(e.key==='Tab'&&e.shiftKey&&e.target===value){e.preventDefault();query.focus()}
  };
  window.addEventListener('keydown',e=>{
+   // Find searches what you are looking at: the Outline (also beside an open note) or the note.
+   // Project tasks has its own search.
+   const findKey=(IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey)&&!e.altKey&&!e.shiftKey&&e.code==='KeyF'&&!e.isComposing&&db&&!ProjectTasks.isOpen&&!$('modalbg').classList.contains('open')&&!document.querySelector('dialog[open]');
+   if(findKey&&editorIsOpen()&&!isTextEntry(e.target)&&(e.target.closest?.('.treepanel')||e.target===document.body&&activePane==='outline')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openOutlineSearch();return}
+   if(findKey&&!editorIsOpen()&&!isTextEntry(e.target)){
+     e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)openOutlineSearch();return;
+   }
    if(e.isComposing||!editorIsOpen()||(!editor.contains(e.target)&&(bar.hidden||e.target!==document.body||activePane==='outline'))||$('modalbg').classList.contains('open'))return;
    const mod=e.metaKey||e.ctrlKey,find=mod&&!e.altKey&&!e.shiftKey&&e.code==='KeyF',repl=mod&&!e.shiftKey&&((!e.altKey&&e.code==='KeyH')||(e.metaKey&&e.altKey&&e.code==='KeyF'));
    if(find||repl){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){if(bar.hidden)open(repl);else hide(true)}}
@@ -367,6 +383,12 @@ function initDocumentFind(){
  return {hide,schedule};
 }
 function initManagedImageImports(){
+ // A file dropped where nothing takes it would make a browser leave YTNH and show the file. Last in line: the
+ // places that do take files (the note, the Board's text) have answered by now.
+ for(const type of ['dragover','drop'])window.addEventListener(type,e=>{
+   if(e.defaultPrevented||!e.dataTransfer?.types.includes('Files')||e.target.closest?.('input[type=file]'))return;
+   e.preventDefault();e.dataTransfer.dropEffect='none';
+ });
  const api=window.notesDesktop?.sqlite;
  if(!api?.imageEditing)return;
  const root=$('richEditor'),menu=$('formatMenu'),picker=document.createElement('input');
@@ -383,44 +405,77 @@ function initManagedImageImports(){
  // In the browser version, files are added to an attachment folder; without one it only shows what is there.
  const canAdd=()=>!storage.handle?.web||AttachmentFolder.on();
  const available=()=>storage.handle?.sqlite&&canAdd()&&!sourceMode()&&editorIsOpen();
+ // The same place, but this library has no attachment folder in this browser yet.
+ const needsFolder=()=>storage.handle?.sqlite&&!canAdd()&&!sourceMode()&&editorIsOpen();
+ const askForFolder=()=>toast('Pictures and files need an attachment folder first.',9000,{label:'Attachment Folder…',run:()=>AttachmentFolder.show().catch(error=>toast(error.message))});
  menu.addEventListener('toggle',()=>{button.hidden=attach.hidden=!available()});
+ // A table and a code block can't hold a picture or a file: it goes below them.
  function destination(range){
-   if(!available()||!range||!rangeBelongsToRichEditor(range)||activeTableCell())return null;
-   return {model:db,id:selected,lib:storage.handle.id,range:range.cloneRange(),content:editorDocument().content};
+   if(!available()||!range||!rangeBelongsToRichEditor(range))return null;
+   const block=bodyBlock(range.startContainer),below=['table','code'].includes(block?.dataset.mdblock)?block:null;
+   return {model:db,id:selected,lib:storage.handle.id,range:range.cloneRange(),below,content:editorDocument().content};
  }
+ function insertAt(dest,markdown){
+   if(!dest.below)return insertFormattedPaste(markdown,dest.range);
+   const line=document.createElement('div');line.dataset.mdblock='p';dest.below.after(line);
+   const range=document.createRange();range.setStart(line,0);range.collapse(true);
+   return insertFormattedPaste(markdown,range);
+ }
+ const belowNote=dest=>dest.below?' below the '+(dest.below.dataset.mdblock==='table'?'table':'code block'):'';
  const here=()=>{const sel=getSelection();return destination(sel.rangeCount?sel.getRangeAt(0):null)};
  function valid(dest){return available()&&db===dest.model&&selected===dest.id&&storage.handle.id===dest.lib&&dest.content===editorDocument().content&&rangeBelongsToRichEditor(dest.range)}
- async function readFileAsset(file,lib){
-       const large=file.size>25*1024*1024;
-       if(large&&!AttachmentFolder.uses()&&!await appConfirm('Import a large file?','Import '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)? Large files make the library bigger and slower to save.','Import'))return;
-       const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(file)});
-       return AttachmentFolder.importImage(lib,data,large,file.name);
- }
- async function importFiles(files,dest){
-   if(!dest)return;
+ const LARGE=25*1024*1024,megabytes=n=>(n/1048576).toFixed(1)+' MB';
+ const fileData=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('“'+file.name+'” could not be read.'));reader.onload=()=>resolve(reader.result.split(',')[1]||'');reader.readAsDataURL(file)});
+ const looksLikePicture=file=>/^image\//.test(file.type)||/\.(png|jpe?g|gif|webp|svg|hei[cf]|bmp|tiff?|avif)$/i.test(file.name);
+ const wrongKind=error=>/unsupported image/i.test(error?.message||error);
+ // A picture of another kind (BMP), as PNG; null if this browser can't read it either.
+ async function asPNG(file){
    try{
-     const imported=[];
+     const bitmap=await createImageBitmap(file),canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+     canvas.getContext('2d').drawImage(bitmap,0,0);bitmap.close();
+     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+     return blob&&new File([blob],file.name.replace(/\.[^.]+$/,'')+'.png',{type:'image/png'});
+   }catch{return null}
+ }
+ // The picture in the library; null if the file isn't a picture YTNH can show.
+ async function pictureAsset(file,lib,large){
+   try{return {asset:await AttachmentFolder.importImage(lib,await fileData(file),large,file.name),name:file.name}}
+   catch(error){if(!wrongKind(error))throw error}
+   const png=await asPNG(file);if(!png)return null;
+   return {asset:await AttachmentFolder.importImage(lib,await fileData(png),png.size>LARGE,png.name),name:png.name};
+ }
+ // Files from the clipboard, a drop or a file window: pictures are shown, other files become links (so does
+ // everything from Attach file). A file that can't be added doesn't keep the others out.
+ async function addFiles(files,dest,{asFiles=false}={}){
+   if(!dest||!files.length)return;
+   const pictures=[],others=[],failed=[];
+   try{
      for(const file of files){
-       const original=await readFileAsset(file,dest.lib);if(!original)return;
-       imported.push({original,name:file.name});
+       const large=file.size>LARGE;
+       if(large&&!AttachmentFolder.uses()&&!await appConfirm('Add a large file?','Add '+file.name+' ('+megabytes(file.size)+')? It is copied into the library, which makes it bigger and slower to save.','Add'))continue;
+       try{
+         const picture=!asFiles&&looksLikePicture(file)?await pictureAsset(file,dest.lib,large):null;
+         if(picture)pictures.push(picture);
+         else others.push(await AttachmentFolder.importAttachment(dest.lib,await fileData(file),file.name,large));
+       }catch(error){if(error.name==='AbortError')throw error;failed.push(error.message||String(error))}
      }
-     if(!valid(dest))throw Error('The document changed during import. Place the caret and retry.');
-     if(!imported.length)return;
-     forceRichHistoryCheckpoint();
-     db.imageAssets??={};
-     const lines=[];
-     for(const {original,name} of imported){
-       track(original,name);
-       lines.push(managedImageMarkdown(name.replace(/\.[^.]+$/,''),original.hash,original.extension));
+     if(pictures.length||others.length){
+       if(!valid(dest))throw Error('The note changed while adding. Place the cursor and try again.');
+       forceRichHistoryCheckpoint();db.imageAssets??={};db.fileAssets??={};
+       const lines=pictures.map(({asset,name})=>{track(asset,name);return managedImageMarkdown(name.replace(/\.[^.]+$/,''),asset.hash,asset.extension)});
+       const links=others.map(a=>{AttachmentFolder.record('attachment',a,a.name);return attachmentMarkdown(a.name,a.hash,a.extension)});
+       // A final paragraph holds the caret and any text following the insertion.
+       const following=(dest.below||bodyBlock(dest.range.startContainer))?.nextElementSibling;
+       if(!insertAt(dest,[...lines,links.join(' ')].join('\n')))throw Error('The file could not be placed in the note. Click in the text and try again.');
+       if(!links.length&&following?.isConnected&&following.dataset.mdblock==='p'){
+         const exit=following.previousElementSibling;
+         if(exit?.dataset.mdblock==='p'&&!richBlockPlainText(exit)&&exit.previousElementSibling?.dataset.mdblock==='image'){exit.remove();placeCaretAtBodyStart(following);syncModelFromRich()}
+       }
      }
-     // A final paragraph holds the caret and any text following the insertion.
-     const current=bodyBlock(dest.range.startContainer),following=current?.nextElementSibling;
-     insertFormattedPaste(lines.join('\n')+'\n',dest.range);
-     if(following?.isConnected&&following.dataset.mdblock==='p'){
-       const exit=following.previousElementSibling;
-       if(exit?.dataset.mdblock==='p'&&!richBlockPlainText(exit)&&exit.previousElementSibling?.dataset.mdblock==='image'){exit.remove();placeCaretAtBodyStart(following);syncModelFromRich()}
-     }
-   }catch(error){toast(error.message)}
+     if(failed.length)toast(failed[0]+(failed.length>1?' ('+failed.length+' files were not added)':''),6000);
+     else if(others.length)toast((others.length===1?'Attached '+others[0].name:'Attached '+others.length+' files')+belowNote(dest));
+     else if(pictures.length&&dest.below)toast((pictures.length===1?'Picture placed':'Pictures placed')+belowNote(dest));
+   }catch(error){if(error.name!=='AbortError')toast(error.message)}
  }
  function track(original,name){
    AttachmentFolder.record('image',original,name);
@@ -582,8 +637,9 @@ function initManagedImageImports(){
    const block=replaceTarget,file=replacePicker.files[0],lib=storage.handle?.id;
    if(!file||!block?.isConnected||!lib)return;
    try{
-     const asset=await readFileAsset(file,lib);
-     if(!asset||!block.isConnected||storage.handle?.id!==lib)return;
+     const picture=await pictureAsset(file,lib,file.size>LARGE),asset=picture?.asset;
+     if(!asset)throw Error('“'+file.name+'” is not a picture YTNH can show.');
+     if(!block.isConnected||storage.handle?.id!==lib)return;
      forceRichHistoryCheckpoint();track(asset,file.name);
      change(block,{hash:asset.hash,ext:asset.extension},false);toast('Image replaced. Review the caption and Alt text.');
    }catch(error){toast(error.message)}
@@ -673,14 +729,21 @@ function initManagedImageImports(){
    // The browser version can't fetch pictures from the web: the text is pasted as usual then.
    if(storage.handle.web&&images.some(i=>!/^data:image\//i.test(i.getAttribute('src')||'')))return;
    const dest=here();if(!dest)return;
+   const leftOut=n=>n&&toast(n===1?'The text was pasted without its picture. Add the picture from its file.':'The text was pasted without '+n+' of its pictures. Add them from their files.',6000);
+   const text=template.content.textContent.trim(),files=Array.from(e.clipboardData.files||[]);
+   // Word gives pictures an address on this computer that can't be read. The text is pasted as usual then; a picture
+   // copied on its own also comes as a file.
+   const usable=img=>/^https:\/\/|^data:image\//i.test(img.getAttribute('src')||'');
+   if(text&&(dest.below||!images.some(usable))){setTimeout(()=>leftOut(images.length));return}
    e.preventDefault();e.stopImmediatePropagation();
-   const pending=[],key=uuid();
+   if(!text&&!images.some(usable)){if(files.length)addFiles(files,dest);else toast('This picture can’t be pasted. Insert it from its file instead.',6000);return}
+   const pending=[],key=uuid();let missing=0;
    try{
      for(const img of images){
-       const src=img.getAttribute('src')||'';
-       if(!/^https:\/\/|^data:image\//i.test(src))throw Error('This pasted image has no importable address. Insert its local file instead.');
-       const asset=await reference(dest.lib,src),alt=img.getAttribute('alt')??asset.name;
-       const marker=key+'-'+pending.length;pending.push({asset,marker,alt});
+       let asset=null;
+       if(usable(img))try{asset=await reference(dest.lib,img.getAttribute('src'))}catch(error){if(error.name==='AbortError'||!text)throw error}
+       if(!asset){missing++;img.remove();continue}
+       const marker=key+'-'+pending.length;pending.push({asset,marker,alt:img.getAttribute('alt')??asset.name});
        img.replaceWith(document.createTextNode(marker));
      }
      let md=clipboardHTMLToMarkdown(template.innerHTML);
@@ -690,47 +753,31 @@ function initManagedImageImports(){
      }
      if(!valid(dest))throw Error('The document changed during import. Retry.');
      forceRichHistoryCheckpoint();for(const {asset} of pending)track(asset,asset.name);
-     insertFormattedPaste(md,dest.range);
+     insertAt(dest,md);leftOut(missing);
    }catch(error){if(error.name!=='AbortError')toast(error.message)}
  },true);
 
  let pickerDest;
  preserveRichToolbarSelection(button);
  button.onclick=()=>{restoreRichSelection();pickerDest=here();if(pickerDest){picker.value='';picker.click()}};
- picker.onchange=()=>importFiles(Array.from(picker.files),pickerDest);
+ picker.onchange=()=>addFiles(Array.from(picker.files),pickerDest);
  const filePicker=document.createElement('input');filePicker.type='file';filePicker.multiple=true;let attachDest;
  preserveRichToolbarSelection(attach);
  attach.onclick=()=>{restoreRichSelection();attachDest=here();if(attachDest){filePicker.value='';filePicker.click()}};
- filePicker.onchange=()=>attachFiles(Array.from(filePicker.files),attachDest);
- async function attachFiles(files,dest){
-   if(!dest||!files.length)return;
-   try{
-     const added=[];
-     for(const file of files){
-       const large=file.size>25*1024*1024;
-       if(large&&!AttachmentFolder.uses()&&!await appConfirm('Attach a large file?','Attach '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)? It is copied into the library, which makes it bigger and slower to save.','Attach'))continue;
-       const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(reader.result.split(',')[1]||'');reader.readAsDataURL(file)});
-       added.push(await AttachmentFolder.importAttachment(dest.lib,data,file.name,large));
-     }
-     if(!added.length)return;
-     if(!valid(dest))throw Error('The document changed while attaching. Place the cursor and try again.');
-     forceRichHistoryCheckpoint();db.fileAssets??={};
-     const links=added.map(a=>{AttachmentFolder.record('attachment',a,a.name);return attachmentMarkdown(a.name,a.hash,a.extension)});
-     if(!insertFormattedPaste(links.join(' '),dest.range))throw Error('The file could not be placed in the note. Click in the text and try again.');
-     toast(added.length===1?'Attached '+added[0].name:'Attached '+added.length+' files');
-   }catch(error){if(error.name!=='AbortError')toast(error.message)}
- }
+ filePicker.onchange=()=>addFiles(Array.from(filePicker.files),attachDest,{asFiles:true});
  root.addEventListener('paste',e=>{
-   const files=Array.from(e.clipboardData?.files||[]);if(!available()||!files.length||e.clipboardData.types.includes('text/html'))return;
-   const dest=here();if(!dest)return;e.preventDefault();e.stopImmediatePropagation();importFiles(files,dest);
+   const files=Array.from(e.clipboardData?.files||[]);if(!files.length||e.clipboardData.types.includes('text/html'))return;
+   if(needsFolder()){e.preventDefault();e.stopImmediatePropagation();askForFolder();return}
+   const dest=here();if(!dest)return;e.preventDefault();e.stopImmediatePropagation();addFiles(files,dest);
  },true);
- root.addEventListener('dragover',e=>{if(available()&&e.dataTransfer.types.includes('Files'))e.preventDefault()});
+ root.addEventListener('dragover',e=>{if((available()||needsFolder())&&e.dataTransfer.types.includes('Files'))e.preventDefault()});
  root.addEventListener('drop',e=>{
-   if(!available()||!e.dataTransfer.files.length)return;
+   if(!e.dataTransfer.files.length||!available()&&!needsFolder())return;
    e.preventDefault();e.stopImmediatePropagation();
+   if(!available()){askForFolder();return}
    let range=document.caretRangeFromPoint?.(e.clientX,e.clientY);
    if(!range){const point=document.caretPositionFromPoint?.(e.clientX,e.clientY);if(point){range=document.createRange();range.setStart(point.offsetNode,point.offset);range.collapse(true)}}
-   importFiles(Array.from(e.dataTransfer.files),destination(range));
+   addFiles(Array.from(e.dataTransfer.files),destination(range));
  },true);
  root.addEventListener('dblclick',e=>{
    const block=e.target.closest('[data-mdblock=image]');if(!block||sourceMode()||e.target.closest('.imageAsk'))return;

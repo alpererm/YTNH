@@ -18,7 +18,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
   await page.fill('#refSearch','> arch compl');assert.deepEqual(await page.locator('#refResults .commandResult').allInnerTexts(),['›\nArchive Completed…']);
   await page.keyboard.press('Escape');
   await run('> archive completed');
-  await page.waitForSelector('#appConfirmTitle, .toast',{timeout:3000});
+  await page.waitForFunction(()=>document.activeElement?.id==='archiveCompletedAge',null,{timeout:3000}); // the age is asked first
   assert.equal(await page.evaluate(()=>document.getElementById('modalTitle').textContent),'Archive');
   await page.evaluate(()=>{document.querySelector('dialog.libraryDialog')?.remove();closeModalShell()});
   // Settings change through the Settings dialog's own controls and are saved.

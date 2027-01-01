@@ -31,12 +31,15 @@ const PlannerOutlook=(()=>{
     const a=time(start,c.getFirstProperty('dtstart'),display),b=time(end,c.getFirstProperty('dtend')||c.getFirstProperty('dtstart'),display);
     let finish=b;
     if(!start.isDate&&a.zone!==b.zone)finish=W.parts(W.wall(b.date,b.minute,b.zone),a.zone);
+    if(finish.date<a.date||finish.date===a.date&&finish.minute<a.minute)throw Error('it ends before it starts');
     return {date:a.date,start:a.minute,end:finish.minute,span:M.daysBetween(a.date,finish.date),zone:a.zone,allDay:start.isDate,enabled:true};
   }
   function read(text,from,to,display=P.zone){
     if((from&&!validDate(from))||(to&&!validDate(to))||(from&&to&&from>to))throw Error('Choose a valid import range.');
-    const cal=new ICAL.Component(ICAL.parse(text.replace(/^\uFEFF/,'')));
-    if(cal.name!=='vcalendar')throw Error('Choose an iCalendar file.');
+    let parsed;try{parsed=ICAL.parse(text.replace(/^\uFEFF/,''))}catch{throw Error('This file can’t be read as a calendar. Choose the .ics file you exported from Outlook.')}
+    if(Array.isArray(parsed?.[0]))throw Error('This file holds more than one calendar. Export and import them one at a time.');
+    const cal=new ICAL.Component(parsed);
+    if(cal.name!=='vcalendar')throw Error('This file holds no calendar. Choose the .ics file you exported from Outlook.');
     const cancelled=c=>String(prop(c,'status')||'').toUpperCase()==='CANCELLED'||String(prop(cal,'method')||'').toUpperCase()==='CANCEL';
     const groups=new Map(),warnings=[],series=[];
     for(const c of cal.getAllSubcomponents('vevent')){
@@ -44,7 +47,7 @@ const PlannerOutlook=(()=>{
       if(!groups.has(uid))groups.set(uid,[]);groups.get(uid).push(c);
     }
     for(const [uid,events] of groups){
-      // A meeting in a time zone we can't recognise is skipped and reported, not allowed to stop the import (review 6).
+      // A meeting that can't be read (an unknown time zone, no start) is skipped and reported, not allowed to stop the import.
       try{
       const master=events.filter(c=>!prop(c,'recurrence-id')).sort((a,b)=>(prop(b,'sequence')||0)-(prop(a,'sequence')||0))[0];
       if(!master){
@@ -55,9 +58,11 @@ const PlannerOutlook=(()=>{
         continue;
       }
       if(cancelled(master)){series.push({uid,cancelled:true,dates:{},excluded:[]});continue}
+      if(!prop(master,'dtstart'))throw Error('it has no start time');
       const event=new ICAL.Event(master),start=event.startDate;
-      if(!start)throw Error('A meeting has no DTSTART.');
       const rule=prop(master,'rrule');const bounded=!rule||rule.count||rule.until;
+      // A series without an end: a year back and a year ahead (from its start, if that is later). Importing again adds more.
+      const first=localDay(start),firstDay=bounded?from:from||M.shift(today(),-366),lastDay=bounded?to:to||M.shift(first>today()?first:today(),366);
       if((rule&&['SECONDLY','MINUTELY','HOURLY'].includes(rule.freq))||rule?.parts?.BYHOUR?.length>1||rule?.parts?.BYMINUTE?.length>1){
         warnings.push('Skipped a series with multiple starts per day. Its recurrence cannot be represented reliably.');continue;
       }
@@ -87,11 +92,11 @@ const PlannerOutlook=(()=>{
         dates[origin]=schedule;imported.add(origin);
       }
       for(const p of master.getAllProperties('exdate'))for(const t of p.getValues())excluded.add(originDate(t,p));
-      if(!bounded){warnings.push('An unbounded Outlook rule has no verified export end. Only explicit dates were included.');}
-      if(event.isRecurring()&&bounded){
+      if(!bounded)warnings.push('“'+String(prop(master,'summary')||'Untitled meeting')+'” repeats without an end. Its meetings until '+displayDay(lastDay)+' are included; import again later for more.');
+      if(event.isRecurring()){
         const iter=event.iterator();let t,steps=0;
         while((t=iter.next())){if(++steps>150000)throw Error('Recurrence expansion exceeded the safe import limit. Narrow the export.');
-          const day=localDay(t);if(day>to)break;if(from&&day<M.shift(from,-Math.max(2,Math.ceil(event.duration.toSeconds()/86400))))continue;
+          const day=localDay(t);if(day>lastDay)break;if(firstDay&&day<M.shift(firstDay,-Math.max(2,Math.ceil(event.duration.toSeconds()/86400))))continue;
           if(!excluded.has(day))include(t,master,day);
         }
       }else if(!excluded.has(localDay(start)))include(start,master,localDay(start));
@@ -100,9 +105,8 @@ const PlannerOutlook=(()=>{
       if([...times.values()].includes(null)){warnings.push('Skipped a series with distinct occurrences on the same date.');continue}
       if(Object.keys(dates).length||excluded.size)series.push({uid,title:String(prop(master,'summary')||'Untitled meeting'),content:content(master),dates,pattern,excluded:[...excluded]});
       }catch(error){
-        if(!/^Unrecognized time zone/.test(error?.message||''))throw error;
         const named=events.find(c=>!prop(c,'recurrence-id'))||events[0];
-        warnings.push('Skipped “'+String(prop(named,'summary')||'Untitled meeting')+'”: '+error.message+'.');
+        warnings.push('Skipped “'+String(prop(named,'summary')||'Untitled meeting')+'”: '+(/^(it |Unrecognized time zone|Recurrence expansion)/.test(error?.message||'')?error.message:'it can’t be read')+'.');
       }
     }
     return {series,warnings,calendarId:String(prop(cal,'uid')||prop(cal,'x-wr-relcalid')||'').trim(),calendarName:String(prop(cal,'x-wr-calname')||'')};
@@ -171,7 +175,8 @@ const PlannerOutlook=(()=>{
     const actions=add('div','');actions.className='modalactions';P.button('Cancel',()=>dialog.close(),actions);
     P.button('Import selected',()=>{if(owner!==db||serial!==changeSerial){toast('The library changed during preview. Open the import again.');dialog.close();return}const selected=rows.filter(r=>checks.get(r)?.checked);try{localStorage.setItem('planner-file-'+idFor(db,key),file.grant)}catch{}
       if(!selected.length){dialog.close();return}
-      P.mutate(()=>commit(db,key,{name:file.name,grant:file.grant,calendarId:parsed.calendarId||db.planner?.sources[key]?.calendarId||'',calendarName:parsed.calendarName,fingerprint:file.fingerprint,modified:file.modified,from:dates[0],to:dates.at(-1)},selected));dialog.close()},actions);
+      try{P.mutate(()=>commit(db,key,{name:file.name,grant:file.grant,calendarId:parsed.calendarId||db.planner?.sources[key]?.calendarId||'',calendarName:parsed.calendarName,fingerprint:file.fingerprint,modified:file.modified,from:dates[0],to:dates.at(-1)},selected))}catch(error){toast('Outlook import: '+error.message,6000);return}
+      dialog.close();toast(selected.length===1?'1 meeting imported':selected.length+' meetings imported')},actions);
     dialog.onkeydown=e=>e.stopPropagation();dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
   }
   function sameSource(a,b){

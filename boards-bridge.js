@@ -167,7 +167,7 @@ const BoardsBridge=(()=>{
   for(const o of prev.cards)if(!nextCards.has(o.id))ops.push(()=>{
    const it=itemById(db,o.id);if(!it||it.archived)return;deleted.push(o.id);
    if(typeof forgetPins==='function')forgetPins(db,new Set([it.id,...descendants(db,it.id,true).map(x=>x.id)]));
-   if(!trashSubtree(db,it.id))deleteSubtree(db,it.id);
+   if(!trashSubtree(db,it.id))trashLinkedBranch(db,it.id);
   });
   // Arrows and their types.
   if(!same(prev.connectionTypes,next.connectionTypes))ops.push(()=>{writable().arrowTypes=clone(next.connectionTypes)});

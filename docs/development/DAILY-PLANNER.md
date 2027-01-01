@@ -10,7 +10,7 @@ Create meetings from the same slot menu. Choose **All day** for date-only events
 
 **☰ → Import Outlook Calendar…** opens the offline import workflow. Pick the .ics file and review the dates it contains. The preview matches imported series by Outlook UID and calendar identity. Expand a series to inspect changes. **Reimport Outlook Calendar…** rereads the previous file on this computer. **Review duplicate Outlook meetings…** can consolidate verified identical copies after approval. Conflicting documents and unverified matches remain available for review.
 
-Imported occurrences are limited to dates supported by the export. A clipped Outlook count can grow on the next import. Missing entries and subsequent Outlook cancellations leave previously imported occurrences in place. An unbounded rule without a verified end imports only explicit dates and produces a warning. Very high-frequency series with multiple starts per day are outside the Planner's supported recurrence model. Review warnings before confirming. Reimport preserves the shared document and parent.
+Imported occurrences are limited to dates supported by the export. A clipped Outlook count can grow on the next import. Missing entries and subsequent Outlook cancellations leave previously imported occurrences in place. A series without an end is imported for the past year and the year ahead, with a warning; importing again extends it. Very high-frequency series with multiple starts per day are outside the Planner's supported recurrence model. Review warnings before confirming. Reimport preserves the shared document and parent.
 
 ## Storage and recovery
 

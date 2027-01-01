@@ -89,6 +89,7 @@ const BoardsHost=(()=>{
    };
    BoardQuery.visibleCards.hostWrapped=true;
   }
+  BoardLayout.setTextScale(appearance.interfaceSize/14);   // card heights are worked out from the text sizes
   app=BoardsEmbed(Object.assign(hooks,{scope:{document:docProxy,window:winProxy,localStorage:store,
    addEventListener:(type,fn,o)=>window.addEventListener(type,gate(type,fn),o),removeEventListener:(type,fn,o)=>window.removeEventListener(type,unwrap(type,fn),o),
    BoardStorage:storage()}}));

@@ -259,6 +259,21 @@ function attachmentFileName(name,meta){
  const base=String(name||meta?.name||'Attachment'),ext=meta?.extension;
  return ext&&!base.toLowerCase().endsWith('.'+ext.toLowerCase())?base+'.'+ext:base;
 }
+// The notes that hold an attached file now hold its edited version, stored under a new fingerprint. One Undo step.
+function swapAttachment(oldHash,asset){
+ const assets=db.fileAssets||{},old=assets[oldHash];if(!old)throw new Error('This attached file is no longer in the library.');
+ flushPendingInputs();checkpoint();
+ db.fileAssets={...assets,[asset.hash]:{...old,bytes:asset.bytes}};
+ const pattern=new RegExp('attachments/'+oldHash+'\\.','g'),next='attachments/'+asset.hash+'.',changed=[];
+ for(const item of db.items){
+   if(!String(item.content||'').includes('attachments/'+oldHash))continue;
+   const info=item.fileInfo?.['attachment:'+oldHash];if(info)item.fileInfo['attachment:'+asset.hash]={...info};
+   if(editItemFileText(item,content=>content.replace(pattern,next))){touch(db,item);changed.push(item)}
+ }
+ for(const m of Object.values(db.planner?.meetings||{}))if(typeof m.content==='string')m.content=m.content.replace(pattern,next);
+ markDirty();for(const item of changed)finishFileChange(item);
+ return asset.hash;
+}
 function openAttachment(hash,name,reveal=false){
  const api=window.notesDesktop?.sqlite,meta=db?.fileAssets?.[hash];
  if(!api?.openAttachment||!meta||!storage.handle?.id){toast(reveal?'Files are shown in their folder in the desktop version.':'Attached files open in their app in the desktop version.');return}

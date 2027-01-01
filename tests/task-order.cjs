@@ -27,6 +27,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const ev=f=>page.evaluate(f);
  const row=t=>page.locator('#tree .row',{has:page.locator('.title',{hasText:new RegExp('^'+t+'$')})}).first();
  // The chips are the Order column's (Outline rows show ⧗ / ⚠ / →N signs, tests/calm-rows.cjs): read from its markup.
+ await page.evaluate(require('node:fs').readFileSync(require('node:path').join(__dirname,'fixtures/order-chips.js'),'utf8'));
  const chipEls=t=>page.evaluate(t=>{const it=db.items.find(i=>i.title===t&&!i.archived),d=document.createElement('div');d.innerHTML=it?orderOutlineChips(it):'';return [...d.querySelectorAll('.orderChip')].map(c=>({text:c.textContent.replace(/\s+/g,' ').trim(),cls:c.className,tip:c.dataset.tip||''}))},t);
  const chips=async t=>(await chipEls(t)).map(c=>c.text);
  const toast=()=>page.locator('#toast, .toast').last().innerText().catch(()=>'');

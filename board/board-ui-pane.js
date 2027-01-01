@@ -384,7 +384,7 @@
     // Colour and what is shown on cards
     // #115: text sizes for the parts of the board.
     const SIZES = [9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32];
-    const f = L.fonts(v);
+    const f = L.viewFonts(v);
     const sizeRow = (key, label) => h('div', { class: 'row', 'data-k': 'font-' + key, 'data-half': true }, h('label', {}, label), h('select', { class: 'narrow', 'aria-label': label + ' text size', title: label + ' (default ' + L.FONTS[key] + ' px)', onchange: e => setView(x => {
       const n = Number(e.target.value), next = { ...(x.fonts || {}) };
       if (n === L.FONTS[key]) delete next[key]; else next[key] = n;

@@ -28,7 +28,11 @@ const root=path.resolve(__dirname,'..'),Core=require(path.join(root,'ytnh-core.j
  model.fileAssets={[away]:{extension:'pdf',bytes:12345,name:'Plan',file:'2026/Plan.pdf'}};model.imageAssets[pic]={extension:'png',bytes:99,name:'Photo',file:'Photo.png'};
  const moved=model.items[0];moved.parentId=null;moved.rootId='009';moved.order=1;
  model.planner={settings:{dayStart:480},sessions:{[Core.uuid()]:{item:model.items[1].id,date:'2026-12-21',start:540,duration:60}},rules:{},sources:{},meetings:{}};
- const rev=await desktop.repo.save(model,base,'browser',files);
+ // Autosaves between two saves to the file become one revision; the desktop code must accept that.
+ const title=model.items[1].title;let rev=base;for(const t of ['one','two',title]){model.items[1].title=t;model.items[0].order=t===title?1:2;rev=await desktop.repo.save(model,rev,'browser',files)}
+ const before=desktop.repo.itemsChangedSince(base);desktop.repo.mergeHistory(base);await desktop.repo.check();
+ assert.equal(desktop.repo.revisionInfo().generation,2);assert.equal(desktop.repo.revisionInfo().parent,base);assert.deepEqual(desktop.repo.itemsChangedSince(base),before);
+ pass('autosaves that were in no file become one revision');
  const saved=await Core.writePackage(desktop.repo,desktop.objects);
  fs.writeFileSync(path.join(dir,'browser.ytnh'),saved.bytes);
  pass('JavaScript saves the edit as a new revision and a new library file');

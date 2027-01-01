@@ -20,7 +20,7 @@ const QuickOpen=(()=>{
 
  // Close the bar, then run what was chosen once focus has gone back where it was.
  function finish(fn){modalAfterClose=fn||null;closeModalShell()}
- function openInEditor(item){finish(()=>{openSelectedInFullEditor(item.id);queueMicrotask(()=>focusBodyStart())})}
+ function openInEditor(item){const words=input()?.value||'';finish(()=>{openSelectedInFullEditor(item.id);queueMicrotask(()=>{focusBodyStart();showFoundText(item.id,words)})})}
  function showInOutline(item){finish(()=>{selectAndReveal(item.id);activePane='outline';focusOutlineItem(item.id)})}
  function showInCalendar(item){
    if(!relevantCalendarDate(item)){toast('This item has no date in the Calendar.');return}
