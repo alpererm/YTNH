@@ -4,13 +4,13 @@
 /* 5. Toolbar icons rest at low strength and come up when the pointer is over their toolbar or a control in
    it has focus. Search, and anything switched on (an active filter, the current view), stay full. The editor's own
    icons already fade while you type (review-2026-11.css), so they are left alone here. */
-:root body :is(.outlineActionsHead,#mainPaneHead):not(:hover,:focus-within) :is(button,summary):not(#outlineSearchButton,.viewSeg>button,.calendarPeriodTitle,[data-active="true"],[aria-pressed="true"],[aria-selected="true"],.active,.selected,[aria-expanded="true"]){opacity:.45;transition:opacity 150ms ease}
+:root body :is(.outlineActionsHead,#mainPaneHead):not(:hover,:focus-within) :is(button,summary):not(#outlineSearchButton,#weekendHint,.viewSeg>button,.calendarPeriodTitle,[data-active="true"],[aria-pressed="true"],[aria-selected="true"],.active,.selected,[aria-expanded="true"]){opacity:.45;transition:opacity 150ms ease}
 
 /* 3. Calendar: lighter day lines, smaller muted day numbers; today's week keeps its strong number. */
-:root body #calendarBody .weekrow>.day{border-left-color:color-mix(in srgb,var(--line) 55%,transparent)}
+
 :root body #calendarBody .daynum{font-size:.8em;color:var(--muted)}
 :root body #calendarBody .day.today .daynum{color:var(--ink)}
-:root body #calendarBody .weekrow:not(.current-week)>.weeknum strong{font-weight:500;color:var(--muted)}
+:root body #calendarBody .weekrow:not(.current-week)>.weeknum strong{color:var(--muted)}
 
 /* 1. Properties: Status, Scheduled and Due always; the rest only once set, plus "+ Add property". */
 :root body .editorOptions .calmUnset{display:none!important}
@@ -35,7 +35,7 @@
 /* Less boxy (Dec 2026). Month view: no lines between days, only a faint line between weeks, starting after the week numbers. */
 :root body #calendarBody .weekrow>.day{border-left-color:transparent}
 :root body #calendarBody .weekrow{border-top-color:transparent;background-image:linear-gradient(var(--week-divider),var(--week-divider));background-repeat:no-repeat;background-size:calc(100% - 38px) 1px;background-position:right top}
-:root body #calendarBody .weekrow:not(.current-week)>.weeknum strong{font-weight:400;opacity:.75}
+:root body #calendarBody .weekrow:not(.current-week)>.weeknum strong{font-weight:400;opacity:.92}
 :root body #calendarBody .weekheader>div:first-child{visibility:hidden}
 /* The selected day: a soft accent fill instead of a frame. */
 :root body #calendarBody .weekrow>.day.calendar-anchor{box-shadow:none;background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:8px}
@@ -54,7 +54,6 @@
    the same shade, and no line between them and the middle pane. */
 :root body :is(#dailyPlanner,#itemPanel,#layout #editorSidebar),:root body .mainpanel .bx-root #bx-pane{background:color-mix(in srgb,var(--ink) 3.5%,var(--bg));border-left-color:transparent;border-inline-start-color:transparent}
 :root body #layout #editorSidebar .sidebarPanel{background:transparent}
-
 
 /* A Project's overview in the editor: a line under the title, and Tasks and notes below the text. */
 #projectSummary{flex:none;display:flex;flex-wrap:wrap;margin:0 24px 8px 44px;color:var(--muted);font-size:13px}

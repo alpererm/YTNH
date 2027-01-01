@@ -105,12 +105,14 @@ const AttachmentFolder=(()=>{
  }
 
  // A file that isn't where its record says: moved into a subfolder, or renamed but unchanged.
+ const namesakes=new Map();
  async function findMoved(hash,meta){
    if(lookedFor.has(hash))return null;lookedFor.add(hash);
    // Never a file that another record already uses: it is that one's, maybe with the same first version.
    const taken=outside().filter(a=>a.hash!==hash).map(a=>a.meta.file),files=(await disk().list(key(),true)).filter(f=>!taken.some(name=>same(name,f.name))),named=files.filter(f=>same(base(f.name),base(meta.file)));
-   if(named.length===1)return named[0].name;
-   for(const f of files)if(f.size===meta.bytes){const bytes=await disk().read(key(),f.name);if(bytes&&await digest(bytes)===(meta.sha||hash))return f.name}
+   // Same name elsewhere: only if it also holds the same; otherwise it is offered when you look for the file.
+   if(named.length===1)namesakes.set(hash,named[0].name);
+   for(const f of [...named,...files])if(f.size===meta.bytes){const bytes=await disk().read(key(),f.name);if(bytes&&await digest(bytes)===(meta.sha||hash))return f.name}
    return null;
  }
  async function fetchFile(kind,hash){
@@ -147,10 +149,11 @@ const AttachmentFolder=(()=>{
  }
  async function locate(kind,hash){
    const meta=db[CATALOGS[kind]]?.[hash];if(!meta?.file)return false;await ready();
-   const choice=await askFileChoice('“'+base(meta.file)+'” isn’t in the attachment folder','It may have been moved, renamed or deleted. Find the file on this computer, or choose another folder if all files moved.\n\nFolder: '+(info.path||info.name),[['find','Find File…',true],['folder','Change Folder…']]);
+   const namesake=namesakes.get(hash);
+   const choice=await askFileChoice('“'+base(meta.file)+'” isn’t in the attachment folder','It may have been moved, renamed or deleted. Find the file on this computer, or choose another folder if all files moved.\n\nFolder: '+(info.path||info.name),[...(namesake?[['namesake','Use “'+namesake+'”']]:[]),['find','Find File…',true],['folder','Change Folder…']]);
    if(!choice)return false;
    if(choice==='folder')return !!await choose();
-   const picked=await disk().pick(key());if(!picked)return false;
+   const picked=choice==='namesake'?{inside:namesake}:await disk().pick(key());if(!picked)return false;
    const name=picked.inside||picked.name;
    if(kind==='attachment'&&attachmentType(name)!==meta.extension)throw Error('Choose a .'+meta.extension+' file.');
    if(kind==='image'){const bytes=picked.bytes||await disk().read(key(),picked.inside);if(!bytes||imageType(bytes)!==meta.extension)throw Error('Choose a .'+meta.extension+' picture.')}

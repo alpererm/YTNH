@@ -12,6 +12,13 @@ function applyAppearance(){
  $('editor').classList.toggle('limit-editor-width',appearance.limitEditorWidth);
  style.setProperty('--app-font',APP_FONTS[appearance.font][1]);
  style.setProperty('--interface-size',appearance.interfaceSize+'px');
+ // Text with a size of its own (Board, Project tasks, week numbers) grows and shrinks along: 1 at the standard 14 px.
+ const scale=appearance.interfaceSize/14,before=style.getPropertyValue('--ui-scale');
+ style.setProperty('--ui-scale',String(scale));
+ if(typeof BoardLayout!=='undefined')BoardLayout.setTextScale(scale);
+ if(before&&before!==String(scale)&&typeof BoardsHost!=='undefined'&&BoardsHost.app?.doc){BoardsHost.app.renderBoard();BoardsHost.app.renderPane()}
+ // The item's name in the right panel is as high as its text: measure it again.
+ if(before&&before!==String(scale)&&document.readyState==='complete'&&db)for(const n of document.querySelectorAll('textarea.bpTitle')){n.style.height='auto';if(n.scrollHeight)n.style.height=n.scrollHeight+'px'}
  style.setProperty('--editor-size',appearance.editorSize+'px');
  for(const id of ['editorTitle','richEditor','content']){const el=$(id);el.spellcheck=appearance.spellcheck;el.lang=appearance.language||navigator.language}
  document.querySelectorAll('.inlineEdit').forEach(el=>{el.spellcheck=appearance.spellcheck;el.lang=appearance.language||navigator.language});

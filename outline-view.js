@@ -95,8 +95,22 @@ function setCalendarNoteDates(mode){
  checkpoint();db.settings=db.settings||{};if(mode)db.settings.calendarNoteDates=mode;else delete db.settings.calendarNoteDates;markDirty();render();
 }
 function displayFilterActive(){return !!(weekendsHidden()||db?.settings?.hideRecurring)}
+// Planned: a Task with a date (Scheduled, Due, a Milestone week, or repeating). Unplanned: an open Task without any.
+// Only the Outline follows it, so the Calendar you plan in stays complete.
+// Asked for every row, so the two boxes are looked up once.
+let planFilterBoxes=null;
+function planFilter(){planFilterBoxes??=[...document.querySelectorAll('[data-plan-filter]')];return planFilterBoxes.find(c=>c.checked)?.dataset.planFilter||''}
+function passesPlanFilter(item){
+ const want=planFilter();if(!want)return true;if(item.type!=='Todo'||item.heading||item.target)return false;
+ const planned=!!((item.scheduledDates||[]).some(validDate)||dueDateOf(item)||item.milestone||isRecurringTodo(item));
+ return want==='planned'?planned:!planned&&!['Done','Cancelled'].includes(item.status);
+}
+function setPlanFilter(value){
+ document.querySelectorAll('[data-plan-filter]').forEach(c=>c.checked=c.dataset.planFilter===value);
+ outlineRevealId=null;updateStatusFilterLabel();renderTree();
+}
 function statusFilterActive({display=true}={}){
- return !!(selectedStatusFilters().length||orderReadyFilter()||statusRecurringOnly()||selectedItemTypes().length||outlineDayFilter||statusNotRecurring()||(display&&displayFilterActive()));
+ return !!(selectedStatusFilters().length||orderReadyFilter()||planFilter()||statusRecurringOnly()||selectedItemTypes().length||outlineDayFilter||statusNotRecurring()||(display&&displayFilterActive()));
 }
 function isWeekendDateString(ds){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds||""))return false;
@@ -107,7 +121,7 @@ function itemPassesDisplayFilters(item){
  if(!itemMatchesSelectedTypes(item)||(item.type==='Todo'&&!doneIsVisible(item.status,parseSearchQuery($("search").value).statuses.length?parseSearchQuery($("search").value).statuses:selectedStatusFilters(),item)))return false;
  if(outlineDayFilter&&!scheduledGroupingDates(item).includes(outlineDayFilter)&&calendarDatedDay(item)!==outlineDayFilter)return false;
  if(db?.settings?.hideRecurring&&item.type==="Todo"&&item.recurrence?.frequency)return false;
- if(!orderPassesFilter(item))return false;
+ if(!orderPassesFilter(item)||!passesPlanFilter(item))return false;
  // "Hide weekends" only leaves Saturday and Sunday out of the Calendar: a Todo planned for a weekend stays in the
  // Outline (since the setting has no chip, nothing would say why it was missing).
  return true;
@@ -121,6 +135,7 @@ function updateStatusFilterLabel(){
  if(recurrence)add('recurrence',recurrence==='recurring'?'Recurring':'Non-recurring',()=>{$('filterRecurrence').value='';$('filterRecurrence').dispatchEvent(new Event('change'))});
  for(const status of selectedStatusFilters())add('status-'+status,status,()=>{const cb=[...document.querySelectorAll('[data-status-filter]')].find(c=>c.dataset.statusFilter===status);cb.checked=false;cb.dispatchEvent(new Event('change'))});
  if(orderReadyFilter()){const n=orderHiddenCount();add('ready','Ready to start'+(n?' · '+n+' waiting hidden':''),()=>{$('filterReady').checked=false;$('filterReady').dispatchEvent(new Event('change'))});}
+ if(planFilter())add('plan',planFilter()==='planned'?'Planned':'Unplanned',()=>setPlanFilter(''));
  if(showDoneItems())add('show-done','Show inactive',()=>{$('showDone').checked=false;$('showDone').dispatchEvent(new Event('change'))});
  const shortDate=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB');
  for(const [key,label] of [['created','Created'],['scheduled','Scheduled']]){
@@ -231,7 +246,7 @@ function matchedSet(){
  return s
 }
 // A real filter (not just "hide finished items" or the weekend setting) hides headings with nothing visible under them.
-function headingFilterActive(){return !!(selectedStatusFilters().length||statusRecurringOnly()||statusNotRecurring()||selectedItemTypes().length||outlineDayFilter||$('createdFrom').value||$('createdTo').value||$('scheduledFrom').value||$('scheduledTo').value)}
+function headingFilterActive(){return !!(selectedStatusFilters().length||planFilter()||statusRecurringOnly()||statusNotRecurring()||selectedItemTypes().length||outlineDayFilter||$('createdFrom').value||$('createdTo').value||$('scheduledFrom').value||$('scheduledTo').value)}
 function headingContextPath(item){
  const parts=[];let cur=item;const seen=new Set();
  while(cur&&!seen.has(cur.id)){seen.add(cur.id);const parent=itemById(db,cur.parentId);if(parent)parts.unshift(parent.title||'(untitled)');cur=parent}
@@ -272,22 +287,25 @@ function itemWhen(item,t=today()){
  if(item.target?.endMonth){const [y,m]=item.target.endMonth.split('-').map(Number);return {date:iso(new Date(y,m,0,12)),why:'target',month:item.target.endMonth}}
  return null;
 }
-// Overdue (planned before today, or past Due), Today, This week (to Sunday), Later, No date, Done this week,
+// Late (planned before today, or past Due), Today, This week (to Sunday), Later, No date, Done this week,
 // Done earlier, Cancelled; Notes last.
-const WHEN_GROUPS=[['1-overdue','Overdue'],['2-today','Today'],['3-week','This week'],['4-later','Later'],['5-none','No date'],['6-done','Done this week'],['7-done','Done earlier'],['8-cancelled','Cancelled'],['9-notes','Notes']];
+const WHEN_GROUPS=[['1-overdue','Late'],['2-today','Today'],['3-week','This week'],['4-later','Later'],['5-none','No date'],['6-done','Done this week'],['7-done','Done earlier'],['8-cancelled','Cancelled'],['9-notes','Notes']];
 function whenGroupOf(item,t=today()){
  if(item.type!=='Todo'||item.heading)return '9-notes';
  if(item.status==='Cancelled')return '8-cancelled';
  const w=itemWhen(item,t);
  if(item.status==='Done')return w&&w.date>=whenMonday(t)?'6-done':'7-done';
- if(w&&(w.date<t||(w.due&&w.due<t)))return '1-overdue';
+ // On hold is waiting on purpose: a passed date doesn't make it late.
+ if(w&&(w.date<t||(w.due&&w.due<t)))return item.status==='On hold'?'4-later':'1-overdue';
  if(!w)return '5-none';
  if(w.date===t)return '2-today';
  return w.date<=whenShift(whenMonday(t),6)?'3-week':'4-later';
 }
+let outlineLateIds=[]; // what the Late group holds now, for its menu
 function whenOutlineGroups(items){
  const t=today(),by=new Map();
  for(const i of items){const k=whenGroupOf(i,t);if(!by.has(k))by.set(k,[]);by.get(k).push(i)}
+ outlineLateIds=(by.get('1-overdue')||[]).map(i=>i.id);
  const dateOf=i=>itemWhen(i,t)?.date||'9999';
  return WHEN_GROUPS.filter(([k])=>by.has(k)).map(([key,label])=>({key,label,items:by.get(key).sort((a,b)=>(key==='6-done'||key==='7-done'?dateOf(b).localeCompare(dateOf(a)):dateOf(a).localeCompare(dateOf(b)))||itemCode(db,a).localeCompare(itemCode(db,b)))}));
 }
@@ -328,7 +346,7 @@ function syncGroupByUI(){
 // An empty library invites the first item; a search or filter that finds nothing says so.
 function outlineEmptyHTML(){return activeItems(db).length?'<div class="empty">No matching items.</div>':`<div class="empty outlineStart"><p>Nothing here yet.</p><div class="outlineStartButtons"><button type="button" class="primary" data-outline-new="Todo">New Task</button><button type="button" data-outline-new="Note">New Note</button></div><p class="outlineStartKeys">or press <kbd>${esc(shortcutText(NEW_ITEM_KEYS.Todo))}</kbd> for a Task, <kbd>${esc(shortcutText(NEW_ITEM_KEYS.Note))}</kbd> for a Note</p></div>`}
 // The quiet line under the list: its menu makes a new item at the end of the list (not while searching).
-function outlineNewLineHTML(){return activeItems(db).length&&!$('search').value.trim()?'<div class="outlineNewLine"><button type="button" data-outline-new="" aria-haspopup="menu">+ New…</button></div>':''}
+function outlineNewLineHTML(){return !$('search').value.trim()?'<div class="outlineNewLine" role="treeitem" aria-level="1" aria-selected="false"><button type="button" data-outline-new="" aria-haspopup="menu">+ New…</button></div>':''}
 function outlineNewAtEnd(type,opts={}){
  const zoom=zoomRootItem();let last=childrenOf(db,zoom?.id||null).at(-1);
  if(last?.heading&&!opts.heading)last=childrenOf(db,last.id).at(-1)||last; // at the end of the last section
@@ -382,7 +400,7 @@ function targetOutlineGroups(items){
 }
 // Grouped Outline headers share the Outline's own disclosure chevron.
 function outlineGroupHead(key,collapsed,label,count,depth=0,countTitle=''){
- return `<button type="button" class="outlineGroupHead" data-group-toggle="${esc(key)}" aria-expanded="${collapsed?"false":"true"}" style="--group-depth:${depth}"><span class="groupHeadLabel"><span class="groupChevron" aria-hidden="true">${disclosureIcon(!collapsed)}</span><span class="groupHeadTitle">${esc(label)}</span></span><span class="groupHeadCount"${countTitle?` title="${esc(countTitle)}"`:''}>${esc(String(count))}</span></button>`;
+ return `<button type="button" role="treeitem" aria-level="${depth+1}" aria-selected="false" class="outlineGroupHead" data-group-toggle="${esc(key)}" aria-expanded="${collapsed?"false":"true"}" style="--group-depth:${depth}"><span class="groupHeadLabel"><span class="groupChevron" aria-hidden="true">${disclosureIcon(!collapsed)}</span><span class="groupHeadTitle">${esc(label)}</span></span><span class="groupHeadCount"${countTitle?` title="${esc(countTitle)}"`:''}>${esc(String(count))}</span></button>`;
 }
 // Nested tags (a/b/c) form a tree: children follow their nearest ancestor group and collapse with it.
 function tagGroupTree(groups){
@@ -453,11 +471,17 @@ function setOutlineCollapsed(item,value){if(item.id===branchZoomRoot){branchZoom
 function renderTree(){
  renderOutlineTree();
  // HTML style attributes are rejected by the packaged nonce-based CSP.
- for(const container of [$('tree'),$('pinnedOutline')]){
-   container.querySelectorAll('[data-hierarchy-depth]').forEach(row=>row.style.setProperty('--hierarchy-depth',Number(row.dataset.hierarchyDepth)||0));
-   container.querySelectorAll('[data-pin-depth]').forEach(row=>row.style.setProperty('--pin-depth',Number(row.dataset.pinDepth)||0));
- }
+ paintRowDepths($('pinnedOutline'));
 }
+function paintRowDepths(container){
+ container.querySelectorAll('[data-hierarchy-depth]').forEach(row=>{
+   const depth=Number(row.dataset.hierarchyDepth)||0,level=String(depth+1+(row.closest('.outlineAreaGroup,.outlineRecurringGroup')?2:row.closest('.outlineSection')?1:0));
+   row.style.setProperty('--hierarchy-depth',depth);if(row.getAttribute('aria-level')!==level)row.setAttribute('aria-level',level); // below the heading it stands under
+ });
+ container.querySelectorAll('[data-pin-depth]').forEach(row=>row.style.setProperty('--pin-depth',Number(row.dataset.pinDepth)||0));
+}
+// The scroll position comes back last, after every style: it makes the browser lay out all rows, and once is enough.
+function restoreOutlineScroll(t,scrollTop){paintRowDepths(t);t.scrollTop=scrollTop}
 // Outline indentation (45, 47): one level equals the 20 px arrow slot plus the 5 px gap, so a child's
 // arrow sits exactly under its parent's marker at every interface size. Levels past 6 indent a third as much.
 function outlineIndent(depth){
@@ -476,15 +500,16 @@ function toggleHeadingSection(h,open=null){
  if(place&&!place.primary){db.locations[place.id].collapsed=close;filterDisclosure.set(place.id,close)}else setOutlineCollapsed(h,close);
  db.updatedAt=now();markDirty();keepOutlineScroll(renderTree);focusOutlineItem(h.id);
 }
-function headingSection(h){return childrenOf(db,h.id)}
 // Convert to parent: its items are already its children; they now show indented.
 function convertHeadingToParent(h){
- checkpoint();delete h.heading;setOutlineCollapsed(h,false);touch(db,h);
+ checkpoint();delete h.heading;settleUnderHeadings(db);setOutlineCollapsed(h,false);touch(db,h);
  selected=h.id;render();toast('Heading converted to a parent item');
 }
 // Convert to Note: its items stay where they were, at the heading's level below it.
 function convertHeadingToNote(h){
- checkpoint();unwrapHeadingChildren(h);delete h.heading;touch(db,h);render();toast('Heading converted to a Note');
+ checkpoint();const id=h.id;
+ try{unwrapHeadingChildren(h)}catch(error){restoreSnapshot(undoStack.pop());toast('“'+(itemById(db,id)?.title||'(untitled)')+'” stays a heading: '+error.message,6000);return}
+ delete h.heading;settleUnderHeadings(db);touch(db,h);render();toast('Heading converted to a Note');
 }
 function unwrapHeadingChildren(h){
  const kids=childrenOf(db,h.id);if(!kids.length)return;
@@ -497,6 +522,31 @@ var outlineSectionCtx=null;
 const OUTLINE_TASKS_KEY='ytnh-outline-tasks-hidden',OUTLINE_SECTIONS_KEY='ytnh-outline-sections';
 function outlineSectionsOn(){try{return localStorage.getItem(OUTLINE_SECTIONS_KEY)!=='off'}catch{return true}}
 function outlineTasksHidden(){try{return localStorage.getItem(OUTLINE_TASKS_KEY)!=='shown'}catch{return true}}
+// Hidden Tasks: every Task inside a Project, and elsewhere the ones written in a note (they are shown there). A filter
+// that looks for Tasks shows them all the same; search, groups and a zoomed branch never hide any.
+function outlineTaskFilterActive(){return !!(selectedStatusFilters().length||orderReadyFilter()||planFilter()||statusRecurringOnly()||selectedItemTypes().includes('todos')||outlineDayFilter||$('scheduledFrom').value||$('scheduledTo').value)}
+function outlineTasksButtonWorks(){return !!db&&outlineSectionsOn()&&!currentGroupBy()&&!branchZoomRoot&&!$('search').value.trim()&&!outlineTaskFilterActive()}
+function outlineHidesTask(i){
+ const c=outlineSectionCtx;
+ if(!c?.hideTasks||i.type!=='Todo'||i.target||i.heading||c.forceId===i.id||outlineRevealId===i.id&&selected===i.id)return false;
+ if(c.inProjects)return true;
+ // Outside Projects a Task with text or items of its own stays: nothing else would show those.
+ const hosts=new Set(inlineTodoHosts(i.id).map(h=>h.source));if(!hosts.size||(i.content||'').trim()||childrenOf(db,i.id).some(k=>!k.archived))return false;
+ // Only below the note it is written in: one you keep elsewhere and mention in a note stays where you put it.
+ for(let p=i.parentId,seen=new Set();p&&!seen.has(p);seen.add(p),p=itemById(db,p)?.parentId)if(hosts.has(p))return true;
+ return false;
+}
+// Used by the button in the Outline's head, its shortcut, Quick Open and the menu of Projects.
+function toggleOutlineTasks(){
+ if(!db)return;
+ if(!outlineTasksButtonWorks())return toast(branchZoomRoot?'A zoomed branch shows all its Tasks.':'Filters, groups and search show all Tasks.');
+ setOutlineTasksHidden(!outlineTasksHidden());keepOutlineScroll(renderTree);toast(outlineTasksHidden()?'Tasks in notes and Projects are hidden':'Showing all Tasks');
+}
+function paintOutlineTasksButton(){
+ const b=$('outlineTasksButton');if(!b)return;const hidden=outlineTasksHidden(),works=outlineTasksButtonWorks();
+ b.setAttribute('aria-pressed',String(!hidden));b.dataset.active=String(!hidden&&works);b.setAttribute('aria-disabled',String(!works));b.classList.toggle('tasksHidden',hidden&&works);
+ b.setAttribute('aria-label',!db||works?(hidden?'Show':'Hide')+' Tasks in notes and Projects':branchZoomRoot?'A zoomed branch shows all its Tasks':'Filters, groups and search show all Tasks');
+}
 function setOutlineTasksHidden(hide){try{localStorage.setItem(OUTLINE_TASKS_KEY,hide?'hidden':'shown')}catch{}}
 function isOutlineProject(i){return !!i&&i.type==='Todo'&&!!i.target&&!i.heading&&!i.archived}
 function outlineCountableTask(x){return !!x&&x.type==='Todo'&&!x.heading&&!x.target&&!isMilestone(x)&&!isRecurringTodo(x)&&!x.archived&&!['Done','Cancelled'].includes(x.status)}
@@ -519,7 +569,7 @@ function outlineRootTasks(i){
 }
 function outlineRowProgress(i){
  if(isOutlineProject(i))return projectProgress(i);
- const [done,total]=outlineTargetProgress(outlineRootTasks(i)||[]);return {done,total};
+ const tasks=outlineRootTasks(i),[done,total]=outlineTargetProgress(tasks||[]),kept=tasks?archivedDone(i.id):0;return {done:done+kept,total:total+kept};
 }
 // The ticked and all checklist lines in an item's own text, shown under its title at every level.
 const outlineCheckCache=new WeakMap();
@@ -560,12 +610,11 @@ function outlineCountBadge(i){
  const title=`${n} open Task${n===1?'':'s'} ${c.hideTasks?'written here or inside':'written here'}${late?' · '+late+' late':''}`;
  return `<span class="outlineOpenCount${late?' late':''}" title="${esc(title)}" aria-label="${esc(title)}">${n}${late?' · '+late+'!':''}</span>`;
 }
-function outlineSectionHead(key,label,count,{overview=false,tasks=false,depth=0,inverted=false,extra=''}={}){
- const closed=inverted?!collapsedOutlineGroups.has(key):collapsedOutlineGroups.has(key),hidden=outlineTasksHidden();
- return `<div class="outlineSectionHead outlineGroupHeader${depth?' sub':''}" data-section="${esc(key)}"><button type="button" class="osChevron" data-group-toggle="${esc(key)}" aria-expanded="${!closed}" aria-label="${closed?'Expand':'Collapse'} ${esc(label)}">${disclosureIcon(!closed)}</button>`
+function outlineSectionHead(key,label,count,{overview=false,depth=0,inverted=false,extra=''}={}){
+ const closed=inverted?!collapsedOutlineGroups.has(key):collapsedOutlineGroups.has(key);
+ return `<div class="outlineSectionHead outlineGroupHeader${depth?' sub':''}" data-section="${esc(key)}" role="treeitem" aria-level="${depth?2:1}" aria-selected="false" aria-expanded="${!closed}" aria-label="${esc(label)}"><button type="button" class="osChevron" data-group-toggle="${esc(key)}" aria-expanded="${!closed}" aria-label="${closed?'Expand':'Collapse'} ${esc(label)}">${disclosureIcon(!closed)}</button>`
   +(overview?`<button type="button" class="osTitle osLink" data-projects-overview data-tip="All projects’ Tasks in one list" data-shortcut="Alt+6">${esc(label)}</button>`:`<button type="button" class="osTitle" data-group-toggle="${esc(key)}" tabindex="-1">${esc(label)}</button>`)
-  +`<span class="osCount">${count}</span>`+extra
-  +(tasks?`<button type="button" class="osTasks${hidden?'':' on'}" data-outline-tasks aria-pressed="${!hidden}" data-tip="${hidden?'Show':'Hide'} Tasks in the Outline">${hidden?'Tasks hidden':'Tasks shown'}</button>`:'')+`</div>`;
+  +`<span class="osCount">${count}</span>`+extra+`</div>`;
 }
 // Opens the section (and area or repeat group) of the Outline that shows this item, so that going to an item always
 // finds its row. An item belongs to the Projects around it, else to Meetings, an Area or Recurring by itself or by the
@@ -617,7 +666,7 @@ function outlineSectionMenu(head,x,y){
  const once=section=>outlineSectionNodes(section).length>1?[['Sort',SORT_CHOICES.map(([k,label])=>[label,()=>sortOutlineNodes(outlineSectionNodes(section),k)])]]:[];
  const kept=section=>[['Sort',SECTION_SORTS[section].map(k=>[(outlineSectionSort(section)===k?'✓ ':'   ')+SORT_LABELS[k],()=>setOutlineSectionSort(section,k)])]];
  const actions=[];
- if(key==='sec|projects')actions.push(['New Project',()=>newInOutlineSection('Todo',{plan:'target'})],['Open Project tasks',()=>ProjectTasks.show(),{hint:shortcutText('Alt+6')}],...once('projects'),[outlineTasksHidden()?'Show Tasks in the Outline':'Hide Tasks in the Outline',()=>{setOutlineTasksHidden(!outlineTasksHidden());redraw()}]);
+ if(key==='sec|projects')actions.push(['New Project',()=>newInOutlineSection('Todo',{plan:'target'})],['Open Project tasks',()=>ProjectTasks.show(),{hint:shortcutText('Alt+6')}],...once('projects'),...(outlineTasksButtonWorks()?[[(outlineTasksHidden()?'Show':'Hide')+' Tasks in notes and Projects',toggleOutlineTasks,{hint:shortcutText('Alt+Shift+I')}]]:[]));
  else if(key==='sec|areas')actions.push(['Choose area tags…',()=>areasMenu($('tree').querySelector('[data-areas-edit]')||head)],...kept('areas'));
  else if(key.startsWith('area|')){
    const tag=key.slice(5),setup=i=>{i.explicitTags=normalizeTagList([tag])};
@@ -659,7 +708,7 @@ function outlineSectionsHTML(row,roots,filtering,match,graph){
  // PROJECTS
  const projects=outlineProjectList();
  const pClosed=collapsedOutlineGroups.has('sec|projects');
- let html=`<section class="outlineSection" data-section-key="projects">${outlineSectionHead('sec|projects','Projects',projects.filter(p=>!['Done','Cancelled'].includes(p.status)).length,{overview:true,tasks:true})}${pClosed?'':(outlineSectionCtx.inProjects=true,(()=>{try{return projects.map(p=>row(p,0)).join('')}finally{outlineSectionCtx.inProjects=false}})())||'<div class="outlineSectionEmpty">Mark an item as a Project and it shows here.</div>'}</section>`;
+ let html=`<section class="outlineSection" data-section-key="projects">${outlineSectionHead('sec|projects','Projects',projects.filter(p=>!['Done','Cancelled'].includes(p.status)).length,{overview:true})}${pClosed?'':(outlineSectionCtx.inProjects=true,(()=>{try{return projects.map(p=>row(p,0)).join('')}finally{outlineSectionCtx.inProjects=false}})())||'<div class="outlineSectionEmpty">Mark an item as a Project and it shows here.</div>'}</section>`;
  const items=activeItems(db),tagsOf=new Map(items.map(i=>[i.id,itemOwnTagsSafe(i)]));
  const rootsList=areaRoots(),isMeeting=i=>tagsOf.get(i.id).some(t=>t==='meetings'||t.startsWith('meetings/')),inArea=i=>tagsOf.get(i.id).some(t=>rootsList.some(r=>t===r||t.startsWith(r+'/')));
  outlineSectionCtx.claimed=new Set(items.filter(i=>!isOutlineProject(i)&&!nearestOutlineProject(i)&&(isMeeting(i)||inArea(i)||isRecurringTodo(i))).map(i=>i.id));
@@ -732,7 +781,7 @@ function renderOutlineTree(){outlineSectionCtx=null;invalidateInlineHosts();orde
    const kids=graph?graph.siblings(location.id):childrenOf(db,i.id),ks=kids;
    const renderChild=(child,depth)=>outlineSectionCtx&&!grouped&&(isOutlineProject(graph?child.item:child)||outlineSectionCtx.claimed?.has((graph?child.item:child).id))?'':row(graph?child.item:child,depth,{grouped,hierarchy,allowed,location:graph?child:undefined});
    if(!shortcut&&i.type==='Todo'&&!doneIsVisible(i.status,null,i))return heading?'':ks.map(k=>renderChild(k,d)).join('');
-   if(!shortcut&&!grouped&&outlineSectionCtx?.hideTasks&&outlineSectionCtx.inProjects&&outlineSectionCtx.forceId!==i.id&&!(outlineRevealId===i.id&&selected===i.id)&&i.type==='Todo'&&!i.target&&!i.heading)return ks.map(k=>renderChild(k,d)).join('');
+   if(!shortcut&&!grouped&&outlineHidesTask(i))return ks.map(k=>renderChild(k,d)).join('');
    // A Note follows its nearest Todo, Project or Milestone: hidden with it when that is finished (its own
    // unfinished Todos stay visible), shown dimmed with "Show inactive".
    const followsInactive=i.type==='Note'&&!!inactiveTodoAbove(i);
@@ -752,7 +801,8 @@ function renderOutlineTree(){outlineSectionCtx=null;invalidateInlineHosts();orde
    const collapsed=graph?(branchZoomRoot===i.id?branchZoomCollapsed:outlineFiltering()?(filterDisclosure.get(location.id)??false):location.collapsed):outlineCollapsed(i);
    // Only children that would actually be shown (filters, hidden weekends/recurring items, search) earn an arrow.
    const shownKids=(filtering||graph)&&match&&!grouped?ks.filter(k=>match.locations?match.locations.has(k.id):match.has((k.item||k).id)):ks;
-   const showArrow=hasDisclosureChild(shownKids),groupArrow=heading&&(!ks.length||showArrow);
+   const inOutline=k=>!outlineHidesTask(k.item||k)||(graph?graph.siblings(k.id):childrenOf(db,k.id)).some(inOutline);
+   const showArrow=hasDisclosureChild(!grouped&&outlineSectionCtx?.hideTasks?shownKids.filter(inOutline):shownKids),groupArrow=heading&&(!ks.length||showArrow);
    const icons=inlineTodoOutlineMarker(i);
    // A Project reads as a heading for its Todos: no marker, a larger title, and on the right how many of its
    // Todos are done, or Done / Cancelled once it's finished. Its months are in the line under the title.
@@ -783,12 +833,12 @@ function renderOutlineTree(){outlineSectionCtx=null;invalidateInlineHosts();orde
  const row=(i,d,opts)=>{rowArgs.set(((opts&&opts.location)||graph?.primary(i))?.id||i.id,[i,d,opts]);return rowRaw(i,d,opts)};
  outlineRowContext={db,row:rowRaw,args:rowArgs,searching,mode:currentGroupBy(),filtersKey:outlineFilterKey()};
  paintPins(row,graph);
- if(dateErr&&!searching){t.innerHTML=`<div class="empty filterError">${esc(dateErr.message)}</div>`;return}
+ if(dateErr&&!searching){t.innerHTML=`<div class="empty filterError">${esc(dateErr.message)}</div>`;paintRowDepths(t);return}
  if(searching){
    t.innerHTML=rankItems(directMatchedItems().filter(inZoomBranch),parseSearchQuery($('search').value).texts,{stable:true}).flatMap(item=>graph?graph.byItem.get(item.id).filter(location=>!branchZoomRoot||graph.chain(location).some(p=>p.id===branchZoomLocation)).map(location=>row(item,0,{grouped:true,location})):row(item,0,{grouped:true})).join('')||outlineEmptyHTML();
    if(!graph)t.querySelectorAll('.row[data-id]').forEach(r=>{const item=itemById(db,r.dataset.id),path=item?headingContextPath(item):'';const line=r.querySelector('.outlineTitleLine');if(path&&line){const c=document.createElement('div');c.className='searchContext';c.textContent=path;line.after(c)}});
    if(db.planner&&!zoomRootItem())DailyMeetingEditor.search(t,$('search').value.trim());
-   paintHierarchy(t,hierarchyViews.outline,row,false);t.scrollTop=previousScrollTop;
+   paintHierarchy(t,hierarchyViews.outline,row,false);restoreOutlineScroll(t,previousScrollTop);
    return;
  }
  const mode=currentGroupBy();
@@ -816,18 +866,18 @@ function renderOutlineTree(){outlineSectionCtx=null;invalidateInlineHosts();orde
      }
      const rows=collapsed?'':roots.flatMap(i=>graph&&mode!=='target'?graph.byItem.get(i.id).map(location=>row(i,0,{grouped:true,allowed,location})):row(i,0,{grouped:true,hierarchy:mode==='target',allowed})).join('');
      return `<section class="outlineGroup" data-group-key="${esc(g.key)}"${node?.depth?` style="margin-inline-start:${node.depth*16}px"`:""}>${node?outlineGroupHead(collapseKey,collapsed,node.label,node.total>g.items.length?g.items.length+" · "+node.total:g.items.length,node.depth,node.total>g.items.length?g.items.length+" tagged directly, "+node.total+" including nested tags":""):outlineGroupHead(collapseKey,collapsed,g.label,g.items.length)}${rows}</section>`
-   }).join("")+outlineNewLineHTML():outlineEmptyHTML();
+   }).join("")+outlineNewLineHTML():outlineEmptyHTML()+outlineNewLineHTML();
    t.querySelectorAll('[data-indent]').forEach(el=>el.style.paddingLeft=Number(el.dataset.indent)+'px');
-   paintHierarchy(t,hierarchyViews.outline,row,false);t.scrollTop=previousScrollTop;
+   paintHierarchy(t,hierarchyViews.outline,row,false);restoreOutlineScroll(t,previousScrollTop);
    return;
  }
  const roots=zoomRootItem()?[zoomRootItem()]:activeItems(db).filter(x=>!x.parentId).sort((a,b)=>a.order-b.order);
- const useSections=!zoomRootItem()&&outlineSectionsOn();
- if(useSections){outlineSectionCtx={hideTasks:outlineTasksHidden(),counts:outlineOpenCounts(outlineTasksHidden())};t.innerHTML=outlineSectionsHTML(row,roots,filtering,match,graph)}
+ const useSections=!zoomRootItem()&&outlineSectionsOn()&&!!activeItems(db).length; // an empty library shows its start buttons
+ if(useSections){const hideTasks=outlineTasksHidden()&&!outlineTaskFilterActive();outlineSectionCtx={hideTasks,counts:outlineOpenCounts(hideTasks)};t.innerHTML=outlineSectionsHTML(row,roots,filtering,match,graph)}
  else t.innerHTML=(graph?(zoomRootItem()?[graph.nodes.get(branchZoomLocation)||graph.primary(zoomRootItem())]:graph.siblings(null)).map(location=>row(location.item,0,{location})):roots.map(r=>row(r,0))).join("")||outlineEmptyHTML();
- if(roots.length)t.insertAdjacentHTML('beforeend',outlineNewLineHTML());
+ t.insertAdjacentHTML('beforeend',outlineNewLineHTML());
  t.querySelectorAll('[data-indent]').forEach(el=>el.style.paddingLeft=Number(el.dataset.indent)+'px');
- paintHierarchy(t,hierarchyViews.outline,row,false);applyHeadingSections(t);t.scrollTop=previousScrollTop;
+ paintHierarchy(t,hierarchyViews.outline,row,false);applyHeadingSections(t);restoreOutlineScroll(t,previousScrollTop);
 }
 function mondayOf(date){
  const d=new Date(date.getFullYear(),date.getMonth(),date.getDate(),12),off=(d.getDay()+6)%7;d.setDate(d.getDate()-off);return d
@@ -837,7 +887,7 @@ function mondayOf(date){
 // that row from the arguments of the last full redraw. Searches, filters, grouping, zoom,
 // linked items, pins and any change in the number of rows all fall back to a full redraw.
 let outlineRowContext=null;
-function outlineFilterKey(){return JSON.stringify([$('search').value,selectedStatusFilters(),orderReadyFilter(),selectedItemTypes(),statusRecurringOnly(),statusNotRecurring(),showDoneItems(),['createdFrom','createdTo','scheduledFrom','scheduledTo'].map(id=>$(id).value),currentGroupBy(),outlineDayFilter,branchZoomRoot,db?.settings?.hideWeekends,db?.settings?.hideRecurring])}
+function outlineFilterKey(){return JSON.stringify([$('search').value,selectedStatusFilters(),orderReadyFilter(),planFilter(),outlineTasksHidden(),selectedItemTypes(),statusRecurringOnly(),statusNotRecurring(),showDoneItems(),['createdFrom','createdTo','scheduledFrom','scheduledTo'].map(id=>$(id).value),currentGroupBy(),outlineDayFilter,branchZoomRoot,db?.settings?.hideWeekends,db?.settings?.hideRecurring])}
 function outlinePatchable({finishingEdit=false}={}){
  const c=outlineRowContext;
  return !!(c&&db&&c.db===db&&!c.searching&&!c.mode&&!db.locations&&!hierarchyViews.outline&&!branchZoomRoot
@@ -853,7 +903,7 @@ function patchOutlineRow(id){
  // The row's visible children follow it in the flat list; their number must stay the same.
  let shown=0;for(let r=old.nextElementSibling;r?.matches?.('.row')&&outlineRowDepth(r)>outlineRowDepth(old);r=r.nextElementSibling)shown++;
  if(shown!==tpl.content.querySelectorAll('.row').length-1)return false;
- fresh.style.paddingLeft=fresh.dataset.indent+'px';old.replaceWith(fresh);return true;
+ fresh.style.paddingLeft=fresh.dataset.indent+'px';fresh.style.setProperty('--hierarchy-depth',outlineRowDepth(fresh)||0);fresh.setAttribute('aria-level',old.getAttribute('aria-level'));old.replaceWith(fresh);return true;
 }
 // The Calendar only shows items with dates, recurrence, a target or a milestone.
 function onCalendar(item){return !!(item&&((item.scheduledDates||[]).length||isRecurringTodo(item)||item.target||isMilestone(item)))}

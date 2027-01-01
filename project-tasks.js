@@ -5,10 +5,10 @@
 // Rows: Tasks inside a Task (▸ 1/3 opens them below it), what it comes after (⧗) and before (→), editing in place, and
 // several at once with Mod+click or Shift+click. A click shows a Task beside the list; Esc goes back one step at a time.
 const PT_KEY='ytnh-project-tasks';
-const PT_GROUPS=[['1-overdue','Overdue','red'],['2-today','Today',''],['3-week','This week',''],['4-later','Later',''],['5-none','No date',''],['6-done','Done this week','ok']];
+const PT_GROUPS=[['1-overdue','Late','red'],['2-today','Today',''],['3-week','This week',''],['4-later','Later',''],['5-none','No date',''],['6-done','Done this week','ok']];
 const PT_GROUP_BY=[['when','When'],['outline','Structure'],['project','Project'],['status','Status'],['flat','None']];
 const PT_STATUSES=['Todo','Waiting for','On hold','Done','Cancelled'],PT_OFF=['Done','Cancelled','On hold'];
-const PT_DATES=[['overdue','Overdue'],['today','Today'],['next7','Next 7 days'],['month','This month'],['none','No date']];
+const PT_DATES=[['overdue','Late'],['today','Today'],['next7','Next 7 days'],['month','This month'],['none','No date']];
 // The nearest Project above an item, or null.
 function nearestProjectId(i){return nearestOutlineProject(i)?.id||null}
 
@@ -410,7 +410,7 @@ const ProjectTasks=(()=>{
      el('button',{type:'button',class:'ptIcon','data-pt':'close','aria-label':'Close','data-tip':'Close','data-shortcut':'Alt+6',onclick:close},'×'));
    if(key)head.querySelector(`[data-pt="${key}"]`)?.focus({preventScroll:true});
  }
- function paintSum(){if(!sum)return;sum.replaceChildren(st.picked.size>1?st.picked.size+' selected':open+' open',...(st.picked.size>1||!late?[]:[' · ',el('span',{class:'late'},late+' overdue')]))}
+ function paintSum(){if(!sum)return;sum.replaceChildren(st.picked.size>1?st.picked.size+' selected':open+' open',...(st.picked.size>1||!late?[]:[' · ',el('span',{class:'late'},late+' late')]))}
  function setFilter(fn){const f=JSON.parse(JSON.stringify(st.filter));fn(f);st.filter=cleanFilter(f);save();render()}
  // Saved filters: the filter and the Project under a name, on this computer.
  const SAVED=PT_KEY+'-filters',savedFilters=()=>{const l=read(SAVED,[]);return Array.isArray(l)?l.filter(s=>s&&typeof s.name==='string'&&s.filter):[]};
@@ -452,6 +452,7 @@ const ProjectTasks=(()=>{
    else for(const g of groupsOf(rows)){
      const isShown=g.label===null||list.length>0||!st.shut.has(g.key);
      if(g.label!==null)parts.push(el('button',{type:'button',class:'ptGroup'+(g.tone?' '+g.tone:''),'aria-expanded':String(isShown),'data-group':g.key,onclick:()=>{toggleFold(g.key);body.querySelector(`.ptGroup[data-group="${CSS.escape(g.key)}"]`)?.focus({preventScroll:true})}},el('span',{class:'ptTwisty'},isShown?'▾':'▸'),g.label+' · '+g.rows.length));
+     if(g.key==='1-overdue'&&g.label!==null)parts.at(-1).oncontextmenu=e=>lateHeadMenu(e,g.rows.map(r=>r.i.id));
      for(const r of isShown?sorted(g.rows):[]){
        parts.push(taskRow(r));if(r.subTotal)subs=true;
        if(r.subTotal&&subsOpen(r.i.id))for(const s of inside(r.i))parts.push(taskRow(rowOf(s.i,r.p,r.t),{depth:s.depth,sub:true}));
@@ -507,6 +508,7 @@ const ProjectTasks=(()=>{
      const to=!root.contains(now)?a:e.shiftKey&&(now===a||now===root)?z:!e.shiftKey&&now===z?a:null;if(to){e.preventDefault();to.focus()}return;
    }
    const mod=IS_MAC?e.metaKey&&!e.ctrlKey:e.ctrlKey&&!e.metaKey,plain=!e.metaKey&&!e.ctrlKey&&!e.altKey,typing=isTextEntry(e.target)||e.target.matches?.('select');
+   if(mod&&!e.altKey&&!e.shiftKey&&e.code==='KeyF'){stop();if(!e.repeat){search.focus();search.select()}return}
    if(e.altKey&&e.shiftKey&&!e.metaKey&&!e.ctrlKey&&!typing){
      const run={KeyE:expandAll,KeyF:()=>filterButton.click(),KeyD:()=>setFilter(x=>{x.hideInactive=!x.hideInactive;if(x.hideInactive)x.status=(x.status||[]).filter(s=>!PT_OFF.includes(s))}),KeyR:()=>setFilter(x=>{x.hideRepeating=!x.hideRepeating})}[e.code];
      if(run){stop();if(!e.repeat)run()}else e.stopImmediatePropagation();return;

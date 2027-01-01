@@ -56,6 +56,31 @@ struct Store {
     portable: portable::WorkingStore,
 }
 
+/// A file that is being replaced, kept under another name until the new one exists. Otherwise it comes back.
+struct SetAside {
+    path: PathBuf,
+    aside: PathBuf,
+}
+impl SetAside {
+    fn new(path: &Path) -> Result<Self> {
+        if !fs::symlink_metadata(path)?.is_file() {
+            return Err("Choose a file name that isn't a folder or a shortcut".into());
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).ok_or("Invalid file name")?;
+        let aside = path.with_file_name(format!(".{name}.replaced-{}", Uuid::new_v4().simple()));
+        fs::rename(path, &aside)?;
+        Ok(Self { path: path.into(), aside })
+    }
+}
+impl Drop for SetAside {
+    fn drop(&mut self) {
+        if fs::symlink_metadata(&self.path).is_ok() {
+            let _ = fs::remove_file(&self.aside);
+        } else {
+            let _ = fs::rename(&self.aside, &self.path);
+        }
+    }
+}
 fn arg<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str().ok_or_else(|| format!("Missing {k}").into())
 }
@@ -577,6 +602,21 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
         let parent=path.parent().ok_or("The library file's folder is missing")?.canonicalize()?;
         if parent.starts_with(store.root.canonicalize()?) { return Err("Choose a location outside YTNH's own data folder".into()) }
     }
+    // The system's dialog has asked "Replace?". The old file steps aside and only goes once the new one is there.
+    let _replaced = match &portable_pick {
+        Some(path) if op != "portable_open" && fs::symlink_metadata(path).is_ok() => {
+            let chosen = path.canonicalize()?;
+            for library in store.cat.libraries.keys() {
+                if let Ok(Some(session)) = store.portable.session(library) {
+                    if session.master.canonicalize().is_ok_and(|m| m == chosen) {
+                        return Err("That file is a library YTNH is working with. Choose another name.".into());
+                    }
+                }
+            }
+            Some(SetAside::new(path)?)
+        }
+        _ => None,
+    };
     let id = args["id"].as_str().unwrap_or("");
     if matches!(
         op.as_str(),
@@ -594,7 +634,7 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
     match op.as_str() {
         "portable_conflict_read" => {
             if !store.entry(id)?.portable { return Err("This is not a portable library".into()) }
-            store.portable.read_conflict(id)
+            store.portable.read_conflict(id, args["copyLabel"].as_str())
         }
         "portable_conflict_adopt" => {
             if !store.entry(id)?.portable { return Err("This is not a portable library".into()) }
@@ -768,14 +808,15 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
             let len = args["bytes"].as_u64().ok_or("Missing attachment size")?;
             let bytes = store.image_bytes(id, hash, len)?.ok_or("Attachment not yet available")?;
             let ext = yutanohe_library::images::attachment_extension(&format!("x.{}", arg(&args, "extension")?));
-            let base: String = args["name"].as_str().unwrap_or("Attachment")
-                .rsplit_once('.').map(|(b, _)| b).unwrap_or(args["name"].as_str().unwrap_or("Attachment"))
-                .chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '(' | ')')).take(80).collect();
-            let base = if base.trim().is_empty() { "Attachment".to_string() } else { base.trim().to_string() };
-            let path = app.path().app_cache_dir()?.join("original-files").join(id).join(hash).join(format!("{base}.{ext}"));
-            if fs::metadata(&path).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
-                if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
-                fs::write(&path, &bytes)?;
+            let root = app.path().app_cache_dir()?.join("original-files").join(id);
+            let path = crate::opened_files::copy_path(&root, hash, &crate::opened_files::file_name(args["name"].as_str().unwrap_or("Attachment"), &ext))?;
+            // An edited copy is never overwritten: the page asks first ("keep" opens it as it is, "library" puts it aside).
+            let changed = crate::opened_files::edited(&path, hash)?.is_some();
+            match args["edited"].as_str() {
+                _ if !changed => { crate::opened_files::write_library_version(&path, &bytes)?; }
+                Some("keep") => {}
+                Some("library") => { crate::opened_files::write_library_version(&path, &bytes)?; }
+                _ => return Ok(json!({"changed": true, "name": path.file_name().and_then(|n| n.to_str())})),
             }
             // "reveal": show the copy selected in Finder or File Explorer instead of opening it.
             if args["reveal"].as_bool() == Some(true) {
@@ -784,6 +825,33 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
                 app.opener().open_path(path.to_string_lossy(), None::<&str>)?;
             }
             Ok(Value::Null)
+        }
+        // Was the opened copy of an attached file edited? Returns its fingerprint if so.
+        #[cfg(feature = "inline-images-preview")]
+        "attachment_edited" => {
+            store.entry(id)?;
+            let hash = arg(&args, "hash")?;
+            let ext = yutanohe_library::images::attachment_extension(&format!("x.{}", arg(&args, "extension")?));
+            let root = app.path().app_cache_dir()?.join("original-files").join(id);
+            let path = crate::opened_files::copy_path(&root, hash, &crate::opened_files::file_name(args["name"].as_str().unwrap_or("Attachment"), &ext))?;
+            Ok(crate::opened_files::edited(&path, hash)?.map_or(Value::Null, |bytes| json!(yutanohe_library::digest(&bytes))))
+        }
+        // Takes the edited copy into the library as a new file. The page then points the notes to it.
+        #[cfg(feature = "inline-images-preview")]
+        "attachment_take_edited" => {
+            if store.entry(id)?.paused {
+                return Err("Sending copy is paused".into());
+            }
+            let hash = arg(&args, "hash")?;
+            let ext = yutanohe_library::images::attachment_extension(&format!("x.{}", arg(&args, "extension")?));
+            let root = app.path().app_cache_dir()?.join("original-files").join(id);
+            let name = crate::opened_files::file_name(args["name"].as_str().unwrap_or("Attachment"), &ext);
+            let path = crate::opened_files::copy_path(&root, hash, &name)?;
+            let bytes = crate::opened_files::edited(&path, hash)?.ok_or("The opened copy has no changes")?;
+            let file = yutanohe_library::images::store_attachment(&store.vault(id), &bytes, true, &name)?;
+            crate::opened_files::now_holds(&root, hash, &file.hash)?;
+            runtime.staged_images.entry(id.into()).or_default().insert(file.hash.clone());
+            Ok(json!({"hash":file.hash,"extension":file.extension,"bytes":file.bytes}))
         }
         #[cfg(feature = "inline-images-preview")]
         "read_image" | "open_image" => {
@@ -817,7 +885,7 @@ fn dispatch(app: tauri::AppHandle, op: String, args: Value) -> Result<Value> {
                     .join("original-images")
                     .join(id)
                     .join(format!("{hash}.{ext}"));
-                transfer::immutable(&path, &bytes)?;
+                crate::opened_files::write_library_version(&path, &bytes)?;
                 if reveal {
                     tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| e.to_string())?;
                 } else {

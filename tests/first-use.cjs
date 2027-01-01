@@ -16,7 +16,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await ev(()=>{autosaveEnabled=false;installDatabase(createEmptyDatabase());render()});
  const start=page.locator('#tree .outlineStart');assert.match(await start.innerText(),/Nothing here yet/);
  assert.equal(await ev(()=>[...document.querySelectorAll('.outlineStart kbd')].map(k=>k.textContent).join()===[shortcutText(NEW_ITEM_KEYS.Todo),shortcutText(NEW_ITEM_KEYS.Note)].join()),true);
- assert.equal(await page.locator('.outlineNewLine').count(),0);
+ assert.equal(await page.locator('.outlineNewLine').count(),1,'the + New… line is there from the start');
  await start.getByRole('button',{name:'New Task'}).click();await page.keyboard.type('First');await page.keyboard.press('Enter');await settle();
  assert.deepEqual(await titles(),['First']);
 

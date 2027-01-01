@@ -746,7 +746,9 @@ fn keep_both_reads_the_other_computers_changes_and_then_replaces_the_file() {
     let refused = store.publish(&library, &local_head, None).unwrap_err().to_string();
     assert!(refused.contains("changed outside YTNH"), "{refused}");
 
-    let conflict = store.read_conflict(&library).unwrap();
+    let conflict = store.read_conflict(&library, Some("other computer 2027-01-04 1030")).unwrap();
+    let kept = conflict["kept"].as_str().unwrap();
+    assert!(kept.ends_with("(other computer 2027-01-04 1030).ytnh"), "{kept}");
     assert_eq!(conflict["changed"], json!([other]));
     assert_eq!(conflict["model"]["items"][1]["title"], "Changed on the other computer");
     assert!(copy.objects().join(&f.image).exists());

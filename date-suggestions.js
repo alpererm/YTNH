@@ -21,10 +21,10 @@ function updateDateSuggestions(el){
  el.setAttribute('aria-controls',dateSuggestions.id);el.setAttribute('aria-expanded','true');dateSuggestions.classList.remove('hidden');const r=titleCaretRect(el);dateSuggestions.style.left=Math.max(8,Math.min(r.left,innerWidth-dateSuggestions.offsetWidth-8))+'px';dateSuggestions.style.top=Math.max(8,Math.min(r.bottom+5,innerHeight-dateSuggestions.offsetHeight-8))+'px';if(dateCompletion.calendar)renderTitleCalendar();else paintDateChoice();positionDateSuggestions(el)
 }
 function positionDateSuggestions(el){const r=titleCaretRect(el);dateSuggestions.style.left=Math.max(8,Math.min(r.left,innerWidth-dateSuggestions.offsetWidth-8))+'px';dateSuggestions.style.top=Math.max(8,Math.min(r.bottom+5,innerHeight-dateSuggestions.offsetHeight-8))+'px'}
-function moveTitleCalendar(days){dateSuggestions.dataset.calView='days';const d=new Date(dateCompletion.dates[0]+'T12:00:00');d.setDate(d.getDate()+days);const value=iso(d);if(value<'2026-01-01'||value>'2150-12-31')return;dateCompletion.dates=[value];renderTitleCalendar();positionDateSuggestions(dateCompletion.el)}
+function moveTitleCalendar(days){dateSuggestions.dataset.calView='days';const d=new Date(dateCompletion.dates[0]+'T12:00:00');d.setDate(d.getDate()+days);const value=iso(d);if(value<DATE_PICKER_MIN||value>DATE_PICKER_MAX)return;dateCompletion.dates=[value];renderTitleCalendar();positionDateSuggestions(dateCompletion.el)}
 // The one date picker: a month of days, with the title opening a 12-month overview of the year and,
 // from there, a 12-year overview. Used by @/! suggestions, Jump to Date and every date field.
-const DATE_PICKER_MIN='2026-01-01',DATE_PICKER_MAX='2150-12-31';
+const DATE_PICKER_MIN='2000-01-01',DATE_PICKER_MAX='2150-12-31';
 function clampPickerDate(date){return date<DATE_PICKER_MIN?DATE_PICKER_MIN:date>DATE_PICKER_MAX?DATE_PICKER_MAX:date}
 function pickerDateIn(value,year,month){const day=Number(value.slice(8,10)),last=new Date(year,month+1,0).getDate();return clampPickerDate(iso(new Date(year,month,Math.min(day,last),12)))}
 function datePickerView(container){return container?.dataset.calView||'days'}
@@ -117,7 +117,6 @@ function restoreTitleControl(el,id,position,value){
 // Title marks with a list at the cursor: ^ chooses the item's parent, < what it comes after and > what it comes
 // before ([[ stays the link trigger in the body). A mark opens its list at the start or after a space. In Quick
 // Open a ">" as the very first character lists commands instead.
-function titleParentTrigger(el){titleMarkTrigger(el)}
 function titleMarkTrigger(el){
  const end=el.selectionStart;if(end!==el.selectionEnd||caretPopover||editorComposing)return;
  const mark=el.value[end-1],before=el.value[end-2];
@@ -169,7 +168,7 @@ function chooseTitleParent(p,choice){
  el.dateRefreshing=true;checkpoint();resetEditorHistoryGroup();
  let target=choice.item;
  if(choice.create){try{target=createItem(db,choice.create);placeNewItemFirst(db,target);target.title=choice.title||choice.label.replace(/^Create (Note|Task): “|”$/g,'');touch(db,target)}catch(error){toast(error.message);el.dateRefreshing=false;return}}
- try{const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,id,target.id);rememberChangedCodes(codes)}catch(error){toast(error.message);el.dateRefreshing=false;return}
+ try{moveItem(db,id,target.id);}catch(error){toast(error.message);el.dateRefreshing=false;return}
  item.title=title.replace(/\s{2,}/g,' ').trim()||item.title;el.value=title;touch(db,item); // the field keeps its spaces while typing; the saved title doesn't, so saving it after needs no second Undo step
  noteTitleMarkChange(el,'under '+(target.title||'(untitled)'));revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();
  queueMicrotask(()=>{const live=restoreTitleControl(el,id,p.start,title);if(live)updateTitlePreview(live);if(live&&p.enterAfter)sendTitleEnter(live)});

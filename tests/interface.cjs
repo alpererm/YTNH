@@ -25,10 +25,10 @@ async function state(p,theme,mode){await p.evaluate(({theme,mode})=>{
 (async()=>{
  const browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{});
  const p=await browser.newPage({viewport:{width:1500,height:900}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
- await p.addInitScript(()=>{try{localStorage.setItem('ytnh-outline-sections','off')}catch{}});/* the plain Outline, without its groups */await p.goto(pathToFileURL(path.resolve(__dirname,'../app.html')).href);await fixture(p);
+ await p.addInitScript(()=>{try{localStorage.setItem('ytnh-outline-sections','off')}catch{}});/* the plain Outline, without its groups */await p.clock.setFixedTime(new Date(2026,11,16,10));/* not the 1st, whose number has the month beside it */await p.goto(pathToFileURL(path.resolve(__dirname,'../app.html')).href);await fixture(p);
  const baselineFile=process.env.INTERFACE_BASELINE;
  if(baselineFile){
-  const baseline=await browser.newPage({viewport:{width:1500,height:900}});await baseline.addInitScript(()=>localStorage.setItem('local-notes-todos-appearance',JSON.stringify({uiStyle:'bear'})));await baseline.goto(pathToFileURL(baselineFile).href);await fixture(baseline);
+  const baseline=await browser.newPage({viewport:{width:1500,height:900}});await baseline.addInitScript(()=>localStorage.setItem('local-notes-todos-appearance',JSON.stringify({uiStyle:'bear'})));await baseline.clock.setFixedTime(new Date(2026,11,16,10));await baseline.goto(pathToFileURL(baselineFile).href);await fixture(baseline);
   for(const width of [1000,1500])for(const theme of themes)for(const mode of ['weeks','years','editor']){
    await Promise.all([p,baseline].map(page=>page.setViewportSize({width,height:900})));await state(p,theme,mode);await state(baseline,theme,mode);
    const actual=await p.locator('#layout').screenshot({animations:'disabled'}),expected=await baseline.locator('#layout').screenshot({animations:'disabled'});

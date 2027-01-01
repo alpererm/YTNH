@@ -29,14 +29,14 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  assert.notEqual(await p.locator('#sidebar-headings .current').evaluate(b=>getComputedStyle(b).color),'rgb(204, 219, 229)','other themes keep their colours');
 
  // Toolbars: 30x30 icon buttons with 16 px SVG icons; no text glyph icons.
- const sizes=await p.evaluate(()=>['#appMenu>summary','#outlineSearchButton','#filtersToggle','#outlineGroupButton','#formatMenu>summary','#documentFindButton','#editorFocusToggle','#sidebarToggle'].map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect(),i=e.querySelector('svg').getBoundingClientRect();return [s,Math.round(r.width),Math.round(r.height),Math.round(i.width)]}));
+ const sizes=await p.evaluate(()=>['#appMenu>summary','#outlineSearchButton','#filtersToggle','#outlineTasksButton','#outlineGroupButton','#formatMenu>summary','#documentFindButton','#editorFocusToggle','#sidebarToggle'].map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect(),i=e.querySelector('svg').getBoundingClientRect();return [s,Math.round(r.width),Math.round(r.height),Math.round(i.width)]}));
  for(const [s,w,h,i] of sizes)assert.deepEqual([w,h,i],[30,30,16],s);
  assert.equal(await p.evaluate(()=>$('appMenu').querySelector('summary').textContent.trim()),'','menu uses an SVG icon');
  await p.evaluate(()=>{showCalendar();if($('dailyPlanner').hidden)$('plannerToggle').click()});await p.waitForTimeout(200);
  for(const act of ['prev','next','pin']){const g=await p.locator(`#dailyPlanner header [data-act=${act}]`).evaluate(e=>{const r=e.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height),!!e.querySelector('svg'),e.textContent.trim()]});assert.deepEqual(g,[30,30,true,''],act)}
  for(const id of ['weeksEarlier','weeksLater','plannerToggle'])assert.deepEqual(await p.locator('#'+id).evaluate(e=>{const r=e.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]}),[30,30],id);
- const gaps=await p.evaluate(()=>{const g=(a,b)=>Math.round($(b).getBoundingClientRect().left-$(a).getBoundingClientRect().right);return [g('outlineSearchButton','filtersToggle'),g('filtersToggle','outlineGroupButton'),g('weeksEarlier','weeksLater')]});
- assert.deepEqual(gaps,[4,4,4],'4 px between buttons in a group');
+ const gaps=await p.evaluate(()=>{const g=(a,b)=>Math.round($(b).getBoundingClientRect().left-$(a).getBoundingClientRect().right);return [g('outlineSearchButton','filtersToggle'),g('filtersToggle','outlineTasksButton'),g('outlineTasksButton','outlineGroupButton'),g('weeksEarlier','weeksLater')]});
+ assert.deepEqual(gaps,[4,4,4,4],'4 px between buttons in a group');
 
  // Panes are told apart by shade, not a line: the Daily Planner has no line at its left and the Outline's shade.
  const alpha=await p.evaluate(()=>{const a=c=>{const m=c.match(/[\d.]+\)$/);return m?parseFloat(m[0]):1};return [a(getComputedStyle($('dailyPlanner')).borderLeftColor),a(getComputedStyle(document.querySelector('.splitter'),'::after').backgroundColor)]});

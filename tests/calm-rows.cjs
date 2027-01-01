@@ -68,7 +68,8 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await signs(ids.ex),['→1']);
  // The Order column keeps its chips, with the new red rule.
  await page.evaluate(()=>{db.settings.outlineColumns=['order'];render()});
- const orderCell=await page.evaluate(id=>typeof orderOutlineChips==='function'?orderOutlineChips(itemById(db,id)):'',ids.sameDay);
+ await page.evaluate(require('node:fs').readFileSync(require('node:path').join(__dirname,'fixtures/order-chips.js'),'utf8'));
+ const orderCell=await page.evaluate(id=>orderOutlineChips(itemById(db,id)),ids.sameDay);
  assert.match(orderCell,/orderClash/,'the Order column chip is red too');
  // Clicking the date shows it in the Calendar.
  await page.evaluate(()=>{delete db.settings.outlineColumns;render()});

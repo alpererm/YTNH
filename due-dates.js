@@ -7,14 +7,10 @@ let dueSelection=null,dueDraggedId=null;
 function canHaveDueDate(item){return !!(item&&item.type==='Todo'&&!item.heading&&!isRecurringTodo(item))}
 function dueDateOf(item){return canHaveDueDate(item)&&validDate(item.dueDate)?item.dueDate:null}
 function dueDayAfter(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
-// Flag colour: grey (later), amber (today or tomorrow), red (overdue). Finished Todos show no flag.
+// Flag colour: grey (later), amber (today or tomorrow), red (late; never for a Task on hold). Finished Todos show no flag.
 function dueState(item){
  const due=dueDateOf(item);if(!due||['Done','Cancelled'].includes(item.status))return null;
- const day=today();return due<day?'overdue':due<=dueDayAfter(day,1)?'soon':'later';
-}
-function dueLabel(item){
- const due=dueDateOf(item),state=dueState(item);if(!due)return '';
- return (state==='overdue'?'Overdue · ':'')+'Due '+displayDay(due);
+ const day=today();return due<day?(item.status==='On hold'?'later':'overdue'):due<=dueDayAfter(day,1)?'soon':'later';
 }
 function dueFlagIcon(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+DUE_FLAG_PATH+'</svg>'}
 
@@ -71,8 +67,8 @@ function dueEntriesForRange(from,to){
  return map;
 }
 function dueChipHTML(item,ds){
- const state=dueState(item)||'later',label=`${item.title||'(untitled)'} · ${state==='overdue'?'Overdue · ':''}Due ${displayDay(ds)}`;
- return `<div class="chip todo dueChip ${statusClass(item.status)} ${selected===item.id?'selected':''}" draggable="true" data-due-item="${esc(item.id)}" data-due-date="${ds}" role="button" tabindex="-1" aria-pressed="${item.id===dueSelection}" aria-label="${esc(label)}"><span class="cal-code" data-cal-type="Todo">${itemMarker(item,{outline:true})}<span class="calendarItemTitle">${esc(item.title||'(untitled)')}</span></span><span class="dueMark due-${state}" aria-hidden="true">${dueFlagIcon()}</span></div>`;
+ const state=dueState(item)||'later',label=`${item.title||'(untitled)'} · ${state==='overdue'?'Late · ':''}Due ${displayDay(ds)}`;
+ return `<div class="chip todo dueChip ${statusClass(item.status)} ${selected===item.id?'selected':''}" draggable="true" data-due-item="${esc(item.id)}" data-due-date="${ds}" role="button" tabindex="-1" aria-pressed="${item.id===dueSelection}" aria-label="${esc(label)}"><span class="cal-code" data-cal-type="Todo">${itemMarker(item,{outline:true,inside:true})}<span class="calendarItemTitle">${esc(item.title||'(untitled)')}</span></span><span class="dueMark due-${state}" aria-hidden="true">${dueFlagIcon()}</span></div>`;
 }
 // A day in the month view: its due Todos first (a Todo also scheduled that day shows once, as due), then the rest.
 function dayEntriesWithDue(ds,dueByDay){

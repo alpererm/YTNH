@@ -27,7 +27,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  await page.locator('#tree [data-projects-overview]').click();await settle();assert.equal(await open(),true);
  // By when; No date starts folded; only open Projects.
  assert.deepEqual(await names(),['Brief','Boxes','Pages','Launch','Colours']);
- assert.deepEqual((await page.locator('.ptGroup').allTextContents()).map(t=>t.slice(1)),['Overdue · 1','Today · 1','This week · 2','No date · 2','Done this week · 1']);
+ assert.deepEqual((await page.locator('.ptGroup').allTextContents()).map(t=>t.slice(1)),['Late · 1','Today · 1','This week · 2','No date · 2','Done this week · 1']);
  assert.deepEqual(await cols(),['Task','Project','Status','Date ↑']);
  // What a row says: Tasks inside, what it comes after and before.
  assert.deepEqual(await row('Pages').locator('.ptChip').allTextContents(),['▸ 1/2','⧗ after Brief','→ 1 next']);

@@ -36,7 +36,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  const content=()=>ev(()=>{syncModelFromRich();return itemById(db,N).content}),before=await content();
  assert.match(before,/\[Offer\.pdf\]\(attachments\/d{64}\.pdf\) and \[Prices\.xlsx\]\(file:\/\/\/Users\/a\/Prices\.xlsx\)\./);
  await ev(()=>{const a=document.querySelector('#richEditor a[href^="file:"]'),r=document.createRange();$('richEditor').focus();r.setStart(a.previousSibling,a.previousSibling.length);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r)});
- await page.keyboard.type('the ');await settle();assert.equal((await content()).replace(/\bthe \[|\[the /,'['),before);
+ await page.keyboard.type('the ');await settle();assert.equal((await content()).replace(/\bthe \[|\[the /,'['),before.replace('Bare file:///Users/a/plain.txt','Bare [file:///Users/a/plain.txt](file:///Users/a/plain.txt)')); // an edited note is written the editor's way
  // The right panel's note preview.
  for(const theme of ['light','dark']){await ev(t=>{appearance.theme=t;applyTheme();selected=N;selectSidebarTab('properties');showCalendar();setItemPanel(true)},theme);await settle();await check('#itemPanel .bpNotesText','right panel '+theme)}
  assert.deepEqual(errors,[]);

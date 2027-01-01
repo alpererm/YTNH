@@ -38,7 +38,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.match(await flag(ids.invoice).getAttribute('class'),/due-soon/,'due today is amber');
  assert.equal((await when(ids.tax).innerText()).trim(),'⚑ 25 Nov');
  assert.match(await flag(ids.tax).getAttribute('class'),/due-overdue/,'past due is red');
- assert.equal(await flag(ids.tax).getAttribute('data-tip'),'Due: 25/11/2026 · overdue');
+ assert.equal(await flag(ids.tax).getAttribute('data-tip'),'Due: 25/11/2026 · late');
  assert.equal((await when(ids.later).innerText()).trim(),'⚑ Fri');
  assert.equal(await when(ids.done).count(),0,'finished Tasks show no due date');
  assert.equal(await when(ids.plain).count(),0);
@@ -65,7 +65,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  assert.ok(await page.locator(`${week} .dueChip[data-due-item="${ids.report}"] .dueMark.due-later`).count()===1,'grey when later');
  assert.equal(await page.locator(`${week} .dueChip .itemMarker`).first().locator('svg circle').count()>0,true,'a Task circle');
  assert.equal(await page.locator(`.dueChip[data-due-item="${ids.tax}"] .dueMark.due-overdue`).count(),1,'the overdue Tax form stays on its day, flagged red');
- assert.match(await page.locator(`.dueChip[data-due-item="${ids.tax}"]`).getAttribute('aria-label'),/Overdue · Due/);
+ assert.match(await page.locator(`.dueChip[data-due-item="${ids.tax}"]`).getAttribute('aria-label'),/Late · Due/);
  // Scheduled and due the same day: shown once, as due.
  assert.deepEqual(await dayTitles('2026-12-02'),['Book venue']);
  assert.equal(await page.locator(`${week} .day[data-date="2026-12-02"] [data-cal-drag-item="${ids.venue}"]`).count(),0);

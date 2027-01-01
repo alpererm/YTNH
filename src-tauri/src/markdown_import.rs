@@ -60,6 +60,39 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// The text of a Markdown file: UTF-8, UTF-16 with its mark, or else the Windows code page for Turkish and
+/// Western European letters (1254; German, French and Dutch are the same in 1252).
+fn decode(bytes: &[u8]) -> String {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.to_owned();
+    }
+    let wide = |rest: &[u8], read: fn([u8; 2]) -> u16| String::from_utf16_lossy(&rest.chunks_exact(2).map(|c| read([c[0], c[1]])).collect::<Vec<_>>());
+    if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
+        return wide(rest, u16::from_le_bytes);
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
+        return wide(rest, u16::from_be_bytes);
+    }
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', '\u{8e}', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™',
+        'š', '›', 'œ', '\u{9d}', '\u{9e}', 'Ÿ',
+    ];
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80..=0x9F => HIGH[(b - 0x80) as usize],
+            0xD0 => 'Ğ',
+            0xDD => 'İ',
+            0xDE => 'Ş',
+            0xF0 => 'ğ',
+            0xFD => 'ı',
+            0xFE => 'ş',
+            _ => b as char,
+        })
+        .collect()
+}
+
 fn walk(root: &Path, dir: &Path, files: &mut Vec<Value>, images: &mut Vec<String>, skipped: &mut usize) -> Result<(), String> {
     let mut entries: Vec<_> = fs::read_dir(dir).map_err(|e| e.to_string())?.filter_map(|e| e.ok()).collect();
     entries.sort_by_key(|e| e.file_name());
@@ -96,7 +129,7 @@ fn walk(root: &Path, dir: &Path, files: &mut Vec<Value>, images: &mut Vec<String
             continue;
         }
         let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes)).into_owned();
+        let text = decode(&bytes);
         files.push(json!({"path": rel, "text": text, "created": iso(meta.created()), "modified": iso(meta.modified())}));
     }
     Ok(())
@@ -158,6 +191,12 @@ pub fn end_markdown_import(state: State<'_, ImportRoot>) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn old_windows_files_keep_their_letters() {
+        assert_eq!(decode("Sonuç ışık €".as_bytes()), "Sonuç ışık €");
+        assert_eq!(decode(b"Sonu\xE7 \xFE\xFD\xF0 \xDD \x80 Gr\xF6\xDFe"), "Sonuç şığ İ € Größe");
+        assert_eq!(decode(b"\xFF\xFES\x00\x31\x01"), "Sı");
+    }
     #[test]
     fn formats_unix_times_as_utc_iso() {
         assert_eq!(format_unix(0), "1970-01-01T00:00:00.000Z");

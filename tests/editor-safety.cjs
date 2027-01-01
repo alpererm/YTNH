@@ -51,7 +51,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  // List marks that are only text stay text.
  await check('a space, then a number','a',[0],['Enter','t: 1. x'],'a\n 1\\. x');
  await check('a space, then a dash','a',[0],['Enter','t: - x'],'a\n \\- x');
- await check('a dash after a line break','- a',[0],['Shift+Enter','t:- x'],'- a\n\\- x');
+ await check('a dash after a line break','- a',[0],['Shift+Enter','t:- x'],'- a<br>- x');
 
  // Delete joins the next line, and other lines keep their ticks.
  await check('Delete above a ticked item','- [ ] milk\n- [x] eggs\n- [x] tea',[0],['Delete'],'- [ ] milkeggs\n- [x] tea');

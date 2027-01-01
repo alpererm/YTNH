@@ -171,7 +171,7 @@ function createDesktopLibraries(call) {
         syncState(handle,/conflict|changed|divergent/i.test(error.message)?'Conflict detected':'Save failed',error.message+' '+portableDetail);
         const changedElsewhere=!asNew&&/changed outside YTNH/.test(error.message);
         const reply=changedElsewhere
-          ?await question('Library changed on another computer','Another computer saved this library after you opened it here. Keep Both copies the items it changed into a “Conflicting changes” branch, then saves everything to the library file. Save As… keeps the two files apart.',[['keepboth','Keep Both'],['saveas','Save As…'],['cancel',closing?'Cancel Close':'Cancel']])
+          ?await question('Library changed on another computer','Another computer saved this library after you opened it here. Keep Both first saves a copy of that file beside it, then copies the items it changed into a “Conflicting changes” branch, adds its meetings, time blocks, Areas and fields, and saves everything to the library file. Save As… keeps the two files apart.',[['keepboth','Keep Both'],['saveas','Save As…'],['cancel',closing?'Cancel Close':'Cancel']])
           :await question('Library file was not saved',error.message+(dirty?' Pending edits remain in the application. Retry the local save or cancel.':' Your local work is retained.'),[['retry','Retry'],...(!dirty?[['saveas','Save As…']]:[]),['cancel',closing?'Cancel Close':'Cancel']]);
         if(reply.choice==='cancel')return false;
         if(reply.choice==='keepboth'){
@@ -186,16 +186,49 @@ function createDesktopLibraries(call) {
   // save replace the library file. The local save comes first, so a failure never loses either side.
   async function keepBoth(handle){
     syncState(handle,'Copying the other computer’s changes…',portableDetail);
-    const other=await action('portable_conflict_read',{id:handle.id});
+    const other=await action('portable_conflict_read',{id:handle.id,copyLabel:conflictCopyLabel()});
     if(storage.handle!==handle)throw cancel();
-    const copied=mergeConflictingCopy(db,other.model,other.changed,other.fingerprint.sha256);
-    if(copied)render();
+    const merged=mergeOtherComputer(db,other.model,other.changed,other.fingerprint.sha256);
+    if(merged.any)render();
     await flush();
     await action('portable_conflict_adopt',{id:handle.id,fingerprint:other.fingerprint});
-    toast(copied?`Copied ${copied} item${copied===1?'':'s'} changed on the other computer into “Conflicting changes from another computer”.`:'The other computer’s changes are already here.');
+    toast(mergedText(merged)+(other.kept?' The other computer’s file is kept as “'+other.kept+'”.':''),9000);
   }
+  // An attached file opens from a copy. Once that copy was edited, its changes go into the library only on request,
+  // and it is never replaced without asking. Copies opened since YTNH started are looked at again when you come back.
+  const openedCopies=new Map();
+  const copyArgs=(id,hash,meta)=>({id,hash,bytes:meta.bytes,extension:meta.extension,name:meta.name||''});
+  async function openAttachedCopy(id,hash,meta,reveal){
+    const result=await action('open_attachment',{...copyArgs(id,hash,meta),reveal});
+    if(result?.changed){
+      const same=storage.handle?.id===id&&!!db?.fileAssets?.[hash];
+      const reply=await question('“'+result.name+'” was edited','The copy you opened from YTNH has changes that are not in the library.'+(same?' Update the attached file in the library with them? Undo brings back the earlier version.':'')+'\n\nThe library’s version opens the file as it was; your edited copy is then kept beside it.',[...(same?[['update','Update Library']]:[]),['keep',reveal?'Show Edited Copy':'Open Edited Copy'],['library','Use the Library’s Version'],['cancel','Cancel']]);
+      if(reply.choice==='cancel')return;
+      if(reply.choice==='update'){const next=await takeEditedCopy(id,hash,meta);if(next)await action('open_attachment',{...copyArgs(id,next.hash,{...meta,bytes:next.bytes}),reveal});return}
+      await action('open_attachment',{...copyArgs(id,hash,meta),reveal,edited:reply.choice});
+    }
+    openedCopies.set(id+'|'+hash,{id,hash,meta:{...meta},seen:null});
+  }
+  async function takeEditedCopy(id,hash,meta){
+    const asset=await action('attachment_take_edited',copyArgs(id,hash,meta));
+    if(storage.handle?.id!==id)throw Error('Open this library again to update the attached file.');
+    swapAttachment(hash,asset);openedCopies.delete(id+'|'+hash);openedCopies.set(id+'|'+asset.hash,{id,hash:asset.hash,meta:{...meta,bytes:asset.bytes},seen:null});
+    if(!await requestDatabaseSave({manual:true}))throw Error('The library could not be saved. Your edited copy is unchanged.');
+    toast('Updated “'+(meta.name||'the attached file')+'” in the library');return asset;
+  }
+  let lookingAtCopies=false;
+  async function lookAtOpenedCopies(){
+    if(lookingAtCopies||busy||!db||document.querySelector('dialog[open],#modalbg.open'))return;lookingAtCopies=true;
+    try{for(const c of openedCopies.values()){
+      if(c.id!==storage.handle?.id||!db.fileAssets?.[c.hash])continue;
+      const now=await action('attachment_edited',copyArgs(c.id,c.hash,c.meta)).catch(()=>null);if(!now||now===c.seen)continue;
+      c.seen=now;toast('“'+(c.meta.name||'An attached file')+'” was edited outside YTNH.',12000,{label:'Update Library',run:()=>takeEditedCopy(c.id,c.hash,c.meta).catch(report)});break;
+    }}finally{lookingAtCopies=false}
+  }
+  window.addEventListener('focus',()=>setTimeout(lookAtOpenedCopies,400));
   async function beforeSwitch(){
     if(storage.handle?.portable)return savePortable(storage.handle);
+    if(!db&&!fileOperationBusy&&!archiveOperationBusy)return true;   // nothing is open, so there is nothing to lose
     return allowDatabaseSwitch();
   }
   async function activateRecord(record){
@@ -381,7 +414,7 @@ function createDesktopLibraries(call) {
     importReference:(id,reference)=>action('import_reference',{id,reference}),
     importImage:(id,data,confirmed)=>action('import_image',{id,data,confirmed}),
     importAttachment:(id,data,name,confirmed)=>action('import_attachment',{id,data,name,confirmed}),
-    openAttachment:(id,hash,meta,reveal=false)=>action('open_attachment',{id,hash,bytes:meta.bytes,extension:meta.extension,name:meta.name||'',reveal}),
+    openAttachment:(id,hash,meta,reveal=false)=>openAttachedCopy(id,hash,meta,reveal),
     openImage:(id,hash,metadata,reveal=false)=>action('open_image',{id,hash,bytes:metadata.bytes,extension:metadata.extension,reveal}),
     readImage:(id,hash,metadata)=>action('read_image',{id,hash,bytes:metadata.bytes,extension:metadata.extension}),
     // The attachment folder of a library (`key`), as attachment-folder.js uses it.

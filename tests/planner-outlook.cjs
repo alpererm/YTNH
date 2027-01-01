@@ -59,7 +59,8 @@ function fixture(count,title){
  },{before:cancelledLater,after:limited});
  const bounded=await read(exclusions.replace(';COUNT=2',''));
  assert(bounded.warnings.length>0);
- assert(!bounded.series[0].dates['2026-04-20']);
+ // A series without an end: all its meetings in the range asked for, not only the first one.
+ {const days=Object.keys(bounded.series[0].dates).sort();assert(days.includes('2026-04-20'));assert(days.at(-1)<='2026-05-01');assert(!/unbounded|verified/i.test(bounded.warnings.join()))}
  await p.evaluate(()=>installDatabase(createEmptyDatabase()));
  async function normalImport(text,name){
    await p.locator('#appMenu > summary').click();await p.locator('#appSubmenuImport summary').click(); // #68: in ☰ → Import

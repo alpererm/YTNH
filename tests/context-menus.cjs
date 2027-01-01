@@ -54,7 +54,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');con
  await evalp(()=>{showCalendar();renderCalendar()});
  const day=page.locator('#calendarBody .day[data-date="2026-12-09"]');
  const box=await day.boundingBox();await page.mouse.click(box.x+box.width-6,box.y+box.height-6,{button:'right'});
- assert.deepEqual(await labels(menu()),['New Task on 9 Dec','New Note on 9 Dec','New Task due 9 Dec','Show this day in Outline','Move unfinished to tomorrow']);
+ assert.deepEqual(await labels(menu()),['New Task on 9 Dec','New Note on 9 Dec','New Task due 9 Dec','Show this day in Outline','Move unfinished to 10 Dec…']);
  await menu().getByRole('menuitem',{name:'New Task on 9 Dec'}).click();await page.keyboard.type('Call bank');await page.keyboard.press('Enter');
  assert.deepEqual(await evalp(()=>activeItems(db).find(x=>x.title==='Call bank').scheduledDates),['2026-12-09']);
  // A day's "New Todo due" makes a Todo due that day, shown in the day with its flag.

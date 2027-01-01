@@ -133,7 +133,7 @@ function outlineNavigationDetails(item,{sched,due,blocks,recurring}){
  if(blocks.length)lines.push('Planned: '+blocks.slice(0,4).map(plannerBlockLabel).join(', ')+(blocks.length>4?' +'+(blocks.length-4)+' more':''));
  if(recurring){const next=relevantCalendarDate(item);if(next)lines.push('Repeats · next '+displayDay(next))}
  else if(sched.length)lines.push('Scheduled: '+sched.slice(0,8).map(displayDay).join(', ')+(sched.length>8?' +'+(sched.length-8)+' more':''));
- if(due)lines.push('Due: '+displayDay(due)+(open&&due<t?' · overdue':''));
+ if(due)lines.push('Due: '+displayDay(due)+(open&&due<t&&item.status!=='On hold'?' · late':''));
  if(typeof orderAfterItems==='function'&&!item.heading){
    const before=orderAfterItems(item),next=orderBeforeItems(item),warn=orderWarning(item);
    if(before.length)lines.push('Before this: '+before.map(orderChipTitle).join(', '));
@@ -156,7 +156,7 @@ function outlineNavigationIndicators(item,sessions){
  if(!kind&&blocks.length){kind='clock';date=blocks[0].date}
  if(!kind)return '';
  // Overdue: a passed Due date, or an unfinished Todo whose Scheduled dates are all in the past.
- const late=open&&((due&&due<t)||(kind==='calendar'&&sched.at(-1)<t));
+ const late=open&&item.status!=='On hold'&&((due&&due<t)||(kind==='calendar'&&sched.at(-1)<t));
  const soon=!late&&dueState(item)==='soon';
  const text=(kind==='repeat'?'↻ ':kind==='due'?'⚑ ':'')+outlineRowDay(date)+(kind==='clock'?' '+DailyPlanner.clock(blocks[0].start):'');
  // The dot is its own small button: a click opens the Daily Planner (cycling through the sessions), as the clock did.
@@ -165,7 +165,7 @@ function outlineNavigationIndicators(item,sessions){
  const details=outlineNavigationDetails(item,{sched,due,blocks,recurring});
  const cls=['outlineWhen',late?'whenLate':soon?'whenSoon':'',kind==='due'?'due-'+(dueState(item)||'later'):'',kind==='calendar'&&late?'overdue':''].filter(Boolean).join(' ');
  const target=kind==='clock'?'Daily Planner':kind==='due'?'Calendar (Due)':'Calendar';
- return '<span class="outlineNavigation"><button type="button" tabindex="-1" class="'+cls+'" data-outline-navigation="'+kind+'" data-navigation-item="'+esc(item.id)+'" data-tip="'+esc(details)+'" aria-label="'+esc((late?'Overdue · ':'')+details.replace(/\n/g,' · ')+' · Show in '+target)+'">'+esc(text)+'</button>'+dot+'</span>';
+ return '<span class="outlineNavigation"><button type="button" tabindex="-1" class="'+cls+'" data-outline-navigation="'+kind+'" data-navigation-item="'+esc(item.id)+'" data-tip="'+esc(details)+'" aria-label="'+esc((late?'Late · ':'')+details.replace(/\n/g,' · ')+' · Show in '+target)+'">'+esc(text)+'</button>'+dot+'</span>';
 }
 function flashNavigationElement(element){if(!element)return;element.classList.add('navigationFlash');setTimeout(()=>element.classList.remove('navigationFlash'),2200)}
 function showItemInCalendar(item){
@@ -190,8 +190,7 @@ function navigateSelected(delta){
  historyQuietSelection=true;try{navigateSelectedNow(delta)}finally{historyQuietSelection=false}
 }
 function navigateSelectedNow(delta){
- if(db?.locations){multiLocations.clear();multiSelected.clear();const rows=[...$('tree').querySelectorAll('.row[data-id]:not(.sectionHidden)')];if(!rows.length)return;const i=rows.indexOf(locationRow(selected)),row=rows[Math.max(0,Math.min(rows.length-1,i<0?0:i+delta))];locationGroup=row.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=row.dataset.location;selected=row.dataset.id;paintOutlineSelection();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);return}
-  const ids=visibleOutlineIds();if(!ids.length)return;let idx=selected?ids.indexOf(selected):-1;if(idx<0)idx=0;else idx=Math.max(0,Math.min(ids.length-1,idx+delta));selected=ids[idx];renderTree();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);
+ multiLocations.clear();multiSelected.clear();if(!db)return;const rows=[...$('tree').querySelectorAll('.row[data-id]:not(.sectionHidden)')];if(!rows.length)return;const i=rows.indexOf(locationRow(selected)),row=rows[Math.max(0,Math.min(rows.length-1,i<0?0:i+delta))];locationGroup=row.closest('[data-group-key]')?.dataset.groupKey;selectedLocation=row.dataset.location||null;selected=row.dataset.id;paintOutlineSelection();if(editorIsOpen()||appearance.defaultView==='editor')edit(selected,{keepSearch:true});focusOutlineItem(selected);
 }
 function commitTitleTags(item,value){
  const tags=inlineTags({title:value,content:""});if(!tags.length)return value;
@@ -301,12 +300,12 @@ function itemMenuActions(item,{date=null,row=null,inOutline=false,inCalendar=fal
  if(show.length===1)actions.push(['Show in '+show[0][0],show[0][1],show[0][2]]);else if(show.length)actions.push(['Show in',show]);
  if(live&&inOutline)actions.push(['New',newItemChoices(item.id)]);
  if(live&&inOutline){const place=row?.dataset.location||new OutlineLocations(db).primary(item)?.id;if(place&&new OutlineLocations(db).siblings(place).length>1)actions.push(['Sort children',sortChoicesFor(place)])}
- const dates=item.scheduledDates||[],dateChoices=[];
+ const dates=item.scheduledDates||[],dateChoices=live?itemMoveChoices(item,x,y,date):[];if(dateChoices.length)dateChoices.push('-');
  if(live&&canHaveDueDate(item)){
    dateChoices.push([item.dueDate?'Change due date…':'Set due date…',()=>pickDateAt(x,y,item.dueDate||today(),d=>setDueDates([item.id],d),'Due date')]);
    if(item.dueDate)dateChoices.push(['Remove due date',()=>setDueDates([item.id],null)]);
  }
- if(live&&!item.heading)dateChoices.push(['Schedule on…',()=>pickDateAt(x,y,date||today(),d=>{if(dates.includes(d))return toast('Already scheduled on '+displayDay(d)+'.');const ask=orderDateWatch([item.id]);checkpoint();item.scheduledDates=[...dates,d].sort();touch(db,item);render();if(editorIsOpen()&&selected===item.id)edit(item.id);toast('Scheduled on '+displayDay(d));ask()},'Schedule on')]);
+ if(live&&!item.heading)dateChoices.push([dates.length?'Add another day…':'Schedule on…',()=>pickDateAt(x,y,date||today(),d=>{if(dates.includes(d))return toast('Already scheduled on '+displayDay(d)+'.');const ask=orderDateWatch([item.id]);checkpoint();item.scheduledDates=[...dates,d].sort();touch(db,item);render();if(editorIsOpen()&&selected===item.id)edit(item.id);toast('Scheduled on '+displayDay(d));ask()},'Schedule on')]);
  if(live&&removeDate&&date&&dates.includes(date))dateChoices.push(['Remove this date',()=>unscheduleExplicit(item,date),{hint:inCalendar?menuKeys('Delete'):''}]);
  if(live&&dates.length&&!(removeDate&&date&&dates.length===1&&dates[0]===date))dateChoices.push(['Unschedule all dates',()=>unscheduleExplicit(item)]);
  if(dateChoices.length)actions.push(['Dates',dateChoices]);
@@ -381,9 +380,9 @@ function outlineGroupMenu(e,ids,returnFocus=document.activeElement){
 function moveItemsTo(ids){
  const items=ids.map(id=>itemById(db,id)).filter(i=>i&&!i.archived);if(!items.length)return;
  chooseReference(false,(target,meta)=>{
-   if(!meta?.created)checkpoint();const codes=codeMapBefore(activeItems(db).map(i=>i.id));
+   if(!meta?.created)checkpoint();
    try{for(const item of items){moveItem(db,item.id,target.id);touch(db,item)}}catch(error){toast(error.message)}
-   rememberChangedCodes(codes);multiSelected=new Set(items.map(i=>i.id));selected=items[0].id;revealOutlineItem(selected);paintOutlineSelection();renderCalendar();toast(`Moved ${items.length} items under “${target.title||'(untitled)'}”`);
+   multiSelected=new Set(items.map(i=>i.id));selected=items[0].id;revealOutlineItem(selected);paintOutlineSelection();renderCalendar();toast(`Moved ${items.length} items under “${target.title||'(untitled)'}”`);
  },{title:'Move to…',prompt:`Choose the new parent for ${items.length} items.`,allowCreate:true,filter:i=>!items.some(x=>i.id===x.id||isDescendant(db,i.id,x.id))});
 }
 
@@ -415,7 +414,7 @@ function itemPathText(item){
 function moveItemTo(id){
  const item=itemById(db,id);if(!item||item.archived)return;
  chooseReference(false,(target,meta)=>{
-   if(!meta?.created)checkpoint();const codes=codeMapBefore(activeItems(db).map(i=>i.id));moveItem(db,id,target.id);rememberChangedCodes(codes);
+   if(!meta?.created)checkpoint();moveItem(db,id,target.id);
    touch(db,item);revealOutlineItem(id);if(editorIsOpen())edit(id);renderCalendar();toast('Moved under “'+(target.title||'(untitled)')+'”');
  },{title:'Move to…',prompt:'Choose the new parent for “'+(item.title||'(untitled)')+'”.',allowCreate:true,filter:i=>i.id!==id&&!isDescendant(db,i.id,id)});
 }

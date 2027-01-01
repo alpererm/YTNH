@@ -2,7 +2,6 @@
 // Library data model: item codes, migration, validation, tags, hierarchy and Markdown conversion.
 // Declarations only; loaded before the main script.
 // v9 display codes are positional; UUIDs remain the permanent reference identity.
-const ROOT_NUM_MAX=999;
 const TOTAL_ROOT_IDS=998001;
 function rootIdFromOrdinal(n){
  if(!Number.isSafeInteger(n)||n<1||n>TOTAL_ROOT_IDS)throw new Error('This library has reached the maximum of 998,001 items, or an item number is invalid.');
@@ -39,6 +38,7 @@ function convertOldTitleMarks(db){
 }
 function migrateDatabase(input){
  if(!input||input.format!=='local-notes-todos')throw new Error('This file is not a YTNH library.');
+ if(input.schemaVersion>11)throw new Error('This library was saved by a newer YTNH. Update YTNH on this computer, then open it again.');
  if(![9,10,11].includes(input.schemaVersion))throw new Error('Unsupported library format. Open a YTNH library that uses data format 9, 10 or 11.');
  const next=JSON.parse(JSON.stringify(input));
  // An item is a Milestone or a Project, not both: keep the Project (the larger plan); saved with the next save.
@@ -86,7 +86,7 @@ function milestoneMonday(week){
 function validMilestone(value){return value===null||!!(value&&typeof value==='object'&&!Array.isArray(value)&&milestoneMonday(value.targetWeek))}
 function isMilestone(item){return item?.type==='Todo'&&!!item.milestone}
 function milestoneOverdue(item,ds=today()){
- if(!isMilestone(item)||['Done','Cancelled'].includes(item.status))return false;
+ if(!isMilestone(item)||['Done','Cancelled','On hold'].includes(item.status))return false;
  const monday=milestoneMonday(item.milestone.targetWeek);if(!monday)return false;
  const end=new Date(monday+'T12:00:00Z');end.setUTCDate(end.getUTCDate()+6);return ds>end.toISOString().slice(0,10);
 }
@@ -100,7 +100,6 @@ function projectMilestones(target){
  const items=g?activeItems(db).filter(i=>isMilestone(i)&&g.byItem.get(i.id).some(p=>g.chain(p).slice(0,-1).reverse().find(a=>a.item.target)?.item.id===target.id)):activeItems(db).filter(i=>isMilestone(i)&&nearestPlanningAncestor(i,p=>p.type==='Todo'&&!!p.target)?.id===target.id);
  return items;
 }
-function milestoneCounter(target){const items=projectMilestones(target);return items.length?`${items.filter(i=>i.status==='Done').length}/${items.length}`:''}
 // Everything inside a Project, at any depth, in the Outline's order (an item shown in two places counts once).
 function projectContents(item){
  const g=db.locations?locationsForRead(db):null,out=[],seen=new Set([item.id]);
@@ -108,11 +107,26 @@ function projectContents(item){
  const walk=(parent,place)=>{if(g)for(const p of g.siblings(place))add(p.item,p.id);else for(const c of childrenOf(db,parent.id))add(c)};
  walk(item,g?.primary(item)?.id);return out;
 }
+// Done Tasks that were archived (not deleted) still count for what they were part of: tidying up doesn't undo progress.
+let archivedDoneIndex=null;
+function archivedDone(id){
+ if(archivedDoneIndex?.db!==db){
+   const count=new Map(),byId=new Map(db.items.map(i=>[i.id,i]));
+   for(const i of db.items){
+     if(!i.archived||i.status!=='Done'||i.type!=='Todo'||i.heading||isRecurringTodo(i))continue;
+     const up=[],seen=new Set([i.id]);let p=i,deleted=!!i.trashedAt;
+     while(!deleted&&p.parentId&&!seen.has(p.parentId)){seen.add(p.parentId);p=byId.get(p.parentId);if(!p)break;if(p.trashedAt)deleted=true;up.push(p.id)}
+     if(!deleted)for(const a of up)count.set(a,(count.get(a)||0)+1);
+   }
+   archivedDoneIndex={db,count};queueMicrotask(()=>archivedDoneIndex=null);
+ }
+ return archivedDoneIndex.count.get(id)||0;
+}
 // One way to count a Project everywhere: the Todos inside it at any depth (repeating ones never finish, and
 // cancelled ones don't count, as in the Outline's columns), and its milestones.
 function projectProgress(item){
- const [done,total]=outlineTargetProgress(ocTodos(projectContents(item)));
- return {done,total,milestones:projectMilestones(item).sort((a,b)=>a.milestone.targetWeek.localeCompare(b.milestone.targetWeek))};
+ const [done,total]=outlineTargetProgress(ocTodos(projectContents(item))),kept=archivedDone(item.id);
+ return {done:done+kept,total:total+kept,milestones:projectMilestones(item).sort((a,b)=>a.milestone.targetWeek.localeCompare(b.milestone.targetWeek))};
 }
 let milestoneSelection=null,milestoneDraggedId=null;
 function paintMilestoneSelection(){
@@ -132,8 +146,8 @@ function setMilestoneWeek(id,week){
 function milestoneStripHTML(week,items){
  if(!items.length)return '';
  return `<div class="milestoneStrip" aria-label="Milestones for ${weekLabel(week)}">${items.map(item=>{
- const label=`${item.title||'(untitled)'} · ${weekLabel(week)} · ${item.status}${milestoneOverdue(item)?' · Overdue':''}`;
- return `<button type="button" draggable="true" class="milestoneChip ${statusClass(item.status)} ${milestoneOverdue(item)?'milestone-overdue':''}" data-milestone-id="${esc(item.id)}" aria-pressed="${item.id===milestoneSelection}" title="${esc(label)}" aria-label="${esc(label)}">${itemMarker(item)}<span class="milestoneTitle">${esc(item.title||'(untitled)')}</span></button>`
+ const label=`${item.title||'(untitled)'} · ${weekLabel(week)} · ${item.status}${milestoneOverdue(item)?' · Late':''}`;
+ return `<button type="button" draggable="true" class="milestoneChip ${statusClass(item.status)} ${milestoneOverdue(item)?'milestone-overdue':''}" data-milestone-id="${esc(item.id)}" aria-pressed="${item.id===milestoneSelection}" title="${esc(label)}" aria-label="${esc(label)}">${itemMarker(item,{inside:true})}<span class="milestoneTitle">${esc(item.title||'(untitled)')}</span></button>`
  }).join('')}</div>`;
 }
 function bindMilestoneInteractions(w){
@@ -156,7 +170,7 @@ function bindMilestoneInteractions(w){
 
 function validMonth(value){return typeof value==='string'&&/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(value)}
 function validTarget(target){return target===null||!!(target&&typeof target==='object'&&!Array.isArray(target)&&validMonth(target.startMonth)&&validMonth(target.endMonth)&&target.startMonth<=target.endMonth)}
-function targetOverdue(item,month=today().slice(0,7)){return !!(item.type==='Todo'&&item.target&&item.target.endMonth<month&&!['Done','Cancelled'].includes(item.status))}
+function targetOverdue(item,month=today().slice(0,7)){return !!(item.type==='Todo'&&item.target&&item.target.endMonth<month&&!['Done','Cancelled','On hold'].includes(item.status))}
 function validDate(value){
  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const d=new Date(value+"T12:00:00Z");return Number.isFinite(+d)&&d.toISOString().slice(0,10)===value;
@@ -293,7 +307,7 @@ function childrenOf(db,id,includeArchived=false){const L=readLookups(db);return 
 function rootOf(db,item){let x=item,seen=new Set();while(x?.parentId){if(seen.has(x.id))throw new Error("Hierarchy cycle detected");seen.add(x.id);const p=itemById(db,x.parentId);if(!p)break;x=p}return x}
 // One visual marker for each logical item. Dates supply occurrence-specific status.
 // Checklist checkboxes are named after their line, so screen readers say what is being ticked.
-function checkLabel(text){return String(text??'').replace(/[*_`~#<>\[\]]/g,'').replace(/\s+/g,' ').trim().slice(0,120)||'Checklist item'}
+function checkLabel(text){return String(text??'').replace(/<br\s*\/?>/gi,' ').replace(/[*_`~#<>\[\]]/g,'').replace(/\s+/g,' ').trim().slice(0,120)||'Checklist item'}
 // Shared drawings, so the same idea looks the same everywhere (markers, Outline indicators, Daily Planner).
 // One way to write weeks in text: "W49 2026" (the Calendar's week column shows just the number).
 function weekLabel(isoWeek){const m=/^(\d{4})-W(\d{2})$/.exec(String(isoWeek||''));return m?`W${Number(m[2])} ${m[1]}`:String(isoWeek||'')}
@@ -327,7 +341,7 @@ const ITEM_ICON_PATHS={
  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
  meeting:'<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.3c.5-.2 1-.3 1.5-.3 2.3 0 4 1.6 4.4 4"/>'
 };
-function itemMarker(item,{status=null,date=null,passive=false,code=false,planner=false,outline=false,nested=false}={}){
+function itemMarker(item,{status=null,date=null,passive=false,code=false,planner=false,outline=false,nested=false,inside=false}={}){
  const state=status||(date&&isRecurringTodo(item)?occurrenceStatus(item,date):item.status)||'Todo';
  const kind=item.target?'Project':isMilestone(item)?'Milestone':isRecurringTodo(item)?'Recurring Todo':item.type;
  // In the Outline a recurring Todo uses the plain Todo circle; the repeat icon moves to the right-hand indicators.
@@ -340,16 +354,10 @@ function itemMarker(item,{status=null,date=null,passive=false,code=false,planner
  else if(item.type==='Todo'&&state==='Waiting for'&&!special)shape+='<path d="M12 8.5V12l2.5 1.5"/>'; // a shape cue, not colour alone
  const waits=!date&&typeof orderWaitsFor==='function'?orderWaitsFor(item):[];
  const label=kind.replace('Todo','Task')+(item.type==='Todo'?' · '+state:'')+(waits.length?' · ⧗ waits for '+waits.map(x=>x.title||'(untitled)').join(', '):'')+(!passive&&item.type==='Todo'?' · '+(state==='Done'?'Mark Todo':'Mark done'):'');
- return '<span class="itemMarker'+(code?' code':'')+'" data-marker-id="'+esc(item.id||'')+'" data-marker-type="'+esc(item.type)+'" data-marker-kind="'+kind+'" data-marker-status="'+esc(state)+'"'+(waits.length?' data-marker-waits="true"':'')+(date?' data-marker-date="'+esc(date)+'"':'')+(code?' data-code="'+esc(item.id)+'"':'')+(planner?' data-marker-planner="true"':'')+(plainRecurring?' data-marker-plain="true"':'')+(passive?' data-marker-passive="true" aria-label="'+esc(label)+'"':nested?' aria-hidden="true"':' role="button" tabindex="'+(outline?'-1':'0')+'" aria-label="'+esc(label)+'"')+' title="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shape+'</svg></span>';
+ return '<span class="itemMarker'+(code?' code':'')+'" data-marker-id="'+esc(item.id||'')+'" data-marker-type="'+esc(item.type)+'" data-marker-kind="'+kind+'" data-marker-status="'+esc(state)+'"'+(waits.length?' data-marker-waits="true"':'')+(date?' data-marker-date="'+esc(date)+'"':'')+(code?' data-code="'+esc(item.id)+'"':'')+(planner?' data-marker-planner="true"':'')+(plainRecurring?' data-marker-plain="true"':'')+(passive?' data-marker-passive="true" aria-label="'+esc(label)+'"':nested?' aria-hidden="true"':inside?' role="img" aria-label="'+esc(label)+'"':' role="button" tabindex="'+(outline?'-1':'0')+'" aria-label="'+esc(label)+'"')+' title="'+esc(label)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shape+'</svg></span>';
 }
-function copyItemCode(item,location=null){
- const graph=db.locations?locationsForRead(db):null;
- return copyPlainText(graph&&location&&graph.nodes.has(location)?graph.code(graph.nodes.get(location)):itemCode(db,item));
-}
+// `inside`: the marker stands in something that is a button itself; a click on it still works, but it is no button of its own.
 // Sets a Todo's status from one of its markers, the same way in every view.
-function setMarkerStatus(marker,status){
- return applyTodoStatus(itemById(db,marker.dataset.markerId),status,{date:marker.dataset.markerDate,row:marker.closest('.row')});
-}
 function applyTodoStatus(item,status,{date=null,row=null}={}){
  if(!item||item.type!=='Todo')return false;
  if(editorIsOpen())syncModelFromRich();
@@ -413,34 +421,98 @@ function placeNewItemFirst(db,item){moveItem(db,item.id,item.parentId??null,0)}
 // The other copy's items that it changed since the two copies split (every item when the histories
 // are unrelated) and that differ here are copied, with new ids, into a "Conflicting changes" Note
 // at the top of the Outline, so nothing from either computer is lost. Returns how many were copied.
-function mergeConflictingCopy(db,other,changedIds,source){
+function mergeConflictingCopy(db,other,changedIds,source,{notes=[],clones=new Map()}={}){
  const mark='Source: library file version '+String(source).slice(0,12);
  if(db.items.some(i=>!i.parentId&&!i.archived&&String(i.content||'').includes(mark)))return 0;
  const stable=v=>Array.isArray(v)?'['+v.map(stable).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v);
- const content=({updatedAt,order,rootId,codeAliases,locationParent,collapsed,...rest})=>stable(rest);
+ const content=({updatedAt,order,rootId,codeAliases,locationId,locationParent,collapsed,archived,trashedAt,trashedLinks,trashedPlan,...rest})=>stable(rest);
  const local=new Map(db.items.map(i=>[i.id,i])),changed=changedIds?new Set(changedIds):null,theirs=new Map(other.items.map(i=>[i.id,i]));
  const depth=i=>{let d=0;for(let p=theirs.get(i.parentId);p&&d<256;p=theirs.get(p.parentId))d++;return d};
- const picked=other.items.filter(o=>!o.archived&&(!changed||changed.has(o.id))&&!(local.has(o.id)&&content(local.get(o.id))===content(o))).sort((a,b)=>depth(a)-depth(b));
- if(!picked.length)return 0;
+ // An item that was edited there and then archived counts too; one that was only archived, or deleted, doesn't.
+ const differs=o=>!local.has(o.id)||content(local.get(o.id))!==content(o);
+ const picked=other.items.filter(o=>(!changed||changed.has(o.id))&&(o.archived?!!changed&&!o.trashedAt&&differs(o):differs(o)||local.get(o.id).archived)).sort((a,b)=>depth(a)-depth(b));
+ if(!picked.length&&!notes.length)return 0;
  checkpoint();
- const root=createItem(db,'Note');
+ const root=createItem(db,'Note');placeNewItemFirst(db,root);
  root.title='Conflicting changes from another computer';
  root.content='These items were changed on another computer while this one had unsaved changes. Compare them with your versions, keep what you need and delete this branch.\n\n'+mark;
- const clones=new Map();
+ for(const n of notes){const copy=createItem(db,'Note',root.id);copy.title=n.title;copy.content=n.content}
  for(const o of picked){
    const copy=createItem(db,o.type,clones.get(o.parentId)?.id||root.id);
    // Everything but its place, its codes and its links to other items (order links between copied items follow below).
    for(const key of Object.keys(o))if(!CONFLICT_COPY_SKIPS.has(key)&&o[key]!==undefined)copy[key]=structuredClone(o[key]);
-   if(local.has(o.id))copy.title=(o.title||'(untitled)')+' (other computer)';
+   if(local.has(o.id))copy.title=(o.title||'(untitled)')+(o.archived&&!local.get(o.id).archived?' (other computer, archived there)':' (other computer)');
+   else if(o.archived)copy.title=(o.title||'(untitled)')+' (archived on the other computer)';
    clones.set(o.id,copy);
    for(const [hash,asset] of Object.entries(other.imageAssets||{}))if(String(o.content||'').includes(hash)){db.imageAssets??={};db.imageAssets[hash]??=structuredClone(asset)}
    for(const [hash,asset] of Object.entries(other.fileAssets||{}))if(String(o.content||'').includes(hash)){db.fileAssets??={};db.fileAssets[hash]??=structuredClone(asset)}
  }
  for(const o of picked){const links=[...new Set((o.precedes||[]).map(id=>clones.get(id)?.id).filter(Boolean))];if(links.length)clones.get(o.id).precedes=links}
- if(typeof orderInvalidate==='function')orderInvalidate();
+ settleUnderHeadings(db);if(typeof orderInvalidate==='function')orderInvalidate();
  return picked.length;
 }
-const CONFLICT_COPY_SKIPS=new Set(['id','type','parentId','order','rootId','codeAliases','recurrenceId','createdAt','updatedAt','collapsed','archived','trashedAt','trashedLinks','locationId','locationParent','precedes','arrowLabels','arrowMeta']);
+// What joins a heading when the library is opened again joins it now, so nothing seems to move by itself later.
+function settleUnderHeadings(db){
+ if(!db.locations){nestStrayItems(db);return}
+ const g=new OutlineLocations(db);if(nestStrayNodes(g))try{g.commit(false)}catch(error){console.warn(error)}
+}
+function conflictCopyLabel(at=new Date()){const two=n=>String(n).padStart(2,'0');return 'other computer '+iso(at)+' '+two(at.getHours())+two(at.getMinutes())}
+// Keep Both, all of it: the other copy's items as above, and also its Daily Planner (meetings and time blocks), Areas,
+// pinned items, file columns and board fields. What exists only there is added. What differs on both sides stays as it is here, and the
+// other text goes into the "Conflicting changes" branch.
+function mergeOtherComputer(db,other,changedIds,source){
+ const out={items:0,meetings:0,blocks:0,areas:0,fields:0,notes:0,any:false},undoAt=undoStack.length,copy=v=>structuredClone(v),same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+ checkpoint();
+ const theirs=other.planner,mine=theirs&&PlannerModel.state(db),notes=[],hours=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ const imported=new Map(mine?Object.values(mine.meetings).filter(m=>m.source).map(m=>[JSON.stringify([m.source,m.uid]),m]):[]);
+ const counterpart=m=>mine.meetings[m.id]||(m.source?imported.get(JSON.stringify([m.source,m.uid])):null);
+ const shape=m=>JSON.stringify([m.title,m.versions,m.exceptions]);
+ if(theirs)for(const m of Object.values(theirs.meetings)){
+   const here=counterpart(m);if(!here)continue;
+   const a=String(here.content||'').trim(),b=String(m.content||'').trim(),lines=[];
+   if(b&&b!==a&&!a.includes(b)){if(!a||b.includes(a)){here.content=m.content;out.meetings++}else lines.push(m.content)}
+   if(!m.source&&shape(m)!==shape(here)){const v=m.versions.at(-1);lines.unshift('On the other computer: “'+(m.title||'(untitled)')+'”, '+displayDay(v.date)+(v.allDay?'':', '+hours(v.start)+'–'+hours(v.end))+(Object.keys(m.exceptions||{}).length?', with changed occurrences':'')+'.')}
+   if(lines.length)notes.push({title:'Meeting: '+(here.title||m.title||'(untitled)')+' (other computer)',content:lines.join('\n\n')});
+ }
+ const clones=new Map();out.notes=notes.length;
+ out.items=mergeConflictingCopy(db,other,changedIds,source,{notes,clones});
+ const known=new Set([...db.items,...(db.archiveIndex||[])].map(i=>i.id)),place=id=>clones.has(id)&&!known.has(id)?clones.get(id).id:known.has(id)?id:null;
+ if(theirs){
+   const before=copy(mine);
+   try{
+     for(const [id,s] of Object.entries(theirs.sources))mine.sources[id]??=copy(s);
+     for(const [k,v] of Object.entries(theirs.settings))mine.settings[k]??=copy(v);
+     for(const m of Object.values(theirs.meetings))if(!counterpart(m)){const c=copy(m);if(c.parent)c.parent=place(c.parent);if(!c.parent)delete c.parent;mine.meetings[m.id]=c;out.meetings++}
+     for(const [id,s] of Object.entries(theirs.sessions)){
+       const item=place(s.item),here=mine.sessions[id];if(!item)continue;
+       if(here){if(same([here.date,here.start,here.duration],[s.date,s.start,s.duration])){if(s.done&&!here.done)here.done=true;continue}
+         if(Object.values(mine.sessions).some(x=>same([x.item,x.date,x.start,x.duration],[item,s.date,s.start,s.duration])))continue;
+         mine.sessions[uuid()]={...copy(s),item}}
+       else mine.sessions[id]={...copy(s),item};
+       out.blocks++;
+     }
+     for(const [id,r] of Object.entries(theirs.rules)){const item=place(r.item);if(!item||mine.rules[id]||Object.values(mine.rules).some(x=>x.item===item))continue;mine.rules[id]={...copy(r),item};out.blocks++}
+     PlannerModel.validate(db);
+   }catch(error){console.warn(error);db.planner=before;out.meetings=0;out.blocks=0;out.failed=true}
+ }
+ const settings=db.settings??={},there=other.settings||{};
+ if(Array.isArray(there.areaRoots)){const now=Array.isArray(settings.areaRoots)?settings.areaRoots:[],add=there.areaRoots.filter(t=>!now.includes(t));if(add.length){settings.areaRoots=[...now,...add];out.areas=add.length}}
+ if(Array.isArray(there.pinnedItems)){const now=settings.pinnedItems||[],add=there.pinnedItems.map(place).filter(id=>id&&!now.includes(id)&&!itemById(db,id)?.archived);if(add.length)settings.pinnedItems=[...now,...new Set(add)]}
+ if(Array.isArray(there.fileColumns)){const now=settings.fileColumns||[],add=there.fileColumns.filter(c=>!now.some(x=>x.id===c.id));if(add.length)settings.fileColumns=[...now,...copy(add)]}
+ if(Array.isArray(other.boardFields)){
+   const now=copy(Array.isArray(db.boardFields)?db.boardFields:[]);
+   for(const f of other.boardFields){const here=now.find(x=>x.id===f.id);if(!here){now.push(copy(f));out.fields++}else if(Array.isArray(f.values)&&Array.isArray(here.values))here.values.push(...f.values.filter(v=>!here.values.some(x=>same(x,v))))}
+   if(now.length)db.boardFields=now;
+ }
+ out.any=!!(out.items||out.meetings||out.blocks||out.areas||out.fields||out.notes);
+ if(out.any){db.updatedAt=now();markDirty()}else if(undoStack.length>undoAt&&same(undoStack.at(-1),JSON.stringify(db)))undoStack.pop();
+ return out;
+}
+function mergedText(m){
+ const count=(n,one,many)=>n?n+' '+(n===1?one:many):'',parts=[count(m.items+m.notes,'item','items')&&count(m.items+m.notes,'item','items')+' in “Conflicting changes from another computer”',count(m.meetings,'meeting','meetings'),count(m.blocks,'time block','time blocks'),count(m.areas,'Area','Areas'),count(m.fields,'board field','board fields')].filter(Boolean);
+ return (parts.length?'Brought over from the other computer: '+parts.join(', ')+'.':'The changes made elsewhere are already here.')+(m.failed?' Its Daily Planner could not be merged; see the kept file.':'');
+}
+const CONFLICT_COPY_SKIPS=new Set(['id','type','parentId','order','rootId','codeAliases','recurrenceId','createdAt','updatedAt','collapsed','archived','trashedAt','trashedLinks','trashedPlan','locationId','locationParent','precedes','arrowLabels','arrowMeta']);
 function isDescendant(db,candidateId,ancestorId){return descendants(db,ancestorId,true).some(x=>x.id===candidateId)}
 function moveItem(db,id,newParentId,newIndex=null,visibleOrders=null){
  if(db.locations){const g=new OutlineLocations(db),item=itemById(db,id),p=id===selected?g.selected(item):g.primary(item);
@@ -460,13 +532,6 @@ function moveItem(db,id,newParentId,newIndex=null,visibleOrders=null){
  // Outline moves preserve hidden siblings' integer ordering slots.
  if(visibleOrders){for(const x of siblings)if(visibleOrders.has(x.id))x.order=visibleOrders.get(x.id)}else{siblings.forEach((x,i)=>x.order=i+1);recalcOrders(db,oldParent)}
  nestStrayItems(db);recordChangedCodes(db,previous);touch(db,item);
-}
-function promoteInPlace(database,id,toRoot=false){
- const item=itemById(database,id),parent=item&&itemById(database,item.parentId);if(!parent)return;
- const destination=toRoot?null:parent.parentId;
- let anchor=parent;while(anchor.parentId!==destination&&anchor.parentId)anchor=itemById(database,anchor.parentId);
- const siblings=childrenOf(database,destination);
- moveItem(database,id,destination,siblings.findIndex(i=>i.id===anchor.id)+1);
 }
 
 function normalizeTag(tag){
@@ -506,7 +571,18 @@ function archiveSubtree(db,id,value=true){
  // An active item can't stay below an archived one (such a library would not open again): it moves up to the
  // nearest active parent, or to the top level.
  if(!value&&itemById(db,i.parentId)?.archived)moveItem(db,id,activeAncestorId(db,i),0);
- recalcOrders(db,i.parentId);recordChangedCodes(db,previous)}
+ recalcOrders(db,i.parentId);if(!value)settleRestored(db,i);recordChangedCodes(db,previous);if(!value)settleUnderHeadings(db)}
+// A restored branch also brings back what was archived or deleted inside it earlier. Its old place among its siblings may be
+// taken by now (such a library can't be saved), and it is no longer deleted, so the 30 days don't remove it later.
+function settleRestored(db,root){
+ const taken=new Map();
+ for(const x of descendants(db,root.id,true)){
+   if(x.trashedAt){delete x.trashedAt;delete x.trashedLinks;restoreBlocks(db,x)}
+   const key=x.locationParent||x.parentId,orders=taken.get(key)||{seen:new Set(),twice:false};taken.set(key,orders);
+   if(orders.seen.has(x.order))orders.twice=x.parentId;orders.seen.add(x.order);
+ }
+ for(const o of taken.values())if(o.twice)recalcOrders(db,o.twice);
+}
 function activeAncestorId(db,item){let p=itemById(db,item.parentId);while(p?.archived)p=itemById(db,p.parentId);return p?.id??null}
 // The same for a library saved before 12/2026, where restoring such an item left it below its archived parent.
 function repairArchivedParents(database){
@@ -614,14 +690,18 @@ function restoreSnapshot(text){
  else{showCalendar({refresh:false});$('layout').dataset.view=view==='editor'?'calendar':view;render()}
  resetEditorHistoryGroup();
 }
-function undo(){if(!undoStack.length||!db)return;redoStack.push(snapshot());trimHistory(redoStack);restoreSnapshot(undoStack.pop());toast("Undone")}
+// Undo may have taken back what made saving impossible: saving is tried again.
+function retrySaving(){if(typeof saveState!=='undefined'&&saveState==='Save failed'){clearTimeout(saveRetryTimer);saveRetryTimer=null;saveBlocked=false;saveState='Unsaved';scheduleAutosave()}}
+function undo(){if(!undoStack.length||!db)return;redoStack.push(snapshot());trimHistory(redoStack);restoreSnapshot(undoStack.pop());retrySaving();toast("Undone")}
 function redo(){if(!redoStack.length||!db)return;undoStack.push(snapshot());trimHistory(undoStack);restoreSnapshot(redoStack.pop());toast("Redone")}
-function rememberCodeAlias(item,oldCode){}
-function codeMapBefore(ids){const m=new Map();for(const id of ids){const i=itemById(db,id);if(i)m.set(id,itemCode(db,i))}return m}
-function rememberChangedCodes(before){for(const [id,oldCode] of before){const i=itemById(db,id);if(i&&itemCode(db,i)!==oldCode)rememberCodeAlias(i,oldCode)}}
 function refToken(id){return `@{${id}}`}
+// Half of a character (an emoji cut in two) can't be saved as text: it becomes the replacement sign.
+function wellFormed(text){return typeof text.toWellFormed==='function'?text.toWellFormed():text.replace(/[\ud800-\udbff](?![\udc00-\udfff])/g,'\ufffd').replace(/(^|[^\ud800-\udbff])[\udc00-\udfff]/g,'$1\ufffd')}
+function repairBrokenText(value){
+ for(const k of Object.keys(value)){const v=value[k];if(typeof v==='string'){const w=wellFormed(v);if(w!==v)value[k]=w}else if(v&&typeof v==='object')repairBrokenText(v)}
+}
 // A link's own text: one line, no closing brackets (they would end the link), at most 200 characters.
-function cleanLinkText(s){return String(s||'').replace(/[\r\n]+/g,' ').replace(/\]/g,')').replace(/\s+/g,' ').trim().slice(0,200)}
+function cleanLinkText(s){return String(s||'').replace(/[\r\n]+/g,' ').replace(/\]/g,')').replace(/\s+/g,' ').trim().slice(0,200).replace(/[\ud800-\udbff]$/,'')}
 function referenceMarkdown(id,embed=false,text=''){const t=embed?'':cleanLinkText(text);return `${embed?'!':''}[[${refToken(id)}${t?'|'+t:''}]]`}
 function referenceLinkHTML(t,md,text=''){
  const tip=(text?`Links to “${t.title||'(untitled)'}” · `:'')+`${IS_MAC?'⌘':'Ctrl'}+click or double-click to open · right-click for more`;
@@ -687,9 +767,16 @@ function localFilePath(url){
  if(/^\/[a-z]:\//i.test(path))return path.slice(1).replace(/\//g,'\\');
  return path;
 }
-function openEditorLink(href){
+// A link in a note can point to a program. Documents, folders and web addresses open at once; a program asks.
+const PROGRAM_FILE=/\.(?:exe|com|bat|cmd|ps1|msi|msc|cpl|scr|pif|vbs?|vbe|jse?|wsf|wsh|hta|reg|jar|lnk|url|app|command|tool|sh|zsh|pkg|workflow|scpt|scptd|applescript|terminal|inetloc)\/?$/i;
+async function openEditorLink(href){
  if(!safeEditorURL(href))return;
- if(window.notesDesktop?.openLink){window.notesDesktop.openLink(href).catch(error=>toast(error.message));return}
+ if(window.notesDesktop?.openLink){
+   if(/^file:/i.test(href)){
+     const path=localFilePath(new URL(href));
+     if(PROGRAM_FILE.test(path)&&!await appConfirm('Open this program?','The link starts a program on this computer:\n\n'+path+'\n\nOpen it only if you know what it does.','Open'))return;
+   }
+   window.notesDesktop.openLink(href).catch(error=>toast(error.message));return}
  const url=new URL(href);
  const browserFile=/\.(?:pdf|txt|html?|xhtml|svg|png|jpe?g|gif|webp|avif|bmp|ico|mp3|wav|ogg|mp4|webm)$/i.test(url.pathname);
  if(url.protocol!=='file:'||browserFile){window.open(href,'_blank','noopener,noreferrer');return}
@@ -723,7 +810,8 @@ function attachmentChipHTML(label,hash,ext,md){
  const meta=db?.fileAssets?.[hash],size=meta?.bytes?' · '+(meta.bytes<1048576?Math.max(1,Math.round(meta.bytes/1024))+' KB':(meta.bytes/1048576).toFixed(1)+' MB'):'';
  return '<span class="mdref attachmentRef" contenteditable="false" data-md="'+esc(md)+'" data-attachment="'+hash+'" data-extension="'+ext+'" title="'+esc(label+size)+' · Double-click or '+(IS_MAC?'⌘':'Ctrl')+'+click to open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6.5v9a4 4 0 0 1-8 0V5.5a2.5 2.5 0 0 1 5 0V15a1 1 0 0 1-2 0V7"/></svg><span class="refTitle">'+esc(label)+'</span></span>';
 }
-function mdInlineToEditor(s){
+// breaks: <br> is a line break (bullets, quotes and headings, which are one line of Markdown each).
+function mdInlineToEditor(s,{breaks=false}={}){
   let x=esc(String(s||""));const stash=[];let tokenPrefix="%%REF";while(x.includes(tokenPrefix))tokenPrefix+="_";
   // Attachments become file chips before anything else reads the brackets.
   // What a token stands for as the note's own Markdown (still HTML-escaped): addresses and link data need that,
@@ -733,6 +821,7 @@ function mdInlineToEditor(s){
   x=x.replace(/(?<!\\)`([^`]+)`|&lt;span data-inline-todo=&quot;([\w-]+)&quot; data-occurrence=&quot;([\w-]+)&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g,(all,code,id,occurrence,body)=>{const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=all;if(code!==undefined)stash.push(`<code>${code}</code>`);else{const decoder=document.createElement('textarea');decoder.innerHTML=body;decoder.innerHTML=decoder.value;stash.push(makeInlineTodo(id,occurrence,decoder.value).outerHTML)}return key});
   // #66: backslash escapes keep Markdown characters literal.
   x=x.replace(/\\(&lt;|&gt;|[\\`*_{}\[\]()#+\-.!~=|])/g,(all,ch)=>{const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=all;stash.push(ch);return key});
+  if(breaks)x=x.replace(/&lt;br\s*\/?&gt;/gi,all=>{const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=all;stash.push('<br>');return key});
   let sizeDepth=0;
   x=x.replace(/&lt;span data-text-size=&quot;(\d{1,2})&quot;&gt;|&lt;\/span&gt;/g,(tag,size)=>{
     const n=Number(size);if(size&&n>=8&&n<=96){sizeDepth++;const key=`${tokenPrefix}${stash.length}%%`;source[stash.length]=tag;stash.push(`<span data-text-size="${n}">`);return key}
@@ -771,7 +860,7 @@ function mdInlineToEditor(s){
   return x;
 }
 function inlineEmphasis(x){
-  return starEmphasis(x.replace(/~~([^~]+)~~/g,'<s>$1</s>').replace(/==([^=\n]+)==/g,'<mark>$1</mark>').replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g,'<u>$1</u>'));
+  return starEmphasis(x.replace(/~~(?!\s)([^~]*[^~\s])~~/g,'<s>$1</s>').replace(/==(?!\s)([^=\n]*[^=\s])==/g,'<mark>$1</mark>').replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g,'<u>$1</u>'));
 }
 // *italic* and **bold**, also inside each other (**bold *both* bold**). Stars with a space on both sides stay
 // text (5 * 3 * 2). A mark closes the nearest open one of its own kind.
@@ -835,6 +924,7 @@ function imageSearchResult(item,text){
 }
 function descriptionSearchText(content){
  content=String(content||'').replace(/\\([\\`*_{}\[\]()#+\-.!~=|<>])/g,'$1'); // escaped characters search as typed
+ content=content.replace(/<br\s*\/?>/gi,' ');
  if(!content.includes('assets/'))return content;
  return content.split('\n').map(line=>{const image=managedImageLine(line);return image?image.alt+' '+(image.caption||''):line}).join('\n');
 }
@@ -885,7 +975,9 @@ function markdownToEditorHTML(text){
      }
    }
    const headerless=line.trim()==='<!-- table:no-header -->',tableIndex=headerless?index+1:index,first=pipeCells(lines[tableIndex]||''),separator=pipeCells(lines[tableIndex+1]||'');
-   if(first&&separator&&first.length===separator.length&&separator.every(x=>/^:?-{3,}:?$/.test(x))){const rows=[first];index=tableIndex+1;while(index+1<lines.length){const cells=pipeCells(lines[index+1]);if(!cells)break;rows.push(Array.from({length:first.length},(_,i)=>cells[i]||''));index++}out.push(tableHTML(rows,!headerless));indents=[];continue}
+   if(first&&separator&&first.length===separator.length&&separator.every(x=>/^:?-{3,}:?$/.test(x))){const found=[first];index=tableIndex+1;while(index+1<lines.length){const cells=pipeCells(lines[index+1]);if(!cells)break;found.push(cells);index++}
+     // As wide as its longest row: a cell beyond the header's columns is text too.
+     const width=Math.max(...found.map(r=>r.length)),rows=found.map(r=>Array.from({length:width},(_,i)=>r[i]||''));out.push(tableHTML(rows,!headerless));indents=[];continue}
    let type='p',body=line,extra='',attrs='',m;
    if((m=line.match(/^([ \t]*)([-*+] \[([ xX])\] |(\d+)([.)]) |(?!\* *\* *\*[* ]*$)[-*+] )(.*)$/))){
      const indent=m[1].replace(/\t/g,'    ').length;
@@ -907,7 +999,7 @@ function markdownToEditorHTML(text){
      else if(/^> /.test(line)){type='quote';body=line.slice(2)}
      else if(/^(?:---|\*\*\*|\* \* \*)\s*$/.test(line)){type='hr';body='';extra='<hr contenteditable="false">'}
    }
-   out.push(`<div data-mdblock="${type}"${attrs}>${extra}${body?mdInlineToEditor(body):'<br>'}</div>`);
+   out.push(`<div data-mdblock="${type}"${attrs}>${extra}${body?mdInlineToEditor(body,{breaks:type!=='p'}):'<br>'}</div>`);
  }
  return out.join('');
 }

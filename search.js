@@ -6,6 +6,20 @@
 // Search compares folded text: lowercase without accents, and Turkish dotless/dotted i treated
 // as i, so "Işık", "ışık", "IŞIK" and "isik" match each other, as do "Şirket" and "sirket".
 function searchFold(text){return String(text??'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i')}
+// The places of a text in another, compared that way: [start, end] in the original text.
+function searchFoldedRanges(text,term){
+ text=String(text??'');term=searchFold(term);const found=[];if(!term||!text)return found;
+ let folded='',at=null;
+ if(/^[\x00-\x7f]*$/.test(text))folded=text.toLowerCase();
+ else{at=[];let i=0;for(const ch of text){const f=searchFold(ch);folded+=f;for(let k=0;k<f.length;k++)at.push(i);i+=ch.length}at.push(text.length)}
+ for(let i=folded.indexOf(term);i>=0;i=folded.indexOf(term,i+term.length)){
+   const end=i+term.length;if(!at){found.push([i,end]);continue}
+   // Up to the next letter, so an accent stored on its own stays with its letter; a letter found in part counts whole.
+   let e=end;while(e<at.length-1&&at[e]===at[end-1])e++;
+   found.push([at[i],at[e]]);
+ }
+ return found;
+}
 // Tags sort in Turkish alphabetical order (ç after c, ı before i, ş after s), which keeps English order.
 const TAG_COLLATOR=new Intl.Collator('tr');
 function compareTags(a,b){return TAG_COLLATOR.compare(String(a),String(b))}

@@ -9,7 +9,7 @@
 .planGrid{position:relative;isolation:isolate;min-width:0}
 .planHour,.planNow{position:absolute;left:8px;right:0;font-size:.75em;color:var(--muted);pointer-events:none}
 .planNow{z-index:2;color:var(--accent)}
-.planBlock{position:absolute;display:flex;align-items:flex-start;gap:2px;overflow:hidden;border-radius:3px;padding:1px 3px;touch-action:none;user-select:none;background:var(--soft);font-size:.88em;line-height:1.25}
+.planBlock{position:absolute;display:flex;align-items:flex-start;gap:2px;overflow:hidden;border-radius:3px;padding:1px 3px;touch-action:none;user-select:none;font-size:.88em;line-height:1.25}
 #dailyPlanner{--meeting-color:#4067b3;--plan-note:#23765d}body[data-theme=dark] #dailyPlanner{--meeting-color:#91aeff;--plan-note:#69c6a0}
 .planBlock.Todo{--block-color:var(--todo-code)}.planBlock.Note{--block-color:var(--plan-note);--tint:28%}
 #dailyPlanner .meeting{--block-color:var(--meeting-color);--tint:30%}
@@ -22,7 +22,7 @@
 .planSelected{outline:1px solid var(--accent);outline-offset:-1px}
 .planHandle{position:absolute;bottom:0;left:0;right:0;height:5px;cursor:ns-resize}
 .planSelected .planHandle{border-bottom:2px solid var(--accent)}
-#dailyPlanner .planMore{position:absolute;right:0;z-index:1;background:var(--panel)}
+#dailyPlanner .planMore{position:absolute;z-index:1;}
 .planAll>div{display:flex;align-items:center;gap:3px;padding:3px 6px;border-radius:3px;cursor:pointer}
 .planDialog form,.planDialog label{display:grid;gap:5px}.planDialog form{gap:10px}
 .planDialog input,.planDialog select{background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:4px}
@@ -36,7 +36,7 @@
 
 .planExpanded{position:absolute;left:64px;right:0;overflow:visible}
 
-#dailyPlanner .planMore{right:auto;left:45px;width:18px;height:20px;padding:0;line-height:1}
+#dailyPlanner .planMore{right:auto;height:20px;padding:0;line-height:1}
 
 .planGrid,.planAll{-webkit-user-select:none;user-select:none}.planBlock{cursor:grab}.planDragOutline{position:absolute;box-sizing:border-box;border:1px dashed var(--accent);pointer-events:none;z-index:3}.planDialog{max-height:90vh;overflow:auto}
 
@@ -50,7 +50,7 @@
 
 .planSlotMarker{position:absolute;inset-inline:0;z-index:3;box-sizing:border-box;border:1px dashed var(--accent);pointer-events:none}
 
-#dailyPlanner header .dayFirstField{width:9.3em}#dailyPlanner header .dayFirstText{width:100%}.meetingDialog .dayFirstField{width:100%}
+#dailyPlanner header .dayFirstText{width:100%}.meetingDialog .dayFirstField{width:100%}
 
 #dailyPlanner header .dayFirstField,.dayFirstField:has(>#jumpDate){width:calc(10ch + 26px);flex:none;font-variant-numeric:tabular-nums}.dayFirstField:has(>#jumpDate) .dayFirstText,#dailyPlanner header .dayFirstText{font:inherit;padding-inline:2px 22px!important;text-align:right}.dayPickerGlyph{right:2px}
 

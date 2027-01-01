@@ -30,7 +30,6 @@ function noteTitleMarkChange(el,text){const id=titlePreviewOwner(el);if(!id)retu
 // One floating preview for titles: it sits under the field, outside the row, so the field keeps its width.
 const titlePreview=makeMarkPreview();titlePreview.classList.add('titlePreview','hidden');queueMicrotask(()=>document.body.append(titlePreview));
 let titlePreviewField=null;
-function titlePreviewOf(el){return titlePreviewField===el&&!titlePreview.classList.contains('hidden')?titlePreview:null}
 function clearTitlePreview(el){if(!el||titlePreviewField===el){titlePreview.classList.add('hidden');titlePreviewField=null}}
 // Marks typed but not picked from their list act when the title is saved (applyTypedTitleMarks): say what they
 // will do: the item with exactly that name, or a new one.

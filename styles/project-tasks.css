@@ -8,21 +8,21 @@
 :root body #projectTasks :where(.ptHead,.ptFilters,.ptBody,.itemPanelTabs) button,:root body .ptPop button{min-width:0;min-height:0;height:auto;margin:0;padding:0;border:0;box-shadow:none;font:inherit;color:inherit;background:none;text-align:left;cursor:pointer}
 :root body #projectTasks button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
 #projectTasks .ptHead{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 18px 10px}
-#projectTasks .ptHead h2{margin:0 6px 0 0;font-size:16px}
+#projectTasks .ptHead h2{margin:0 6px 0 0;font-size:calc(16px*var(--ui-scale,1))}
 #projectTasks .ptSpace{flex:1}
-#projectTasks .ptSum{color:var(--muted);font-size:12.5px;white-space:nowrap}
+#projectTasks .ptSum{color:var(--muted);font-size:calc(12.5px*var(--ui-scale,1));white-space:nowrap}
 #projectTasks .late{color:var(--pt-late)}
-:root body #projectTasks .ptHead :is(select,input,.ptButton){box-sizing:border-box;width:auto;height:28px;min-height:28px;margin:0;padding:0 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel,var(--bg));color:var(--ink);font:inherit;font-size:12.5px;white-space:nowrap}
+:root body #projectTasks .ptHead :is(select,input,.ptButton){box-sizing:border-box;width:auto;height:28px;min-height:28px;margin:0;padding:0 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel,var(--bg));color:var(--ink);font:inherit;font-size:calc(12.5px*var(--ui-scale,1));white-space:nowrap}
 :root body #projectTasks .ptHead select{max-width:220px}
 :root body #projectTasks .ptHead .ptSearch{width:150px}
 :root body #projectTasks .ptHead .ptButton.on{border-color:var(--accent);color:var(--accent)}
 :root body #projectTasks .ptHead .ptButton[hidden]{display:none}
-:root body #projectTasks .ptHead .ptIcon{width:28px;height:28px;border-radius:6px;font-size:16px;text-align:center;color:var(--muted)}
+:root body #projectTasks .ptHead .ptIcon{width:28px;height:28px;border-radius:6px;font-size:calc(16px*var(--ui-scale,1));text-align:center;color:var(--muted)}
 :root body #projectTasks .ptHead :is(.ptButton,.ptIcon):hover{background:var(--pt-hover);color:var(--ink)}
-#projectTasks .ptFilters{display:flex;flex-wrap:wrap;gap:8px 18px;padding:2px 18px 12px;font-size:12px}
+#projectTasks .ptFilters{display:flex;flex-wrap:wrap;gap:8px 18px;padding:2px 18px 12px;font-size:calc(12px*var(--ui-scale,1))}
 #projectTasks .ptFilters[hidden]{display:none}
 #projectTasks .ptFilterPart{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-#projectTasks .ptFilterPart>b{margin-right:2px;color:var(--muted);font-size:11.5px;font-weight:600}
+#projectTasks .ptFilterPart>b{margin-right:2px;color:var(--muted);font-size:calc(11.5px*var(--ui-scale,1));font-weight:600}
 :root body #projectTasks .ptFilterChip{padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
 :root body #projectTasks .ptFilterChip.on{background:var(--accent);color:var(--bg,#fff)}
 #projectTasks .ptSaved{display:inline-flex;align-items:center;gap:2px}
@@ -36,7 +36,7 @@
 
 #projectTasks :is(.ptCols,.ptRow){display:grid;grid-template-columns:var(--pt-cols);gap:10px;align-items:center}
 #projectTasks .ptCols{position:sticky;top:0;z-index:2;padding:8px 6px 5px;background:var(--bg,#fff);border-bottom:1px solid var(--line)}
-:root body #projectTasks .ptCol{position:relative;min-width:0;margin-left:-4px;padding:1px 4px;border-radius:5px;color:var(--muted);font-size:11.5px;font-weight:600;white-space:nowrap}
+:root body #projectTasks .ptCol{position:relative;min-width:0;margin-left:-4px;padding:1px 4px;border-radius:5px;color:var(--muted);font-size:calc(11.5px*var(--ui-scale,1));font-weight:600;white-space:nowrap}
 :root body #projectTasks .ptCol>span:first-child{display:block;overflow:hidden;text-overflow:ellipsis}
 :root body #projectTasks .ptCol.on{color:var(--ink)}
 :root body #projectTasks .ptCol:hover{background:var(--pt-hover);color:var(--ink)}
@@ -49,14 +49,14 @@
 #projectTasks .ptGrip::after{content:"";position:absolute;top:2px;bottom:2px;left:4px;width:2px;border-radius:2px}
 #projectTasks .ptCols:hover .ptGrip::after{background:var(--line)}
 #projectTasks .ptGrip:is(:hover,:active)::after{background:var(--accent)}
-:root body #projectTasks .ptAddCol{position:sticky;right:0;z-index:3;width:24px;height:22px;border-radius:5px;background:var(--bg,#fff);color:var(--muted);text-align:center;font-size:15px}
+:root body #projectTasks .ptAddCol{position:sticky;right:0;z-index:3;width:24px;height:22px;border-radius:5px;background:var(--bg,#fff);color:var(--muted);text-align:center;font-size:calc(15px*var(--ui-scale,1))}
 :root body #projectTasks .ptAddCol:hover{color:var(--ink)}
 
-:root body #projectTasks .ptGroup{display:flex;align-items:center;gap:6px;width:100%;margin:14px 0 2px;color:var(--muted);font-size:12px;font-weight:600}
+:root body #projectTasks .ptGroup{display:flex;align-items:center;gap:6px;width:100%;margin:14px 0 2px;color:var(--muted);font-size:calc(12px*var(--ui-scale,1));font-weight:600}
 #projectTasks .ptGroup::after{content:"";flex:1;height:1px;margin-left:6px;background:var(--line)}
 :root body #projectTasks .ptGroup.red{color:var(--pt-late)}
 :root body #projectTasks .ptGroup.ok{color:#3d8a4f}
-#projectTasks .ptRow{padding:4px 6px;border-radius:7px;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent);font-size:13px;cursor:pointer;outline:0}
+#projectTasks .ptRow{padding:4px 6px;border-radius:7px;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent);font-size:calc(13px*var(--ui-scale,1));cursor:pointer;outline:0}
 #projectTasks .ptRow:hover{background:var(--pt-hover)}
 #projectTasks .ptRow:focus-visible{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 60%,transparent)}
 #projectTasks .ptRow.beside{background:color-mix(in srgb,var(--accent) 9%,transparent)}
@@ -70,23 +70,23 @@
 #projectTasks .ptRow.isDone .ptName{color:var(--muted);text-decoration:line-through}
 #projectTasks .ptContext .ptName{color:color-mix(in srgb,var(--ink) 70%,var(--muted));font-weight:600}
 #projectTasks .ptRow.sub{border-bottom-color:transparent}
-#projectTasks .ptWhere{overflow:hidden;color:var(--muted);font-size:11.5px;text-overflow:ellipsis;white-space:nowrap}
-#projectTasks :is(.ptRoll,.ptTag){flex:none;color:var(--muted);font-size:11.5px;white-space:nowrap}
-#projectTasks .ptTwisty{flex:none;display:inline-block;width:14px;color:var(--muted);font-size:15px;line-height:1;text-align:center}
+#projectTasks .ptWhere{overflow:hidden;color:var(--muted);font-size:calc(11.5px*var(--ui-scale,1));text-overflow:ellipsis;white-space:nowrap}
+#projectTasks :is(.ptRoll,.ptTag){flex:none;color:var(--muted);font-size:calc(11.5px*var(--ui-scale,1));white-space:nowrap}
+#projectTasks .ptTwisty{flex:none;display:inline-block;width:14px;color:var(--muted);font-size:calc(15px*var(--ui-scale,1));line-height:1;text-align:center}
 :root body #projectTasks .ptBody .ptTwisty{text-align:center}
-:root body #projectTasks .ptChip{flex:none;max-width:190px;height:18px;padding:0 6px;border:1px solid var(--line);border-radius:5px;color:var(--muted);font-size:11px;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root body #projectTasks .ptChip{flex:none;max-width:190px;height:18px;padding:0 6px;border:1px solid var(--line);border-radius:5px;color:var(--muted);font-size:calc(11px*var(--ui-scale,1));line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :root body #projectTasks .ptChip.sub{border-color:transparent;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent);font-weight:600}
 :root body #projectTasks span.ptChip{cursor:default}
 :root body #projectTasks .ptChip.wait{border-color:transparent;background:color-mix(in srgb,#d99a2b 24%,transparent);color:var(--ink)}
 :root body #projectTasks .ptChip.next{color:var(--accent)}
-:root body #projectTasks :is(.ptRename,.ptNote){flex:none;padding:0 4px;color:var(--muted);font-size:12px}
+:root body #projectTasks :is(.ptRename,.ptNote){flex:none;padding:0 4px;color:var(--muted);font-size:calc(12px*var(--ui-scale,1))}
 :root body #projectTasks .ptRename{visibility:hidden}
 :root body #projectTasks .ptRow:is(:hover,:focus,:focus-within) .ptRename{visibility:visible}
-:root body #projectTasks .ptProject{justify-self:start;max-width:100%;overflow:hidden;color:var(--accent);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+:root body #projectTasks .ptProject{justify-self:start;max-width:100%;overflow:hidden;color:var(--accent);font-size:calc(12px*var(--ui-scale,1));text-overflow:ellipsis;white-space:nowrap}
 :root body #projectTasks .ptProject:hover{text-decoration:underline}
-:root body #projectTasks .ptBody .ptEdit{box-sizing:border-box;min-width:0;max-width:100%;padding:1px 6px;border:1px solid transparent;border-radius:6px;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+:root body #projectTasks .ptBody .ptEdit{box-sizing:border-box;min-width:0;max-width:100%;padding:1px 6px;border:1px solid transparent;border-radius:6px;overflow:hidden;color:var(--muted);font-size:calc(12px*var(--ui-scale,1));text-overflow:ellipsis;white-space:nowrap}
 :root body #projectTasks .ptBody .ptEdit:is(:hover,:focus-visible){border-color:var(--line);background:var(--panel,var(--bg))}
-#projectTasks span.ptText{min-width:0;padding:0 7px;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+#projectTasks span.ptText{min-width:0;padding:0 7px;overflow:hidden;color:var(--muted);font-size:calc(12px*var(--ui-scale,1));text-overflow:ellipsis;white-space:nowrap}
 :root body #projectTasks .ptBody :is(.ptText.num,.ptWhen){text-align:right;font-variant-numeric:tabular-nums}
 :root body #projectTasks .ptBody .ptWhen{justify-self:end}
 :root body #projectTasks .ptBody .ptEdit.late{color:var(--pt-late);font-weight:600}
@@ -100,21 +100,21 @@
 #ptSide{flex:none;width:min(var(--right-panel-width,300px),45%);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:color-mix(in srgb,var(--ink) 3.5%,var(--bg))}
 #ptSide[hidden]{display:none}
 #ptSide .itemPanelTabs{display:flex;flex:none;align-items:flex-end;height:var(--side-tabs-h,42px);margin:0 14px;border-bottom:1px solid var(--yt-line);box-sizing:border-box}
-:root body #projectTasks #ptSide .itemPanelTabs button{flex:1 1 auto;min-width:0;min-height:0;height:auto;margin:0 0 -1px;padding:0 2px 13px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);font-size:13px;line-height:1.2;text-align:center;white-space:nowrap}
+:root body #projectTasks #ptSide .itemPanelTabs button{flex:1 1 auto;min-width:0;min-height:0;height:auto;margin:0 0 -1px;padding:0 2px 13px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);font-size:calc(13px*var(--ui-scale,1));line-height:1.2;text-align:center;white-space:nowrap}
 :root body #projectTasks #ptSide .itemPanelTabs button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
-:root body #projectTasks #ptSide .itemPanelTabs .ptSideClose{flex:none;width:26px;font-size:16px}
+:root body #projectTasks #ptSide .itemPanelTabs .ptSideClose{flex:none;width:26px;font-size:calc(16px*var(--ui-scale,1))}
 #ptSide .itemPanelScroll{flex:1;min-height:0;overflow:auto;padding:10px 14px 24px}
 
-.ptPop{position:fixed;z-index:950;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel,var(--bg));color:var(--ink);box-shadow:0 10px 28px rgba(0,0,0,.18);font-size:13px}
+.ptPop{position:fixed;z-index:950;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel,var(--bg));color:var(--ink);box-shadow:0 10px 28px rgba(0,0,0,.18);font-size:calc(13px*var(--ui-scale,1))}
 :root body .ptPop .field{box-sizing:border-box;width:100%;height:30px;min-height:30px;margin:0}
-.ptPop .ptPopLabel{display:block;margin-bottom:3px;color:var(--muted);font-size:12px}
-.ptPop .ptHint{margin:0;color:var(--muted);font-size:12px}
+.ptPop .ptPopLabel{display:block;margin-bottom:3px;color:var(--muted);font-size:calc(12px*var(--ui-scale,1))}
+.ptPop .ptHint{margin:0;color:var(--muted);font-size:calc(12px*var(--ui-scale,1))}
 .ptPop .ptPopDate .dayFirstField{position:relative;display:flex;align-items:center}
 .ptPop .ptPopDate input[type=date]{position:absolute;width:0;height:0;min-height:0;padding:0;border:0;opacity:0;pointer-events:none}
 .ptPop :is(.ptPopQuick,.ptPopButtons){display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .ptPop .ptPopButtons{justify-content:flex-end}
-:root body .ptPop .ptPopQuick button{padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:12px}
-:root body .ptPop .ptPopButtons button{padding:4px 11px;border:1px solid var(--line);border-radius:6px;font-size:12.5px}
+:root body .ptPop .ptPopQuick button{padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-size:calc(12px*var(--ui-scale,1))}
+:root body .ptPop .ptPopButtons button{padding:4px 11px;border:1px solid var(--line);border-radius:6px;font-size:calc(12.5px*var(--ui-scale,1))}
 :root body .ptPop .ptPopButtons .primary{border-color:var(--accent);background:var(--accent);color:var(--bg,#fff)}
 /* What it opens (a picker, a message with Undo) comes in front of it. */
 body:has(#projectTasks:not([hidden])) .modalbg{z-index:1000}

@@ -5,12 +5,6 @@ let calendarSingleClickTimer=null;
 let calendarDraggedItemId=null;
 let calendarDraggedFromDate=null;
 
-function setTodoCalendarStatus(item,status){
- if(!item||item.type!=="Todo")return;
- checkpoint();
- setItemCompletionStatus(item,status);
- render();
-}
 function setOccurrenceCalendarStatus(item,date,status){
  if(!item||item.type!=="Todo"||!date)return;
  checkpoint();
@@ -27,9 +21,13 @@ function unfinishedForDay(day){
    return (origins.length||explicit&&!occurs)?[{item,explicit,origins}]:[];
  });
 }
-function postponeUnfinished(day,entries){
+// Where unfinished Tasks of a day go: the next day the Calendar shows, and never a day that has passed.
+function nextPlanningDay(day){
+ const weekend=ds=>[0,6].includes(new Date(ds+'T12:00:00').getDay());
+ let next=whenShift(day,1);if(next<today())next=today();while(weekendsHidden()&&weekend(next))next=whenShift(next,1);return next;
+}
+function postponeUnfinished(day,entries,dest=nextPlanningDay(day)){
  if(!entries.length)return;
- const next=new Date(day+'T12:00:00');next.setDate(next.getDate()+1);const dest=iso(next);
  const ask=orderDateWatch(entries.map(e=>e.item.id));checkpoint();
  for(const {item,explicit,origins} of entries){
    if(explicit)item.scheduledDates=[...new Set(item.scheduledDates.map(d=>d===day?dest:d))].sort();
@@ -38,12 +36,13 @@ function postponeUnfinished(day,entries){
  }
  render();ask();
 }
-function offerPostponement(){
- const day=today(),entries=unfinishedForDay(day);
- if(!entries.length)return toast('No unfinished Tasks scheduled for today.');
- modal('Move unfinished to tomorrow?',`Move ${entries.length} scheduled occurrence${entries.length===1?'':'s'} to tomorrow?`,'Move',()=>{
-   if(today()!==day)return offerPostponement();
-   postponeUnfinished(day,unfinishedForDay(day));
+function planningDayName(ds){const t=today(),name=ocDay(ds);return ds===t?'today ('+name+')':ds===whenShift(t,1)?'tomorrow ('+name+')':name}
+function offerPostponement(day=today()){
+ const entries=unfinishedForDay(day),dest=nextPlanningDay(day),from=planningDayName(day),to=planningDayName(dest);
+ if(!entries.length)return toast('No unfinished Tasks on '+from+'.');
+ const repeating=entries.filter(e=>e.origins.length).length,n=entries.length;
+ modal('Move unfinished Tasks?',`Move ${n} unfinished Task${n===1?'':'s'} from ${from} to ${to}?${repeating?` ${repeating===n?(n===1?'It repeats: only this time moves.':'They repeat: only this time moves.'):repeating+' of them repeat'+(repeating===1?'s':'')+': only this time moves.'}`:''}`,'Move',()=>{
+   postponeUnfinished(day,unfinishedForDay(day),dest);toast(`${n} Task${n===1?'':'s'} moved to ${to}.`);
  });
 }
 // Right-click on the Calendar: new items on a day, due on a day or as a week's Milestone, plus the day's tools.
@@ -66,9 +65,9 @@ function calendarMenuChoices(target){
    return [['New Task on '+shortDay(ds),()=>createFromCalendar('Todo',i=>{i.scheduledDates=[ds]},'Task created on '+displayDay(ds))],
      ['New Note on '+shortDay(ds),()=>createFromCalendar('Note',i=>{i.scheduledDates=[ds]},'Note created on '+displayDay(ds))],
      dueNew(ds),'-',
-     ['Show this day in Outline',()=>filterOutlineDay(ds)],['Move unfinished to tomorrow',offerPostponement]];
+     ['Show this day in Outline',()=>filterOutlineDay(ds)],['Move unfinished to '+shortDay(nextPlanningDay(ds))+'…',()=>offerPostponement(ds)]];
  }
- return [['Move unfinished to tomorrow',offerPostponement]];
+ return [['Move today’s unfinished to '+shortDay(nextPlanningDay(today()))+'…',()=>offerPostponement()]];
 }
 function initCalendarPlanningMenu(){
  $('calendarBody').addEventListener('contextmenu',e=>{
@@ -216,9 +215,12 @@ function bindCalendarInteractions(w){
    };
  })
 }
+// Drawn while the editor covers the Calendar there is nothing to scroll: it happens when the Calendar is shown.
+let centerWeekWhenShown=false;
 function centerCurrentWeekRow({now=false}={}){
  const row=$("calendarBody")?.querySelector(".weekrow.current-week");
- if(!row)return;
+ centerWeekWhenShown=!!row&&!row.getClientRects().length;
+ if(!row||centerWeekWhenShown)return;
  // Calm pass: last week is the first row, so the eye lands on now and what's next (not five past weeks).
  const center=()=>{const body=$("calendarBody"),prev=row.previousElementSibling?.classList.contains("weekrow")?row.previousElementSibling:row,head=body.querySelector(".weekheader");
    const delta=prev.getBoundingClientRect().top-(head?head.getBoundingClientRect().bottom:body.getBoundingClientRect().top);
@@ -236,7 +238,7 @@ const CALENDAR_DAY_VISIBLE=5;
 // "Weekends hidden · 2 items · Show" in the Calendar's head, only when hidden days hold something from today on.
 function paintWeekendHint(classes,count){
  const b=$('weekendHint');if(!b)return;
- const on=!!classes?.contains('hide-weekends')&&count>0;b.hidden=!on;if(!on)return;
+ const on=!!classes?.contains('hide-weekends')&&count>0;b.hidden=!on;$('calendarControls').classList.toggle('weekendHintOn',on);if(!on)return;
  const day=classes.contains('today-sat')?'Sundays':classes.contains('today-sun')?'Saturdays':'Weekends';
  b.innerHTML=`<span class="hintLong">${day} hidden · ${count} ${count===1?'item':'items'}</span><span class="hintShort">${count} hidden</span> · <strong>Show</strong>`;b.title=`${day} are hidden and hold ${count} ${count===1?'item':'items'} from today on. Click to show weekends.`;
 }
@@ -317,7 +319,7 @@ function renderYearsCalendar(w){
  w.innerHTML=`<div class="yearsScroll"><div class="yearsGrid"><div class="yearsMonths"><span>Year</span><div>${months.map(m=>`<span>${esc(m)}</span>`).join('')}</div></div>${Array.from({length:5},(_,offset)=>{
    const year=yearsPageStart+offset,{segments,lanes}=targetSegmentsForYear(targets,year,laneMap);
    return `<section class="targetYear" data-year="${year}"><h3>${year}</h3><div class="targetLanes" data-lanes="${lanes}">${segments.map(({item,start,end,lane,fromPrevious,intoNext})=>{
-     const count=counts.get(item.id),overdue=targetOverdue(item),label=`${item.title||'(untitled)'} · ${outlineTargetRange(item.target)}${overdue?' · Overdue project':''}${count.total?` · ${count.done} of ${count.total} Tasks done`:''}${count.milestones.length?` · ${count.milestones.filter(x=>x.status==='Done').length} of ${count.milestones.length} milestones done`:''}`;
+     const count=counts.get(item.id),overdue=targetOverdue(item),label=`${item.title||'(untitled)'} · ${outlineTargetRange(item.target)}${overdue?' · Late project':''}${count.total?` · ${count.done} of ${count.total} Tasks done`:''}${count.milestones.length?` · ${count.milestones.filter(x=>x.status==='Done').length} of ${count.milestones.length} milestones done`:''}`;
      return `<button type="button" class="targetBar ${fromPrevious?'continues-in':''} ${intoNext?'continues-out':''} ${statusClass(item.status)} ${overdue?'targetOverdue':''}" data-target-id="${esc(item.id)}" data-selected="${selected===item.id||multiSelected.has(item.id)}" data-start-month="${start}" data-end-month="${end}" data-lane="${lane}" aria-label="${esc(label)}" title="${esc(label)}">${itemMarker(item,{nested:true})}<span>${overdue?'⚑ ':''}${esc(item.title||'(untitled)')}</span>${count.total?`<span class="projectCount" aria-hidden="true">${count.done}/${count.total}</span>`:''}${barMilestonesHTML(count.milestones,year,start,end)}</button>`;
    }).join('')}</div></section>`;
  }).join('')}</div></div>`;
@@ -326,7 +328,7 @@ function renderYearsCalendar(w){
  w.querySelectorAll('.barMilestone').forEach(el=>{el.style.left=Number(el.dataset.at)*100+'%'});
  w.querySelectorAll('.targetBar').forEach(el=>{el.style.gridColumn=`${Number(el.dataset.startMonth)} / ${Number(el.dataset.endMonth)+1}`;el.style.gridRow=String(Number(el.dataset.lane)+1)});
  $('yearsPrevious').onclick=()=>setYearsPage(yearsPageStart-1);$('yearsNext').onclick=()=>setYearsPage(yearsPageStart+1); // #37: one year per click; Page Up/Down move five
- w.querySelectorAll('[data-target-id]').forEach(button=>{button.onclick=e=>{e.stopPropagation();selectAndReveal(button.dataset.targetId)};button.ondblclick=()=>openSelectedInFullEditor(button.dataset.targetId);button.oncontextmenu=e=>itemMenu(e,itemById(db,button.dataset.targetId));button.onkeydown=e=>itemKeys(e,button,button.dataset.targetId)});
+ w.querySelectorAll('[data-target-id]').forEach(button=>{button.onclick=e=>{e.stopPropagation();selectAndReveal(button.dataset.targetId)};button.ondblclick=()=>openSelectedInFullEditor(button.dataset.targetId);button.oncontextmenu=e=>itemMenu(e,itemById(db,button.dataset.targetId));button.onkeydown=e=>{itemKeys(e,button,button.dataset.targetId)}});
 }
 function updateCalendarModeControls(){
  if(calendarMode!=='weeks')paintWeekendHint(null,0);

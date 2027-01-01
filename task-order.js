@@ -21,7 +21,6 @@ function orderBeforeItems(item){return item&&db?[...new Set(item.precedes||[])].
 function orderOpen(item){return item?.type==='Todo'&&!['Done','Cancelled'].includes(item.status)}
 // The open Todos this open Todo still waits for (Notes never make anything wait).
 function orderWaitsFor(item){return orderOpen(item)&&!isRecurringTodo(item)?orderAfterItems(item).filter(orderOpen):[]}
-function orderReady(item){return orderOpen(item)&&!isRecurringTodo(item)&&orderAfterItems(item).some(x=>x.type==='Todo')&&!orderWaitsFor(item).length}
 // Planned dates: an item starts at its first Scheduled date (or its Due date) and ends at its last one.
 function orderDates(item){return [...(item.scheduledDates||[]),...(item.dueDate?[item.dueDate]:[])].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort()}
 // The Todos it waits for that are planned to end after it is scheduled or due (marked ⚠).
@@ -85,9 +84,6 @@ function makeOrderItem(title,kind='Todo',parentId=null){
  touch(db,it);return it;
 }
 function orderUnlink(from,to){return orderChange(from,to,a=>{a.precedes=(a.precedes||[]).filter(x=>x!==to)})}
-function orderReverse(from,to){
- if(orderMakesLoop(to,from,true))return toast('That would make a loop: “'+(itemById(db,from)?.title||'(untitled)')+'” also comes before “'+(itemById(db,to)?.title||'(untitled)')+'” through other items.'),false;
- return orderChange(from,to,(a,b)=>{a.precedes=(a.precedes||[]).filter(x=>x!==to);b.precedes=[...new Set([...(b.precedes||[]),from])]})}
 
 // Pickers, in the style of Quick Open: What comes before this (it waits for the chosen item) and after this.
 function chooseOrder(id,after=true){
@@ -101,30 +97,10 @@ function chooseOrder(id,after=true){
    created:target=>{if(item.parentId&&target.parentId!==item.parentId){try{moveItem(db,target.id,item.parentId)}catch{}}}});
 }
 
-// ---- Outline: chips under the title ----
-// ← before (what it comes after; dashed while it still waits, red ⚠ when its dates come before what it waits
-// for ends) and → next. One item: the chip names it. Several: "← 2 before" or "→ 3 next". A click opens a small
-// menu of them, also for one. Hovering shows the full titles. Finished Todos before it are left out.
+// ---- What comes before and after, in words ----
+// Finished Todos before an item are left out.
 function orderStillBefore(item){return orderAfterItems(item).filter(x=>x.type!=='Todo'||orderOpen(x))}
 function orderChipTitle(x){return x.title||'(untitled)'}
-function orderChip(item,list,kind,{cls='',lead='',tip=''}={}){
- const arrow=kind==='before'?'←':'→',one=list.length===1;
- const text=one?orderChipTitle(list[0]):list.length+(kind==='before'?' before':' next');
- const full=(tip?tip+' · ':'')+(one?orderChipTitle(list[0]):(kind==='before'?'Before this: ':'After this: ')+list.map(orderChipTitle).join(', '));
- const target=`data-order-menu="${kind}" data-order-of="${esc(item.id)}" aria-haspopup="menu"`;
- return `<button type="button" tabindex="-1" class="orderChip ${kind==='before'?'orderBefore':'orderNext'}${cls}" ${target} data-tip="${esc(full)}" aria-label="${esc((kind==='before'?'Before this: ':'After this: ')+list.map(orderChipTitle).join(', '))}"><span class="orderChipText">${lead}${arrow} ${esc(text)}</span></button>`;
-}
-function orderOutlineChips(item){
- if(!db||item.heading)return '';
- const out=[],before=orderStillBefore(item),waits=orderWaitsFor(item),next=orderBeforeItems(item);
- if(before.length){
-   const warn=orderWarning(item);
-   out.push(orderChip(item,before,'before',{cls:(waits.length?' orderWaits':'')+(warn?' orderClash':''),lead:warn?'⚠ ':'',
-     tip:warn?warn.replace(/\n/g,' · '):waits.length&&waits.length<before.length?'Still waits for '+waits.map(orderChipTitle).join(', '):''}));
- }
- if(next.length)out.push(orderChip(item,next,'next'));
- return out.join('');
-}
 // ---- Outline rows: a small sign after the title instead of chips ----
 // ⧗ while it waits (red ⚠ when held up by a late Todo or when the dates clash), →N when Todos wait for it.
 // A click opens the same small list as the chips, also for one item. Hover names them.

@@ -13,6 +13,8 @@ mod image_import;
 #[cfg(feature="inline-images-preview")]
 mod image_preview;
 mod libraries;
+#[cfg(feature = "inline-images-preview")]
+mod opened_files;
 use files::{Files, Handle};
 use std::sync::Mutex;
 use tauri::{Manager, State};

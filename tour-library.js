@@ -63,7 +63,7 @@ Press **Esc** to go back to the Outline, then mark this Task done.`,ch1);
    todo('Right-click this circle to see the other statuses','Tasks can be Todo, Done, Waiting for, On hold or Cancelled: the row of buttons at the top of the menu. The same menu’s New adds a Note, Task, heading, Milestone or Project next to the row.',prep);
    todo('Waiting for: a reply from the printer',null,prep,{status:'Waiting for'});
    const delivery=note('Delivery','',ch2,{heading:true});
-   todo('Select a Task in this list and press H to add a heading below it','Headings are labels only: they have no status or dates. Right-click a heading to rename it or turn it into a real parent.',delivery);
+   todo('Select a Task in this list and press '+key('Mod+Alt+Shift+H')+' to add a heading above it','The Task goes under the new heading. Headings are labels only: they have no status or dates. Right-click a heading to rename it or turn it into a real parent.',delivery);
    todo('Open the right panel (Properties) and add the tag “home” to this Task','Press '+key('Mod+Backslash')+' to show or hide the right panel. Tags you add to a parent are inherited by everything inside it. You can also type a tag in the text: a hash sign followed by the name.',delivery);
 
    // 3 · Write in the editor
@@ -80,7 +80,7 @@ Press **Esc** to go back to the Outline, then mark this Task done.`,ch1);
 
 ## Formatting as you type
 
-Type \`**bold**\`, \`*italic*\`, \`~~strikethrough~~\`, \`==highlight==\` or \`[text](https://example.com)\`: it turns into formatting as soon as you type the closing mark, and a web address becomes a link when you type a space after it. Brackets close themselves, and typing a bracket or \`*\` with words selected wraps them. Shortcuts: ${key('Mod+Shift+X')} strikethrough, ${key('Mod+Shift+H')} highlight, ${key('Mod+Alt+1')} to ${key('Mod+Alt+6')} headings.
+Type \`**bold**\`, \`*italic*\`, \`~~strikethrough~~\`, \`==highlight==\` or \`[text](https://example.com)\`: it turns into formatting as soon as you type the closing mark, and a web address becomes a link when you type a space after it. Brackets close themselves, and typing a bracket or \`*\` with words selected wraps them. Shortcuts: ${key('Mod+Shift+X')} strikethrough, ${key('Mod+Shift+H')} highlight, ${key('Alt+Shift+1')} to ${key('Alt+Shift+6')} headings.
 
 ## Fold a section
 
@@ -107,7 +107,7 @@ This links to ${link(target)}. Type \`[[\` anywhere and suggestions appear as yo
 - **Source** in the formatting menu shows the Markdown behind the page.
 - The **Headings** tab in the right panel (${key('Mod+Alt+2')}) lists this note's headings.
 - The **Files** tab beside it (${key('Mod+Alt+3')}) lists the pictures, attached files and linked files in a note, with notes of your own beside each. **Attach file** (the paperclip in Formatting) copies a file into the library so it travels with it. To keep files in a folder instead, use **☰ → Attachment Folder…**.
-- **Focus Mode** (${key('Ctrl+Mod+F','F11')}, or F11 on both) hides everything except your writing. Esc brings it back.
+- **Focus Mode** (${key('Ctrl+Mod+F','F11')}) hides everything except your writing. Esc brings it back.
 
 \`\`\`
 Code blocks keep text exactly as typed.
@@ -155,7 +155,7 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
    todo('Find this Task on today’s Calendar','Selecting an item highlights it on the Calendar. Click the date under its title to jump there.',ch4,{scheduledDates:[date]});
    todo('Drag my Calendar chip to another day',null,ch4,{scheduledDates:[addDays(date,1)]});
    todo('Move my due date','This Task is due in three days: the flag and day under its title show it, and turn amber the day before. On the Calendar it sits at the top of its day, with the same flag on the right. Drag it to another day to change the date, set it under **Due** in Properties, or type \`!\` and a day in a Task’s title, such as \`!friday\`. Right-click a day for a new Task due that day.',ch4,{dueDate:addDays(date,3)});
-   todo('Water the plants','This Task repeats every week; the repeat icon under its title shows its next date. Completing it finishes only this week’s occurrence. A Task whose dates have all passed gets a red calendar icon, so overdue work stands out.',ch4,{recurrence:{frequency:'weekly',interval:1,startDate:date}});
+   todo('Water the plants','Repeating Tasks are in the **Recurring** group at the end of the Outline: click it to open it. This Task repeats every week; the repeat icon under its title shows its next date. Completing it finishes only this week’s occurrence. A Task whose dates have all passed gets a red calendar icon, so late work stands out.',ch4,{recurrence:{frequency:'weekly',interval:1,startDate:date}});
    const planned=todo('Open the Daily Planner to see when this is planned','Press '+key('Mod+Shift+D')+' or use the clock button at the top. Click an empty time slot to plan something new, or drag an item from the Outline onto the timeline. The clock icon on this row jumps to the session.',ch4);
    todo('Double-click an empty part of a day in the Calendar','A click selects the day; a double-click (or Enter) shows only that day’s items in the Outline. Press Esc to show everything again.',ch4);
    todo('Show the Notes you wrote today on the Calendar','Open Filters ('+key('Alt+Shift+F')+'), then More, and set **Notes in Calendar by** to Created. Unscheduled Notes appear greyed out on the day they were written; drag one onto a day to schedule it. Set it back to Off when you’re done.',ch4);
@@ -169,7 +169,7 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
    const month=date.slice(0,7),later=addDays(date,120).slice(0,7);
    const ch5=todo('5 · Think long-term','Projects show work that spans months; Milestones mark a week. Open Projects with '+key('Alt+4')+'.');
    const goal=todo('Finish the tour (a Project)','A Project is a Task with a start and end month, shown as a bar in Projects: choose **Plan as → Project** in the right panel. Items under it count towards it.',ch5,{target:{startMonth:month,endMonth:later}});
-   todo('Try every chapter (a Milestone)','A Milestone is a Task planned for a week (**Plan as → Milestone**). It is a small diamond on the Project’s bar. Mark it done: the diamond fills and the Project’s count goes up.',goal,{milestone:{targetWeek:isoWeekKey(date)}});
+   todo('Try every chapter (a Milestone)','A Milestone is a Task planned for a week (**Plan as → Milestone**). It is a small diamond on the Project’s bar. The Outline hides the Tasks of Projects at first: click the button with two circles at the top of the Outline ('+key('Alt+Shift+I')+') to see this one. Mark it done: the diamond fills and the Project’s count goes up.',goal,{milestone:{targetWeek:isoWeekKey(date)}});
    todo('Open Projects and find the bar for “Finish the tour”',null,ch5);
 
    // 6 · Find things
@@ -177,7 +177,8 @@ Angle brackets that look like code, web addresses or comparisons (such as \`a < 
    todo('Press / and search for “plants”','Search is forgiving about typos and lists title matches first. Try `#home` for the tag you added, or `status:Done` for finished Tasks. Esc clears it.',ch6);
    todo('Open Filters ('+key('Alt+Shift+F')+') and show only Notes','Chips beside the filter button show what’s active; Clear all ('+key('Alt+Shift+C')+') resets them.',ch6);
    todo('Group the Outline by type ('+key('Alt+Shift+G')+')','Group by shows items by date, type, tag or status. Choose None to go back.',ch6);
-   todo('Press '+key('Ctrl+Shift+Space')+' to open any item quickly','Quick Open works even when YTNH is in the background. You can turn it off in Settings.',ch6);
+   if(NEW_ITEM_KEYS.Note==='Mod+N')todo('Press '+key('Ctrl+Shift+Space')+' to open any item quickly','Quick Open works even when YTNH is in the background. You can turn it off in Settings.',ch6);
+   else todo('Press '+key('Mod+K')+' to open any item quickly','Type part of its title. Tab shows what you can do with it, and > lists commands.',ch6);
 
    // 7 · Your data and next steps
    note('7 · Your data and next steps',
@@ -205,8 +206,9 @@ You've reached the end of the tour. Open your own library with ☰ → Open Libr
 
  // A fresh tour library. On the desktop it is saved as a new .ytnh file; in a browser it opens unsaved.
  async function open(){
-   const model=createEmptyDatabase();const previous=db;
+   const model=createEmptyDatabase(),previous=db,unsaved=dirty;
    const r=build(model);
+   if(!unsaved&&dirty)markClean();   // building the Tour changed nothing in the open library
    if(window.notesDesktop?.sqlite?.newLibrary){await window.notesDesktop.sqlite.newLibrary(model,'YTNH Tour.ytnh');}
    else{if(previous&&dirty&&!await appConfirm('Open the Tour?','Unsaved changes in the current library will be lost.','Open the Tour'))return;installDatabase(model);}
    const start=db?.items.find(i=>!i.parentId&&i.title==='Start here'&&!i.archived);if(!start||db.items.length!==r.items.length)return;

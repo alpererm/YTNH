@@ -9,7 +9,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const result=await p.evaluate(({day,dest,frequency,interval,later})=>{
    installDatabase(createEmptyDatabase());const i=createItem(db,'Todo');i.recurrence={startDate:day,frequency,interval};i.occurrenceStates[day]='Waiting for';
    const n=createItem(db,'Todo');n.scheduledDates=[day,dest,later];const done=createItem(db,'Todo');done.scheduledDates=[day];done.status='On hold';
-   const before=snapshot(),items=unfinishedForDay(day);postponeUnfinished(day,items);validateDatabase(db);
+   const before=snapshot(),items=unfinishedForDay(day);postponeUnfinished(day,items,dest);validateDatabase(db);
    const after=snapshot(),dates=occurrenceDates(i,day,later),next=nextActiveOccurrence(i,day),explicit=n.scheduledDates,repeated=unfinishedForDay(day).length;
    setOccurrenceStatus(i,dest,'Done');const states={...i.occurrenceStates};
    undo();return {dates,next,explicit,count:items.length,repeated,states,restored:snapshot()===before,saved:JSON.parse(after).items[0].occurrencePostponements};

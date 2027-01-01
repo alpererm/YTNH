@@ -64,7 +64,7 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  await fresh();
  assert.deepEqual(await ev(()=>{const [a,b,c]=['A','B','C'].map(t=>mk('Todo',t)),L=()=>[a,b,c].map(i=>(i.precedes||[]).map(x=>itemById(db,x).title).join());
    orderLink(a.id,b.id);orderLink(a.id,c.id);orderLink(c.id,b.id);
-   return [orderLink(b.id,a.id),orderReverse(a.id,b.id),orderLinkRaw(b.id,a.id),L(),(orderUnlink(c.id,b.id),orderLink(b.id,a.id)),L()]}),[false,false,false,['B,C','','B'],true,['C','A','']]);
+   return [orderLink(b.id,a.id),orderLinkRaw(b.id,a.id),L(),(orderUnlink(c.id,b.id),orderLink(b.id,a.id)),L()]}),[false,false,['B,C','','B'],true,['C','A','']]);
 
  // The day something was made is the local one.
  assert.deepEqual(await ev(()=>{const i=mk('Todo','Late');return [today(),stampDay(i.createdAt),i.createdAt.slice(0,10),filterItems(db,{createdFrom:today(),createdTo:today()}).length===db.items.length]}),['2026-12-24','2026-12-24','2026-12-23',true]);

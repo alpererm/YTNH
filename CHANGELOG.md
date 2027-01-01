@@ -2,6 +2,51 @@
 
 User-visible changes to YTNH. Older entries keep their original wording; names such as "Local Notes & Todos", "database" and "master" refer to how the app was called at the time.
 
+## 11.23.0 — 2027-01-01
+
+- **Saving never stops quietly.** A save that fails is tried again every few seconds, and a bar above the app, with Retry and Export a Copy, stays until it works.
+- **Opening and closing a note never changes it.** Cells beyond a table's header row were lost; a table is now as wide as its longest row. Other bullets and numbers (`*`, `1. 1. 1.`) stay as you wrote them until you edit the note.
+- **The same library in two tabs (browser version):** the second tab says so at once, and a tab you come back to says when the library was changed elsewhere. The recovery window explains it too.
+- **Earlier versions go back a month (browser version):** the last 40, and before those one a day for 31 days.
+- **The library file stops growing with every save (browser version).** Autosaves between two saves to the file count as one, and repeated history records are left out. The Windows and Mac app reads these files as before.
+- **One pane at a time on a phone held upright,** with Outline, Calendar, Note and Details at the bottom. A tap on a row opens the item.
+- **Much faster with thousands of rows:** the Outline is redrawn in a fraction of the time, most of all on a Mac.
+- **Dates in Dutch:** 5 januari, morgen, overmorgen, volgende vrijdag, over 3 dagen. Also dates with dashes (31-12-2026), and dates from 2000 on.
+- **Replace image works again.**
+- **Keyboard and screen readers:** the Outline's headings are part of its tree, and items in the Calendar no longer hold a button inside a button.
+- **The folder windows for attached files** say what is really copied: the file's name, without its path.
+- **A calmer Outline:** Tasks written in a note stay in the note, and the Outline hides them until you press the button with two circles at its top (⌥⇧I / Alt+Shift+I). The same button hides the Tasks of Projects; it replaces “Tasks hidden” beside Projects. A Task outside a Project that has text or items of its own stays visible, and notes keep their counts.
+- **New filter: Planned or Unplanned Tasks.** Unplanned lists the open Tasks without a date, ready to drag to the Calendar, which stays complete. Filters that look for Tasks also show the ones the button hides.
+- **Lines into Tasks:** ⌘⌥↩ / Ctrl+Alt+Enter turns the line you are in, or every selected line, into a Task that stays in the note. Also in the / menu: Turn this line into a Task. Lines with a link or a picture stay as they are.
+- **Pasted bullets become real lists:** lines that start with •, ◦, ▪ and so on, and two or more lines with –.
+- **⌘F / Ctrl+F searches what you look at:** the Outline, also beside an open note, the note, or Project tasks.
+- **Move all late Tasks to today:** right-click the Late group in the Outline or in Project tasks, or use Quick Open. YTNH asks first, and one Undo takes it back.
+- **The right panel and Quick Open follow the Interface size** too.
+- **Drop or paste any file on a note.** Pictures are shown, other files are attached; one that can't be added no longer keeps the others out. A picture pasted in a table or code block goes below it, and BMP pictures work.
+- **Text copied from Word with a picture** is pasted in the Mac and Windows app too, and says that the picture didn't come along.
+- **Outlook import:** a meeting that can't be read is skipped and named instead of stopping the import, and a meeting that repeats without an end comes in for the past year and the year ahead.
+- **The Board, Project tasks and the Calendar's numbers follow the Interface size** in Settings.
+- **Smaller fixes:** Take the Tour no longer asks to discard changes when no library is open, a file dropped beside the note no longer replaces YTNH in a browser, letting an arrow go on its own card makes no new card, and dropping an Outline row in a large library is quicker.
+- **Edits are safer.** Undo after a paste, a split line or a deleted Task takes back exactly that step. Half an emoji in a text no longer stops saving, and a save the browser refused is tried again instead of being taken as saved.
+- **Fixed: a library that could no longer be saved** after restoring a branch in which something had been archived or deleted earlier. What comes back with the branch is no longer removed for good after 30 days either.
+- **Keep Both keeps everything.** When the library changed on two computers, YTNH first saves a copy of the other file, then merges it, and says what came along.
+- **The browser version opens what it has** when a library file was moved or deleted, and helps you find it. Opening a file you have unsaved edits for asks which version to continue with; your edits stay available under Restore Earlier Version. Earlier versions come back with their pictures, files and cold archives, or aren't restored at all.
+- **Plainer messages** instead of technical ones, for example when a library was saved by a newer YTNH, a file isn't complete, or the disk is full. A link to a program asks before opening it.
+- **Move unfinished** works on the day you click, skips hidden weekends, never goes to a passed day, and names both days. One item's menu has Move to today, tomorrow, next Monday and Move to… too. A late Task whose Scheduled dates have passed leaves Late as a whole.
+- **On hold is never late,** and it's “Late” everywhere (it was “Overdue” in places). Archiving finished Tasks keeps a Project's progress.
+- **Dates typed in braces count** without picking from the list: `{send offer !friday}`. `{` around selected words makes them a Task, and `{1, 2}` stays text.
+- **Deleting a line with a Task in it** keeps the Task in the Outline, says so, and offers to delete it too.
+- **On a Mac, Option types characters in text fields** (⌥2 for €, for example). Everywhere else ⌥1–6 and ⌥⇧ with a letter are shortcuts as before. Jump to Date is ⌃⌘J on a Mac.
+- **Shift+Enter inside a bullet, checklist, quote or heading** is still there after reopening the note.
+- **Pasting:** lists from Word, text from Google Docs, ticked lists and bullets with two paragraphs arrive as they were.
+- **A search result opens at the place found** and marks it for a moment. Find in a note treats accents and Turkish letters as Quick Open does.
+- **`==` and `~~` with spaces beside them stay text,** and a letter typed with two keys (´ then e) is its own Undo step.
+- **Keyboard:** Tab goes through the items of the Calendar and the bars in Projects. Shift+F10 opens the item menu in the Outline on a Mac.
+- **Typing stays fast in a large library** on Windows and in Chrome and Edge, also after you opened the Board.
+- **Narrow windows:** the right panel no longer covers the editor's buttons, and the Board's View and Display buttons keep their names.
+- **Help and the Tour** match the app again, and Help lists all its pages.
+- **Screen readers** are told about messages, and the Calendar's days have names. Week numbers and counts are darker.
+
 ## 11.22.0 — 2026-12-31
 
 - **Fixed in the browser version: a library that could no longer be saved.** After Remove from this location on the first place of an item shown in several places, every save, Save As and backup failed (“Missing item”, “Unknown linked placement”), and Save As left an empty file. Such libraries now save again. The desktop app was not affected.

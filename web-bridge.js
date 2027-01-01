@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   if (window.__TAURI__) return;
-  const DB_NAME = 'ytnh-web', DB_VERSION = 2, KEEP_BACKUPS = 40, BACKUP_EVERY = 10 * 60 * 1000, PUBLISH_AFTER = 60 * 1000;
+  const DB_NAME = 'ytnh-web', DB_VERSION = 2, KEEP_BACKUPS = 40, KEEP_DAYS = 31, BACKUP_EVERY = 10 * 60 * 1000, PUBLISH_AFTER = 60 * 1000;
   const BROWSER_DETAIL = 'Kept in this browser on this computer. Clearing the browser’s site data deletes it, so use Export as JSON… or Save As… for copies you keep elsewhere.';
   const FILE_DETAIL = 'Changes autosave in this browser. Save updates the library file, and so does leaving the page or a quiet minute once you’ve allowed it. Cloud sync is handled by your storage provider.';
   const LABEL = { browser: 'Saved in this browser', saved: 'Saved', pending: 'Saved in this browser — library file pending', conflict: 'Library file changed elsewhere — press Save', unreachable: 'Saved in this browser — library file unavailable' };
@@ -68,12 +68,27 @@
     if (!device) { device = 'browser-' + newId(); await write(['meta'], s => s('meta').put(device, 'device')); }
     return device;
   }
+  // An earlier version keeps the list of its cold archives; the files it needs stay stored as long as it exists.
+  const fileRefs = text => [...String(text).matchAll(/(?:assets|attachments)\/([0-9a-f]{64})\./g)].map(m => m[1]);
+  async function neededByBackups(id) {
+    const out = new Set();
+    for (const b of await backups(id)) { for (const h of fileRefs(b.text)) out.add(h); for (const [h] of Object.values(b.inventory || {})) out.add(h); }
+    return out;
+  }
   async function keepBackup(id, text, now = Date.now(), force = false) {
     const latest = (await backups(id))[0];
     if (!force && latest && now - latest.savedAt < BACKUP_EVERY) return;
-    await write(['backups'], s => s('backups').put({ library: id, savedAt: now, text }));
-    const list = await backups(id);
-    if (list.length > KEEP_BACKUPS) await write(['backups'], s => { for (const b of list.slice(KEEP_BACKUPS)) s('backups').delete([b.library, b.savedAt]); });
+    const inventory = sessions.get(id)?.inventory;
+    await write(['backups'], s => s('backups').put({ library: id, savedAt: now, text, ...(inventory && Object.keys(inventory).length ? { inventory: { ...inventory } } : {}) }));
+    const old = spareBackups(await backups(id), now);
+    if (old.length) await write(['backups'], s => { for (const b of old) s('backups').delete([b.library, b.savedAt]); });
+  }
+  // The newest 40 stay, and before those the last one of each day, for a month. `list` is newest first.
+  function spareBackups(list, now) {
+    const day = ms => { const d = new Date(ms); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+    const from = now - KEEP_DAYS * 86400000, days = new Set(list.slice(0, KEEP_BACKUPS).map(b => day(b.savedAt))), out = [];
+    for (const b of list.slice(KEEP_BACKUPS)) { const d = day(b.savedAt); if (b.savedAt < from || days.has(d)) out.push(b); else days.add(d); }
+    return out;
   }
 
   // ---- .ytnh support (ytnh-core.js on sql.js) --------------------------------------------------------------
@@ -189,46 +204,55 @@
     async getFile() {
       const C = await core(), record = await get('libraries', this.id);
       if (!record) throw new Error('“' + this.name + '” is no longer listed in this browser.');
-      let bytes;
+      const working = await get('working', this.id);
+      let bytes = null, missing = false;
       try { bytes = await readFile(record.handle); }
-      catch (error) { throw new Error('The library file “' + record.name + '” can’t be read: ' + (error.message || error.name) + ' If it was moved or renamed, open it again with Open File….'); }
-      const seen = await fingerprint(bytes), working = await get('working', this.id);
+      catch (error) {
+        // Renamed, moved or removed: the copy kept in this browser still opens. Save then asks where the file is now.
+        if (error.name !== 'NotFoundError' || !working) throw new Error('The library file “' + record.name + '” can’t be read: ' + (error.message || error.name));
+        missing = true;
+      }
+      const seen = bytes && await fingerprint(bytes);
       closeSession(this.id);
       let session, conflict = false;
-      if (working && record.unpublished) {
+      if (working && (record.unpublished || missing)) {
         // Edits made here that aren't in the file yet: keep working on them.
         const repo = C.Repository.open(working.sqlite), objects = new Map();
         for (const o of await getAll('objects', textRange(this.id))) objects.set(o.hash, o.data);
         session = { repo, objects, inventory: repo.inventory(), head: repo.identity().head };
-        conflict = !sameFingerprint(seen, record.base);
+        conflict = !missing && !sameFingerprint(seen, record.base);
       } else {
         const pkg = await C.openPackage(bytes);
         session = { repo: pkg.repo, objects: pkg.objects, inventory: pkg.repo.inventory(), head: pkg.repo.identity().head };
-        const sqlite = pkg.repo.export();
+        const sqlite = pkg.repo.export(), needed = await neededByBackups(this.id);
+        const stored = await done((await idb()).transaction('objects').objectStore('objects').getAllKeys(textRange(this.id)));
         await write(['libraries', 'working', 'objects'], s => {
           s('working').put({ sqlite, head: session.head }, this.id);
-          s('objects').delete(textRange(this.id));
+          for (const key of stored) if (!needed.has(key[1]) && !pkg.objects.has(key[1])) s('objects').delete(key);
           for (const [hash, data] of pkg.objects) s('objects').put({ library: this.id, hash, data });
           s('libraries').put({ ...record, base: seen, baseRevision: session.head, libraryId: pkg.manifest.state.library, unpublished: false, opened: Date.now() });
         });
       }
-      sessions.set(this.id, session);
-      this.name = record.name; this.conflict = conflict;
-      this.syncLabel = conflict ? LABEL.conflict : record.unpublished ? LABEL.pending : LABEL.saved;
+      session.stored = session.head; sessions.set(this.id, session);
+      this.name = record.name; this.conflict = conflict; this.missing = missing;
+      this.syncLabel = missing ? LABEL.unreachable : conflict ? LABEL.conflict : record.unpublished ? LABEL.pending : LABEL.saved;
+      if (missing) setTimeout(() => toast('“' + record.name + '” isn’t where it was. This is the copy kept in this browser' + (record.unpublished ? ', with your latest edits' : '') + '. Press Save to find the file.', 9000), 600);
       if (record.unpublished) update(this.id, { opened: Date.now() }).catch(() => {});
       return new File([JSON.stringify(session.repo.load())], record.name, { type: 'application/json' });
     }
     async saveModel(model) {
       const session = sessions.get(this.id);
       if (!session) throw new Error('Open this library again before saving.');
-      const working = await get('working', this.id);
-      if (working && working.head !== session.head) throw new Error('This library changed while open in another tab or window. Export your unsaved copy, then reload.');
-      const previous = session.head;
+      const working = await get('working', this.id), record0 = await get('libraries', this.id);
+      if (!record0) throw new Error(GONE);
+      if (working && working.head !== session.stored) throw new Error('This library changed while open in another tab or window. Export your unsaved copy, then reload.');
+      // `stored` is what the browser really holds: a write that failed (full storage) is tried again next time.
       session.head = await session.repo.save(model, session.head, await deviceId(), await filesFor(session, model));
-      if (session.head === previous) return { mode: 'direct', name: this.name };
-      const sqlite = session.repo.export(), now = Date.now(), record = await get('libraries', this.id);
+      if (session.head === session.stored) return { mode: 'direct', name: this.name };
+      const sqlite = session.repo.export(), now = Date.now(), record = await get('libraries', this.id) || record0;
       const unpublished = session.head !== record.baseRevision;
       await write(['working', 'libraries'], s => { s('working').put({ sqlite, head: session.head }, this.id); s('libraries').put({ ...record, unpublished, updated: now }); });
+      session.stored = session.head;
       keepBackup(this.id, JSON.stringify(model), now).catch(console.warn);
       if (unpublished && !this.conflict) { setSync(this, LABEL.pending); schedulePublish(); }
       return { mode: 'direct', name: this.name };
@@ -280,7 +304,7 @@
     const run = (async () => {
       const C = await core(), record = await get('libraries', handle.id), session = sessions.get(handle.id);
       if (!record || !session) return false;
-      if (!record.unpublished) { handle.conflict = false; setSync(handle, LABEL.saved); return true; }
+      if (!record.unpublished && !handle.missing) { handle.conflict = false; setSync(handle, LABEL.saved); return true; }
       let permission = await record.handle.queryPermission({ mode: 'readwrite' });
       if (permission !== 'granted') {
         if (!interactive) return false;
@@ -288,10 +312,12 @@
         if (permission !== 'granted') throw new Error('YTNH needs your permission to save to “' + record.name + '”. Your changes are kept in this browser.');
       }
       let current;
-      try { current = await readFile(record.handle); } catch (error) { setSync(handle, LABEL.unreachable); throw new Error('The library file “' + record.name + '” can’t be read: ' + (error.message || error.name) + ' Your changes are kept in this browser; use Save As… to save them to a new file.'); }
+      try { current = await readFile(record.handle); } catch (error) { handle.missing = true; setSync(handle, LABEL.unreachable); throw Object.assign(new Error('The library file “' + record.name + '” isn’t where it was. Your work is kept in this browser. If the file was renamed or moved, choose Find File…; otherwise save to a new file with Save As….'), { missing: true }); }
+      handle.missing = false;
       // An empty file holds nobody's work (an earlier save stopped, or a sync service left it): write it again.
       if (current.length && !sameFingerprint(await fingerprint(current), record.base)) { handle.conflict = true; setSync(handle, LABEL.conflict); throw new ChangedElsewhere('The library file changed outside YTNH after it was opened here.'); }
       await settleMissingFiles(handle);
+      session.repo.mergeHistory(record.baseRevision);
       const head = session.head, pkg = await C.writePackage(session.repo, session.objects);
       await writeOut(record.handle, pkg.bytes);
       const fresh = await get('libraries', handle.id);
@@ -316,16 +342,29 @@
         if (error.name === 'AbortError') return false;
         const changed = error instanceof ChangedElsewhere;
         const reply = changed
-          ? await ask('Library changed on another computer', 'The library file was saved somewhere else (another computer, the desktop app or another browser window) after you opened it here. Keep Both copies the items changed there into a “Conflicting changes” branch, then saves everything to the library file. Save As… keeps the two files apart.', [['cancel', closing ? 'Cancel' : 'Not Now'], ['saveas', 'Save As…'], ['keepboth', 'Keep Both', true]])
-          : await ask('Library file was not saved', error.message, [['cancel', 'Cancel'], ['saveas', 'Save As…'], ['retry', 'Retry', true]]);
+          ? await ask('Library changed on another computer', 'The library file was saved somewhere else (another computer, the desktop app or another browser window) after you opened it here. Keep Both first downloads a copy of that file, then copies the items changed there into a “Conflicting changes” branch, adds its meetings, time blocks, Areas and fields, and saves everything to the library file. Save As… keeps the two files apart.', [['cancel', closing ? 'Cancel' : 'Not Now'], ['saveas', 'Save As…'], ['keepboth', 'Keep Both', true]])
+          : await ask('Library file was not saved', error.message, [['cancel', 'Cancel'], ['saveas', 'Save As…'], ...(error.missing ? [['find', 'Find File…', true]] : [['retry', 'Retry', true]])]);
+        if (reply.choice === 'find') { try { await findLibraryFile(handle); } catch (failure) { if (failure.name !== 'AbortError') toast(failure.message, 7000); } }
         if (reply.choice === 'cancel') return false;
         if (reply.choice === 'saveas') return saveAs().then(() => true);
         if (reply.choice === 'keepboth') { try { await keepBoth(handle); } catch (failure) { if (failure.name === 'AbortError') return false; toast(failure.message); return false; } }
       }
     }
   }
+  const GONE = 'This library was opened again or removed in another tab. Save a copy with Save As… or Export as JSON…, then reload.';
+  // The library's file under its new name or place.
+  async function findLibraryFile(handle) {
+    const [picked] = await window.showOpenFilePicker({ types: YTNH_TYPES, id: 'ytnh-library' }), record = await get('libraries', handle.id);
+    if (!record) throw new Error(GONE);
+    const pkg = await (await core()).openPackage(await readFile(picked));
+    try { if (record.libraryId && pkg.manifest.state.library !== record.libraryId) throw new Error('“' + picked.name + '” is a different library. Choose the file this library was saved to.'); } finally { pkg.repo.close(); }
+    for (const l of await libraries()) if (l.kind === 'file' && l.id !== handle.id && await l.handle.isSameEntry(picked).catch(() => false)) throw new Error('“' + picked.name + '” is already in your list. Open it from Open Library.');
+    await update(handle.id, { handle: picked, name: picked.name });
+    handle.name = picked.name; handle.missing = false; if (storage.handle === handle) storage.name = picked.name; paintSaveState();
+  }
   async function keepBoth(handle) {
     const C = await core(), record = await get('libraries', handle.id), session = sessions.get(handle.id);
+    if (!record || !session) throw new Error(GONE);
     const bytes = await readFile(record.handle), pkg = await C.openPackage(bytes);
     try {
       if (record.libraryId && pkg.manifest.state.library !== record.libraryId) throw new Error('The library file now holds a different library. Use Save As… to keep your work in a new file.');
@@ -334,24 +373,65 @@
       for (const [hash, data] of pkg.objects) if (!session.objects.has(hash)) { session.objects.set(hash, data); added.push([hash, data]); }
       if (added.length) await write(['objects'], s => { for (const [hash, data] of added) s('objects').put({ library: handle.id, hash, data }); });
       if (storage.handle !== handle) throw cancel();
-      const copied = mergeConflictingCopy(db, pkg.repo.load(), changed, pkg.fingerprint.sha256);
-      if (copied) render();
+      const kept = download(safeName(handle.name) + ' (' + conflictCopyLabel() + ').ytnh', bytes, 'application/octet-stream');
+      const merged = mergeOtherComputer(db, pkg.repo.load(), changed, pkg.fingerprint.sha256);
+      if (merged.any) render();
       await flush();
       await update(handle.id, { base: pkg.fingerprint, unpublished: true });
       handle.conflict = false;
-      toast(copied ? `Copied ${copied} item${copied === 1 ? '' : 's'} changed elsewhere into “Conflicting changes from another computer”.` : 'The changes made elsewhere are already here.');
+      toast(mergedText(merged) + ' The other file is in your downloads as “' + kept + '”.', 9000);
     } finally { pkg.repo.close(); }
   }
+  async function recordFor(fileHandle) {
+    for (const l of await libraries()) if (l.kind === 'file' && await l.handle.isSameEntry(fileHandle).catch(() => false)) return l;
+    return null;
+  }
+  // A file this browser already knows: its edits and earlier versions stay. Returns the library to open, or null
+  // when the file now holds another library (edits of the old one are then kept as a library in this browser).
+  async function reopenKnown(known, fileHandle, pkg) {
+    if (known.libraryId && known.libraryId !== pkg.manifest.state.library) {
+      if (known.unpublished) {
+        const working = await get('working', known.id), C = await core();
+        if (working) {
+          const repo = C.Repository.open(working.sqlite);
+          try {
+            const objects = new Map((await getAll('objects', textRange(known.id))).map(o => [o.hash, o.data])), archives = new Map();
+            for (const [id, [hash]] of Object.entries(repo.inventory())) if (objects.has(hash)) archives.set(id, new TextDecoder().decode(objects.get(hash)));
+            const kept = await createBrowserLibrary(repo.load(), safeName(known.name) + ' (unsaved edits)', archives, objects);
+            await ask('This file now holds another library', 'Edits of the library it held before were never saved to it. They are kept in this browser as “' + kept.name + '”; open them from Open Library.', [['ok', 'OK', true]]);
+          } finally { repo.close(); }
+        }
+      }
+      return null;
+    }
+    await update(known.id, { handle: fileHandle, name: fileHandle.name });
+    if (known.unpublished) {
+      const reply = await ask('This browser has unsaved edits for “' + fileHandle.name + '”', 'They were made here and aren’t in the file yet. Continue with them, or open the file as it is. Your edits are then kept as an earlier version (Restore Earlier Version…).', [['cancel', 'Cancel'], ['file', 'Open the File’s Version'], ['mine', 'Continue With My Edits', true]]);
+      if (reply.choice === 'cancel') throw cancel();
+      if (reply.choice === 'file') {
+        const working = await get('working', known.id);
+        if (working) {
+          const repo = (await core()).Repository.open(working.sqlite);
+          try { const inventory = repo.inventory(); await write(['backups'], s => s('backups').put({ library: known.id, savedAt: Date.now(), text: JSON.stringify(repo.load()), inventory })); } finally { repo.close(); }
+        }
+        await update(known.id, { unpublished: false });
+      }
+    }
+    return new FileLibrary(await get('libraries', known.id));
+  }
   async function rememberFile(handle, session, fp, extra = {}) {
-    const existing = (await libraries()).filter(l => l.kind === 'file');
-    for (const l of existing) if (await l.handle.isSameEntry(handle).catch(() => false)) await forgetRecord(l.id);
+    const old = await recordFor(handle), earlier = old ? await backups(old.id) : [];
+    const keep = old ? await getAll('objects', textRange(old.id)) : [], needed = old ? await neededByBackups(old.id) : new Set();
+    if (old) await forgetRecord(old.id);
     const now = Date.now(), record = { id: newId(), kind: 'file', name: handle.name, handle, created: now, updated: now, opened: now, base: fp, baseRevision: session.head, libraryId: session.repo.identity().id, unpublished: false, ...extra };
     const sqlite = session.repo.export();
     await write(['libraries', 'working', 'objects'], s => {
       s('libraries').put(record); s('working').put({ sqlite, head: session.head }, record.id);
+      for (const o of keep) if (needed.has(o.hash)) s('objects').put({ ...o, library: record.id });
       for (const [hash, data] of session.objects) s('objects').put({ library: record.id, hash, data });
     });
-    sessions.set(record.id, session);
+    if (earlier.length) await write(['backups'], s => { for (const b of earlier) s('backups').put({ ...b, library: record.id }); }); // Save As over the same file
+    session.stored = session.head; sessions.set(record.id, session);
     askToPersist();
     return new FileLibrary(record);
   }
@@ -467,7 +547,13 @@
   async function importJson() {
     const file = await pickFile('.json,application/json'), model = await readModelFile(file);
     const suggested = file.name.replace(/\.json$/i, '') === 'library' ? 'Imported library' : file.name;
-    const reply = await ask('Import library', 'Copy “' + file.name + '” into this browser as a new library. The file itself is not changed.', [['cancel', 'Cancel'], ['import', 'Import', true]], { field: 'Name', value: await uniqueName(suggested) });
+    // A JSON export has no cold archives: items that are only in those can't come along.
+    const cold = model.archiveIndex?.length || 0;
+    if (cold) {
+      model.archiveIndex = []; const ids = new Set(model.items.map(i => i.id)), p = model.planner;
+      if (p) { for (const k of ['sessions', 'rules']) for (const [id, r] of Object.entries(p[k] || {})) if (!ids.has(r.item)) delete p[k][id]; for (const m of Object.values(p.meetings || {})) if (m.parent && !ids.has(m.parent)) m.parent = null; }
+    }
+    const reply = await ask('Import library', 'Copy “' + file.name + '” into this browser as a new library. The file itself is not changed.' + (cold ? ' ' + cold + ' cold-archived item' + (cold === 1 ? ' is' : 's are') + ' not in it and will be missing from the copy.' : ''), [['cancel', 'Cancel'], ['import', 'Import', true]], { field: 'Name', value: await uniqueName(suggested) });
     if (reply.choice !== 'import') throw cancel();
     return createBrowserLibrary(model, reply.value || suggested);
   }
@@ -475,7 +561,12 @@
   async function openLibraryFile() {
     const [fileHandle] = await window.showOpenFilePicker({ types: YTNH_TYPES, excludeAcceptAllOption: false, id: 'ytnh-library' });
     try { await fileHandle.requestPermission({ mode: 'readwrite' }); } catch {}
-    const C = await core(), bytes = await readFile(fileHandle), pkg = await C.openPackage(bytes);
+    const C = await core(), bytes = await readFile(fileHandle), pkg = await C.openPackage(bytes), known = await recordFor(fileHandle);
+    if (known) {
+      let again; try { again = await reopenKnown(known, fileHandle, pkg); } catch (error) { pkg.repo.close(); throw error; }
+      if (again) { pkg.repo.close(); return again; }
+      await forgetRecord(known.id);
+    }
     const session = { repo: pkg.repo, objects: pkg.objects, inventory: pkg.repo.inventory(), head: pkg.repo.identity().head };
     return rememberFile(fileHandle, session, pkg.fingerprint, { libraryId: pkg.manifest.state.library });
   }
@@ -554,14 +645,30 @@
     try { await flush(); } catch { flushPendingInputs(); } // the way out when saving fails, so it must not need a save
     return download(safeName(handle.name) + ' ' + today() + '.json', JSON.stringify(model, null, 2));
   }
+  // JSON holds the text of everything, but no files. Says which, and offers the complete copy.
+  async function afterJsonExport() {
+    const n = o => Object.keys(o || {}).length, count = (k, one, many) => k ? k + ' ' + (k === 1 ? one : many) : '';
+    const left = [count(n(db.imageAssets), 'picture', 'pictures'), count(n(db.fileAssets), 'attached file', 'attached files'), count(new Set((db.archiveIndex || []).map(e => e.archiveId || e.archiveFile)).size, 'cold archive', 'cold archives')].filter(Boolean);
+    if (!left.length) { toast('JSON export saved to your downloads'); return; }
+    const reply = await ask('JSON export saved', 'It holds the text of all items, but not ' + left.join(', ').replace(/, ([^,]*)$/, ' and $1') + '. For a complete copy that opens in YTNH, download a library file too.', [['ok', 'Done'], ['full', 'Download Complete Copy', true]]);
+    if (reply.choice === 'full') { await settleMissingFiles(storage.handle); await downloadPackage(safeName(storage.handle.name) + ' complete', db, await archiveTextsOf(storage.handle), await objectsOf(storage.handle)); toast('The complete copy is in your downloads'); }
+  }
   async function restoreEarlier() {
     const handle = storage.handle; if (!handle?.web) return;
     await flush();
     const list = await backups(handle.id);
     if (!list.length) { toast('No earlier versions are kept yet.'); return; }
-    const reply = await ask('Restore Earlier Version', 'Go back to an earlier state of “' + handle.name + '”. This browser keeps one every ten minutes while you work, up to ' + KEEP_BACKUPS + '. Your current state is kept first, so you can return to it.', [['cancel', 'Cancel'], ['restore', 'Restore', true]], { choices: list.map(b => [String(b.savedAt), dateLabel(b.savedAt)]) });
+    const reply = await ask('Restore Earlier Version', 'Go back to an earlier state of “' + handle.name + '”. This browser keeps the last ' + KEEP_BACKUPS + ', one every ten minutes while you work, and one a day for the month before. Your current state is kept first, so you can return to it.', [['cancel', 'Cancel'], ['restore', 'Restore', true]], { choices: list.map(b => [String(b.savedAt), dateLabel(b.savedAt)]) });
     if (reply.choice !== 'restore') return;
     const chosen = list.find(b => String(b.savedAt) === reply.value); if (!chosen) return;
+    if (handle.file) {
+      // Its cold archives and files come back with it. Refuse while nothing has changed if an archive is gone.
+      const session = sessions.get(handle.id), C = await core(), model = JSON.parse(chosen.text), names = [...C.archiveNames(model).keys()];
+      const stored = new Map((await getAll('objects', textRange(handle.id))).map(o => [o.hash, o.data])), known = { ...(chosen.inventory || {}), ...session.inventory };
+      if (names.some(id => !known[id] || !(session.objects.has(known[id][0]) || stored.has(known[id][0])))) throw new Error('This version can’t be restored: a cold archive it needs is no longer kept here. Nothing was changed.');
+      for (const id of names) session.inventory[id] = known[id];
+      for (const hash of [...fileRefs(chosen.text), ...names.map(id => known[id][0])]) if (!session.objects.has(hash) && stored.has(hash)) session.objects.set(hash, stored.get(hash));
+    }
     await keepBackup(handle.id, JSON.stringify(db), Date.now(), true);
     if (handle.file) {
       // A file library keeps its history: the earlier state becomes a new revision.
@@ -636,7 +743,7 @@
     addMenu('Save As…', saveAs, 'saveAsFile', 'afterSave');
     addMenu('Attachment Folder…', async () => { AttachmentFolder.show().catch(report); }, 'attachmentFolder');
     addMenu('Import JSON…', async () => { if (!await beforeSwitch()) return; const handle = await importJson(); await activate(handle, 'Imported ' + handle.name); }, 'importJson');
-    addMenu('Export as JSON…', async () => { await exportJson(); toast('JSON export saved to your downloads'); }, 'exportJson');
+    addMenu('Export as JSON…', async () => { await exportJson(); await afterJsonExport(); }, 'exportJson');
     const restore = addMenu('Restore Earlier Version…', restoreEarlier, 'restoreBackup');
     const archive = addMenu('Restore Cold Archive…', restoreColdArchive, 'restoreColdArchive');
     const rename = addMenu('Rename Library…', renameLibrary, 'renameLibrary');
@@ -683,7 +790,7 @@
   // ---- Opening pictures and attached files -------------------------------------------------------------------
   // A browser can't start Word or Excel. What it can show (PDF, pictures, text, audio, video) opens in a new tab.
   // Anything else goes to one folder you choose once (Edge, Chrome): one copy per file, rewritten only when the
-  // library's file is different, and its path copied so Win+R opens it. A copy you edited there can be taken back
+  // library's file is different, and its name copied. A copy you edited there can be taken back
   // into the library. Browsers without folder access download it.
   const VIEWABLE = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', txt: 'text/plain;charset=utf-8', md: 'text/plain;charset=utf-8', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm' };
   const canPickFolder = typeof window.showDirectoryPicker === 'function';
@@ -703,10 +810,10 @@
     let folder = await get('meta', 'fileFolder');
     if (folder && await folder.handle.queryPermission({ mode: 'readwrite' }) !== 'granted' && await folder.handle.requestPermission({ mode: 'readwrite' }) !== 'granted') folder = null;
     if (folder) return folder;
-    const first = await ask('Where should attached files open?', 'The browser can’t open Word, Excel and other files in their app directly. Choose a folder, such as Documents\\YTNH files, and YTNH keeps one copy of each attached file you open there. You open it from there; YTNH copies its path for Win+R.', [['cancel', 'Cancel'], ['choose', 'Choose Folder…', true]]);
+    const first = await ask('Where should attached files open?', 'The browser can’t open Word, Excel and other files in their app directly. Choose a folder, such as Documents\\YTNH files, and YTNH keeps one copy of each attached file you open there. You open it from there; YTNH copies its name, so you can find it quickly.', [['cancel', 'Cancel'], ['choose', 'Choose Folder…', true]]);
     if (first.choice !== 'choose') throw cancel();
     const handle = await window.showDirectoryPicker({ id: 'ytnh-files', mode: 'readwrite', startIn: 'documents' });
-    const reply = await ask('The folder’s path', 'To copy the full path of a file for Win+R, YTNH needs the path of “' + handle.name + '”: click File Explorer’s address bar in that folder, copy it and paste it here. You can leave it empty; YTNH then tells you the file’s name.', [['skip', 'Skip'], ['save', 'Save', true]], { field: 'Folder path' });
+    const reply = await ask('The folder’s path', 'The browser doesn’t tell YTNH where “' + handle.name + '” is. Paste the folder’s full path here if you want YTNH to show it when you open a file; the file’s name, without the path, is then copied. You can leave it empty.', [['skip', 'Skip'], ['save', 'Save', true]], { field: 'Folder path' });
     folder = { handle, path: reply.choice === 'save' ? reply.value.replace(/[\\/]+$/, '') : '' };
     await write(['meta'], s => s('meta').put(folder, 'fileFolder'));
     return folder;
@@ -759,24 +866,10 @@
   async function replaceAttachment(handle, oldHash, data) {
     const C = await core(), hash = await C.digest(data);
     if (hash === oldHash) return hash;
-    const assets = db.fileAssets || {}, old = assets[oldHash];
-    if (!old) throw new Error('This attached file is no longer in the library.');
+    if (!db.fileAssets?.[oldHash]) throw new Error('This attached file is no longer in the library.');
     await write(['objects'], s => s('objects').put({ library: handle.id, hash, data }));
     if (handle.file) sessions.get(handle.id)?.objects.set(hash, data);
-    flushPendingInputs();
-    checkpoint();
-    db.fileAssets = { ...assets, [hash]: { ...old, bytes: data.length } };
-    const pattern = new RegExp('attachments/' + oldHash + '\\.', 'g'), next = 'attachments/' + hash + '.';
-    const changed = [];
-    for (const item of db.items) {
-      if (!String(item.content || '').includes('attachments/' + oldHash)) continue;
-      const info = item.fileInfo?.['attachment:' + oldHash];
-      if (info) item.fileInfo['attachment:' + hash] = { ...info };
-      if (editItemFileText(item, content => content.replace(pattern, next))) { touch(db, item); changed.push(item); }
-    }
-    for (const m of Object.values(db.planner?.meetings || {})) if (typeof m.content === 'string') m.content = m.content.replace(pattern, next);
-    markDirty();
-    for (const item of changed) finishFileChange(item);
+    swapAttachment(oldHash, { hash, bytes: data.length });
     await requestDatabaseSave({ manual: true });
     return hash;
   }
@@ -819,7 +912,7 @@
     async choose(key) {
       let handle; try { handle = await window.showDirectoryPicker({ id: 'ytnh-attachments', mode: 'readwrite', startIn: 'documents' }); } catch (error) { if (error.name === 'AbortError') return null; throw error; }
       const old = await get('meta', folderKey(key)), again = old && await old.handle.isSameEntry(handle).catch(() => false);
-      const reply = await ask('The folder’s path', 'The browser doesn’t tell YTNH where “' + handle.name + '” is. Paste its full path here, and YTNH can show it to you and copy a file’s name for opening it in its app. You can leave it empty.', [['skip', 'Skip'], ['save', 'Save', true]], { field: 'Path', value: again ? old.path : '' });
+      const reply = await ask('The folder’s path', 'The browser doesn’t tell YTNH where “' + handle.name + '” is. Paste its full path here, and YTNH shows it when you open a file, and copies the file’s name, without the path. You can leave it empty.', [['skip', 'Skip'], ['save', 'Save', true]], { field: 'Path', value: again ? old.path : '' });
       const folder = { handle, path: reply.choice === 'save' ? reply.value.replace(/[\\/]+$/, '') : again ? old.path : '' };
       await write(['meta'], s => s('meta').put(folder, folderKey(key)));
       return folderInfo(folder);
@@ -873,6 +966,38 @@
     archiveTexts: async handle => [...(await archiveTextsOf(handle)).values()]
   };
 
+  // ---- The same library in two tabs --------------------------------------------------------------------------
+  // Each tab holds a lock on its library. A tab that doesn't get it says so at once, before anything is typed; when
+  // you come back to a tab, it looks whether the library was changed in the meantime.
+  let openLock = null;
+  function watchTabs(handle) {
+    const id = handle?.web ? handle.id : null;
+    if (!navigator.locks || (openLock?.id ?? null) === id) return;
+    openLock?.drop(); openLock = null; if (!id) return;
+    const stop = new AbortController(), name = 'ytnh-library-' + id, entry = { id, drop() { entry.release?.(); stop.abort(); } };
+    openLock = entry;
+    const hold = () => openLock === entry ? new Promise(release => { entry.release = release; }) : null;
+    const tell = value => { if (openLock !== entry || storage.handle?.id !== id || tabNotice === 'changed') return; tabNotice = value; paintSaveNotice(); };
+    navigator.locks.request(name, { ifAvailable: true }, lock => lock ? hold() : 'taken').then(result => {
+      if (result !== 'taken') return;
+      tell('open');
+      return navigator.locks.request(name, { signal: stop.signal }, () => { tell(null); return hold(); });
+    }).catch(() => {});
+  }
+  async function changedInOtherTab(handle) {
+    if (handle.file) { const session = sessions.get(handle.id), working = session && await get('working', handle.id); return !!working && !savePromise && working.head !== session.stored; }
+    const stored = await get('models', handle.id); return !!stored && !savePromise && !!handle.revision && stored.revision !== handle.revision;
+  }
+  let looking = false;
+  async function lookForChanges() {
+    const handle = storage.handle;
+    if (looking || !db || !handle?.web || document.visibilityState === 'hidden' || savePromise || busy || tabNotice === 'changed' || saveProblem) return;
+    looking = true;
+    try { if (await changedInOtherTab(handle) && storage.handle === handle && !savePromise && !busy) { tabNotice = 'changed'; paintSaveNotice(); } } catch {} finally { looking = false; }
+  }
+  window.addEventListener('focus', () => void lookForChanges());
+  document.addEventListener('visibilitychange', () => void lookForChanges());
+
   const sqlite = {
     setup, get busy() { return busy; },
     web: true,
@@ -905,6 +1030,7 @@
       }
       await write(['archives'], s => s('archives').put({ library: handle.id, archiveId: payload.archiveId, text }));
     },
+    watchTabs,
     async closeDecision() { return true; }
   };
   window.notesDesktop = Object.freeze({

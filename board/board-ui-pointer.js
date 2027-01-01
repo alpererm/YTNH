@@ -220,6 +220,8 @@
       if (k) { setArrowSel(k.id); selected.clear(); renderBoard(); renderPane(); }
       return;
     }
+    // Let go on the card it came from: nothing was meant.
+    if (target) { renderBoard(); return; }
     const box = L.boxAt(layout, p.x, p.y);
     if (!box) { renderBoard(); return; }
     let created;
