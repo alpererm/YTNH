@@ -56,12 +56,14 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
  await ev(()=>{archiveSubtree(db,I.d,true);render()});await settle();assert.deepEqual(await progress(),[2,3]);
  await ev(()=>{trashSubtree(db,I.x);render()});await settle();assert.deepEqual(await progress(),[1,2]);
 
+ // ⌘A selects everything only in a browser on a Mac; the CI runs on Linux.
+ const selectNote=()=>ev(()=>{$('richEditor').focus();getSelection().selectAllChildren($('richEditor'))});
  // A deleted line that held a Task: the Task stays, and the message offers to delete it.
  await fresh([{k:'n',type:'Note',title:'N'}]);await ev(()=>{edit(I.n);$('richEditor').focus();focusBodyStart()});await page.keyboard.type('See {call Anna !monday} now');await settle();
  const made=await ev(()=>{const i=db.items.find(i=>i.type==='Todo');return {title:i?.title,due:i?.dueDate}});assert.deepEqual(made,{title:'call Anna',due:'2027-01-04'},'a date typed in braces counts without a pick');
- await key('Meta+a');await key('Backspace');await settle(500);assert.match(await toastText(),/“call Anna” stays in the Outline\. · Delete the Task too/);assert.equal(await ev(()=>db.items.find(i=>i.title==='call Anna').archived||false),false);
+ await selectNote();await key('Backspace');await settle(500);assert.match(await toastText(),/“call Anna” stays in the Outline\. · Delete the Task too/);assert.equal(await ev(()=>db.items.find(i=>i.title==='call Anna').archived||false),false);
  await key('Meta+z');await settle(500);assert.doesNotMatch(await page.locator('#toast').isVisible()?await toastText():'',/stays in the Outline/,'Undo takes the message away');
- await key('Meta+a');await key('Backspace');await settle(500);await page.locator('#toast .toastAction').click();await settle();assert.equal(await ev(()=>!!db.items.find(i=>i.title==='call Anna').trashedAt),true);
+ await selectNote();await key('Backspace');await settle(500);await page.locator('#toast .toastAction').click();await settle();assert.equal(await ev(()=>!!db.items.find(i=>i.title==='call Anna').trashedAt),true);
  // “@home” is text.
  await ev(()=>{edit(I.n);$('richEditor').focus()});await page.keyboard.type('{fix tap @home}');await settle();assert.equal(await ev(()=>db.items.find(i=>/fix tap/.test(i.title))?.title),'fix tap @home');
  console.log('PASS progress after archiving, the message for a lost Task and dates typed in braces');
