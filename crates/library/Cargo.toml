@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
-rusqlite = { version = "0.43", features = ["bundled", "backup", "fallible_uint"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup", "fallible_uint"] }
 # Exact decimals: without it some long ones are read one step off, and the checksum no longer matches.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
