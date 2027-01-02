@@ -46,6 +46,8 @@ def verify(workflow)
   check(commands.any? { |cmd| cmd.include?('cargo check --locked --manifest-path crates/library/Cargo.toml --target aarch64-apple-ios-sim') },
         'Existing iOS compatibility check must remain')
 
+  check(File.exist?(File.expand_path('../crates/library/examples/platform_portable.rs', __dir__)),
+        'The build runs the platform_portable example: keep it')
   {'portable-mac'=>'send', 'portable-windows'=>'reply', 'verify-return'=>'verify'}.each do |job, mode|
     expected = "cargo run --locked --manifest-path crates/library/Cargo.toml --example platform_portable -- #{mode} test-parcel"
     check(jobs.fetch(job).fetch('steps').any? { |step| step['run'] == expected },
